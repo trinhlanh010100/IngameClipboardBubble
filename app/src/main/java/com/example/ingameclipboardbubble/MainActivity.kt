@@ -29,6 +29,11 @@ class MainActivity : Activity() {
         refreshList()
     }
 
+    override fun onResume() {
+        super.onResume()
+        refreshList()
+    }
+
     private fun buildScreen() {
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
