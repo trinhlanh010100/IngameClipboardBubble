@@ -3,6 +3,7 @@ package com.example.ingameclipboardbubble
 import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
@@ -17,9 +18,11 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * A focused, visually transparent capture Activity.
- * It first tries to save the clipboard silently. The manual paste UI is shown
- * only when automatic clipboard access or storage fails.
+ * A transparent, focusable capture Activity.
+ *
+ * The transparent window keeps the game visible behind it while this Activity
+ * receives focus, which Android 10+ requires for ordinary clipboard access.
+ * Manual paste UI is built only when automatic capture or storage fails.
  */
 class ClipboardCaptureActivity : Activity() {
     private lateinit var statusText: TextView
@@ -29,10 +32,13 @@ class ClipboardCaptureActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
-        // Keep this as a normal (non-translucent) focused Activity for Android 10–15
-        // clipboard visibility rules, but do not flash the manual form on success.
+
+        // Keep this Activity focusable, but never dim or paint over the game.
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        window.attributes = window.attributes.apply { dimAmount = 0f }
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+
         setContentView(View(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
         })
@@ -71,8 +77,17 @@ class ClipboardCaptureActivity : Activity() {
         }
     }
 
+    private fun reportBubbleStatus(status: String) {
+        sendBroadcast(
+            Intent(BubbleService.ACTION_CAPTURE_RESULT)
+                .setPackage(packageName)
+                .putExtra(BubbleService.EXTRA_CAPTURE_STATUS, status)
+        )
+    }
+
     private fun showManualScreen(message: String, textToPrefill: String? = null) {
         if (isFinishing) return
+        reportBubbleStatus(BubbleService.STATUS_FAILED)
         if (!manualScreenShown) {
             manualScreenShown = true
             buildManualScreen()
@@ -144,6 +159,7 @@ class ClipboardCaptureActivity : Activity() {
     private fun saveCapturedText(text: String) {
         if (Store.getNames(this).any { it == text }) {
             Log.i(TAG, "Exact duplicate clipboard text ignored.")
+            reportBubbleStatus(BubbleService.STATUS_DUPLICATE)
             finish()
             return
         }
@@ -157,6 +173,7 @@ class ClipboardCaptureActivity : Activity() {
 
         if (saved) {
             Log.i(TAG, "Clipboard text saved.")
+            reportBubbleStatus(BubbleService.STATUS_SAVED)
             finish()
         } else {
             showManualScreen("Chưa lưu được tên tự động. Bạn có thể thử lại hoặc lưu thủ công.", text)
