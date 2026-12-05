@@ -6,7 +6,6 @@ import android.content.Context
 import android.os.Bundle
 import android.util.Log
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
@@ -66,24 +65,22 @@ class ClipboardCaptureActivity : Activity() {
         nameInput = EditText(this).apply {
             hint = "Dán tên ingame vào đây"
             setSingleLine(true)
-            isSelectAllOnFocus = false
+            setSelectAllOnFocus(false)
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         root.addView(nameInput, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(12) })
 
-        val retryButton = Button(this).apply {
+        root.addView(Button(this).apply {
             text = "Thử đọc clipboard lại"
             setOnClickListener { attemptClipboardCapture() }
-        }
-        root.addView(retryButton)
+        })
 
-        val saveButton = Button(this).apply {
+        root.addView(Button(this).apply {
             text = "Lưu tên đã dán"
             setOnClickListener { saveManualText() }
-        }
-        root.addView(saveButton)
+        })
 
         root.addView(TextView(this).apply {
             text = "Tên được lưu nguyên văn; không tự sửa ký tự, khoảng trắng hay Unicode."
@@ -109,9 +106,7 @@ class ClipboardCaptureActivity : Activity() {
             val clip = clipboard.primaryClip
             if (clip != null && clip.itemCount > 0) {
                 clip.getItemAt(0).coerceToText(this)?.toString()
-            } else {
-                null
-            }
+            } else null
         } catch (e: SecurityException) {
             Log.w(TAG, "Clipboard access was denied while capture Activity was visible.", e)
             statusText.text = "Android hiện không cho ứng dụng đọc clipboard tự động. Hãy dán thủ công vào ô bên dưới."
@@ -123,12 +118,8 @@ class ClipboardCaptureActivity : Activity() {
         }
 
         when {
-            text == null -> {
-                statusText.text = "Clipboard đang trống hoặc Android chưa cho phép đọc. Hãy dán thủ công vào ô bên dưới."
-            }
-            text.isEmpty() -> {
-                statusText.text = "Clipboard chứa chuỗi rỗng. Hãy dán tên khác vào ô bên dưới."
-            }
+            text == null -> statusText.text = "Clipboard đang trống hoặc Android chưa cho phép đọc. Hãy dán thủ công vào ô bên dưới."
+            text.isEmpty() -> statusText.text = "Clipboard chứa chuỗi rỗng. Hãy dán tên khác vào ô bên dưới."
             else -> saveCapturedText(text)
         }
     }
