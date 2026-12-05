@@ -5,10 +5,17 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -19,15 +26,38 @@ import kotlin.math.abs
 
 class BubbleService : Service() {
     private lateinit var windowManager: WindowManager
-    private var bubble: View? = null
+    private var bubble: TextView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private val touchSlop by lazy { (12 * resources.displayMetrics.density).toInt() }
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val resetStatus = Runnable { setBubbleColor(COLOR_IDLE) }
+
+    private val captureResultReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val status = intent?.getStringExtra(EXTRA_CAPTURE_STATUS) ?: return
+            val color = when (status) {
+                STATUS_SAVED -> COLOR_SAVED
+                STATUS_DUPLICATE -> COLOR_DUPLICATE
+                else -> COLOR_FAILED
+            }
+            setBubbleColor(color)
+            mainHandler.removeCallbacks(resetStatus)
+            mainHandler.postDelayed(resetStatus, STATUS_DISPLAY_MS)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        val filter = IntentFilter(ACTION_CAPTURE_RESULT)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(captureResultReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(captureResultReceiver, filter)
+        }
         showBubble()
     }
 
@@ -56,15 +86,25 @@ class BubbleService : Service() {
             .build()
     }
 
+    private fun bubbleBackground(color: Int) = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(color)
+        setStroke((1.5f * resources.displayMetrics.density).toInt(), Color.WHITE)
+    }
+
+    private fun setBubbleColor(color: Int) {
+        bubble?.background = bubbleBackground(color)
+    }
+
     private fun showBubble() {
         if (bubble != null) return
         val density = resources.displayMetrics.density
         val view = TextView(this).apply {
             text = "ICB"
             textSize = 13f
-            setTextColor(0xFFFFFFFF.toInt())
+            setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setBackgroundResource(android.R.drawable.btn_default)
+            background = bubbleBackground(COLOR_IDLE)
             elevation = 12f * density
             contentDescription = "Ingame Clipboard Bubble"
         }
@@ -88,7 +128,7 @@ class BubbleService : Service() {
         var startY = 0
         var moved = false
         var longPressed = false
-        val handler = android.os.Handler(mainLooper)
+        val handler = Handler(mainLooper)
         val longPress = Runnable {
             longPressed = true
             openManager()
@@ -155,6 +195,7 @@ class BubbleService : Service() {
             pending.send()
         } catch (e: Exception) {
             android.util.Log.w("ICBBubbleService", "Unable to open capture activity", e)
+            setBubbleColor(COLOR_FAILED)
         }
     }
 
@@ -171,6 +212,8 @@ class BubbleService : Service() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(resetStatus)
+        try { unregisterReceiver(captureResultReceiver) } catch (_: Exception) {}
         bubble?.let {
             try { windowManager.removeView(it) } catch (_: Exception) {}
         }
@@ -183,5 +226,17 @@ class BubbleService : Service() {
     companion object {
         const val CHANNEL_ID = "ingame_clipboard_bubble"
         const val NOTIFICATION_ID = 4102
+
+        const val ACTION_CAPTURE_RESULT = "com.example.ingameclipboardbubble.CAPTURE_RESULT"
+        const val EXTRA_CAPTURE_STATUS = "capture_status"
+        const val STATUS_SAVED = "saved"
+        const val STATUS_DUPLICATE = "duplicate"
+        const val STATUS_FAILED = "failed"
+
+        private const val STATUS_DISPLAY_MS = 1100L
+        private const val COLOR_IDLE = 0xFF356AE6.toInt()
+        private const val COLOR_SAVED = 0xFF20A45A.toInt()
+        private const val COLOR_FAILED = 0xFFE5484D.toInt()
+        private const val COLOR_DUPLICATE = 0xFFD99A16.toInt()
     }
 }
