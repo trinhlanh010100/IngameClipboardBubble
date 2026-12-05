@@ -7,10 +7,15 @@
         <item name="android:windowLightStatusBar">true</item>
     </style>
 
-    <style name="CaptureTheme" parent="@android:style/Theme.Translucent.NoTitleBar">
-        <item name="android:windowIsTranslucent">true</item>
-        <item name="android:windowBackground">@android:color/transparent</item>
+    <!-- Opaque, visible capture screen so it can receive focus before clipboard access. -->
+    <style name="CaptureTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#356AE6</item>
+        <item name="android:windowBackground">#FFF4F6FA</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:statusBarColor">#FFF4F6FA</item>
+        <item name="android:navigationBarColor">#FFF4F6FA</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>
