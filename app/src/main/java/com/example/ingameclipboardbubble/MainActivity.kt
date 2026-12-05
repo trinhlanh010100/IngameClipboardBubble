@@ -80,7 +80,7 @@ class MainActivity : Activity() {
 
         searchBox = EditText(this).apply {
             hint = "Tìm tên (không phân biệt hoa/thường khi tìm)"
-            singleLine = true
+            setSingleLine(true)
             addTextChangedListener(SimpleTextWatcher { refreshList() })
         }
         root.addView(searchBox)
