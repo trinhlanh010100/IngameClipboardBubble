@@ -3,35 +3,85 @@ package com.example.ingameclipboardbubble
 import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.util.Log
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 
 /**
- * The bubble opens this visible Activity from an explicit user tap.
- * Clipboard access is attempted only after this Activity receives window focus.
- * If Android withholds clipboard access, the user can paste through the EditText
- * using Android's normal, user-initiated Paste action.
+ * A focused, visually transparent capture Activity.
+ * It first tries to save the clipboard silently. The manual paste UI is shown
+ * only when automatic clipboard access or storage fails.
  */
 class ClipboardCaptureActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var nameInput: EditText
     private var automaticAttemptStarted = false
+    private var manualScreenShown = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
-        buildScreen()
+        // Keep this as a normal (non-translucent) focused Activity for Android 10–15
+        // clipboard visibility rules, but do not flash the manual form on success.
+        window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        setContentView(View(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+        })
     }
 
-    private fun buildScreen() {
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && !automaticAttemptStarted && !isFinishing) {
+            automaticAttemptStarted = true
+            window.decorView.post { attemptClipboardCapture() }
+        }
+    }
+
+    private fun attemptClipboardCapture() {
+        if (isFinishing) return
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val result = try {
+            val clip = clipboard.primaryClip
+            if (clip != null && clip.itemCount > 0) {
+                clip.getItemAt(0).coerceToText(this)?.toString()
+            } else null
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Clipboard access was denied while capture Activity was focused.", e)
+            showManualScreen("Android hiện không cho ứng dụng đọc clipboard tự động. Hãy dán thủ công vào ô bên dưới.")
+            return
+        } catch (e: Exception) {
+            Log.w(TAG, "Unexpected clipboard read failure.", e)
+            showManualScreen("Không đọc được clipboard tự động. Hãy dán thủ công vào ô bên dưới.")
+            return
+        }
+
+        when {
+            result == null -> showManualScreen("Clipboard đang trống hoặc Android chưa cho phép đọc. Hãy dán thủ công vào ô bên dưới.")
+            result.isEmpty() -> showManualScreen("Clipboard chứa chuỗi rỗng. Hãy dán tên vào ô bên dưới.")
+            else -> saveCapturedText(result)
+        }
+    }
+
+    private fun showManualScreen(message: String, textToPrefill: String? = null) {
+        if (isFinishing) return
+        if (!manualScreenShown) {
+            manualScreenShown = true
+            buildManualScreen()
+        }
+        statusText.text = message
+        if (textToPrefill != null) nameInput.setText(textToPrefill)
+    }
+
+    private fun buildManualScreen() {
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
 
@@ -49,7 +99,6 @@ class ClipboardCaptureActivity : Activity() {
         })
 
         statusText = TextView(this).apply {
-            text = "Đang chuẩn bị đọc clipboard…"
             textSize = 15f
             setTextColor(0xFF344054.toInt())
             setPadding(0, dp(16), 0, dp(12))
@@ -92,43 +141,10 @@ class ClipboardCaptureActivity : Activity() {
         setContentView(root)
     }
 
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && !automaticAttemptStarted) {
-            automaticAttemptStarted = true
-            window.decorView.post { attemptClipboardCapture() }
-        }
-    }
-
-    private fun attemptClipboardCapture() {
-        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val text = try {
-            val clip = clipboard.primaryClip
-            if (clip != null && clip.itemCount > 0) {
-                clip.getItemAt(0).coerceToText(this)?.toString()
-            } else null
-        } catch (e: SecurityException) {
-            Log.w(TAG, "Clipboard access was denied while capture Activity was visible.", e)
-            statusText.text = "Android hiện không cho ứng dụng đọc clipboard tự động. Hãy dán thủ công vào ô bên dưới."
-            return
-        } catch (e: Exception) {
-            Log.w(TAG, "Unexpected clipboard read failure.", e)
-            statusText.text = "Không đọc được clipboard tự động. Hãy dán thủ công vào ô bên dưới."
-            return
-        }
-
-        when {
-            text == null -> statusText.text = "Clipboard đang trống hoặc Android chưa cho phép đọc. Hãy dán thủ công vào ô bên dưới."
-            text.isEmpty() -> statusText.text = "Clipboard chứa chuỗi rỗng. Hãy dán tên khác vào ô bên dưới."
-            else -> saveCapturedText(text)
-        }
-    }
-
     private fun saveCapturedText(text: String) {
         if (Store.getNames(this).any { it == text }) {
-            statusText.text = "Tên này đã có trong danh sách. Không tạo bản trùng."
-            Toast.makeText(this, "Tên này đã có trong danh sách.", Toast.LENGTH_SHORT).show()
-            closeAfterFeedback()
+            Log.i(TAG, "Exact duplicate clipboard text ignored.")
+            finish()
             return
         }
 
@@ -140,11 +156,10 @@ class ClipboardCaptureActivity : Activity() {
         }
 
         if (saved) {
-            statusText.text = "Đã lưu tên thành công."
-            Toast.makeText(this, "Đã lưu tên.", Toast.LENGTH_SHORT).show()
-            closeAfterFeedback()
+            Log.i(TAG, "Clipboard text saved.")
+            finish()
         } else {
-            statusText.text = "Chưa lưu được tên. Bạn có thể thử lại hoặc dán thủ công rồi nhấn Lưu tên."
+            showManualScreen("Chưa lưu được tên tự động. Bạn có thể thử lại hoặc lưu thủ công.", text)
         }
     }
 
@@ -156,10 +171,6 @@ class ClipboardCaptureActivity : Activity() {
             return
         }
         saveCapturedText(text)
-    }
-
-    private fun closeAfterFeedback() {
-        window.decorView.postDelayed({ if (!isFinishing) finish() }, 550)
     }
 
     companion object {
