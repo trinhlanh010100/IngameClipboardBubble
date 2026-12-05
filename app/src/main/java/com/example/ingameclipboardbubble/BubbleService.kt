@@ -140,13 +140,22 @@ class BubbleService : Service() {
     }
 
     private fun openCapture() {
-        val intent = Intent(this, ClipboardCaptureActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        val intent = Intent(this, ClipboardCaptureActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_NO_ANIMATION or
+                    Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+            )
+        }
         val pending = PendingIntent.getActivity(
             this, 11, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        try { pending.send() } catch (_: Exception) {}
+        try {
+            pending.send()
+        } catch (e: Exception) {
+            android.util.Log.w("ICBBubbleService", "Unable to open capture activity", e)
+        }
     }
 
     private fun openManager() {
@@ -156,7 +165,9 @@ class BubbleService : Service() {
             this, 12, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        try { pending.send() } catch (_: Exception) {}
+        try { pending.send() } catch (e: Exception) {
+            android.util.Log.w("ICBBubbleService", "Unable to open manager", e)
+        }
     }
 
     override fun onDestroy() {
