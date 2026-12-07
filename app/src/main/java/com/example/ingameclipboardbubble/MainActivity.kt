@@ -133,7 +133,8 @@ class MainActivity : Activity() {
 
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
-        textSize = 11f
+        textSize = 10f
+        minWidth = 0
         minHeight = dp(42)
         setPadding(dp(3), 0, dp(3), 0)
         setOnClickListener { action() }
