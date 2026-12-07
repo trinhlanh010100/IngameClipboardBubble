@@ -155,8 +155,13 @@ object Store {
         return migrated
     }
 
-    private fun write(context: Context, state: State): Boolean =
-        prefs(context).edit().putString(KEY_STATE, encode(state)).commit()
+    private fun write(context: Context, state: State): Boolean {
+        val legacyNames = JSONArray().apply { state.names.forEach { put(it.value) } }
+        return prefs(context).edit()
+            .putString(KEY_STATE, encode(state))
+            .putString(KEY_NAMES, legacyNames.toString())
+            .commit()
+    }
 
     private fun saveUndo(context: Context, before: String) {
         val p = prefs(context)
@@ -373,10 +378,14 @@ object Store {
         val to = try { JSONArray(p.getString(toKey, "[]") ?: "[]") }
             catch (_: Exception) { JSONArray() }
         to.put(current)
-        val ok = try { decode(target); p.edit()
-            .putString(KEY_STATE, target)
-            .putString(fromKey, from.toString())
-            .putString(toKey, to.toString()).commit()
+        val ok = try {
+            val restored = decode(target)
+            val legacyNames = JSONArray().apply { restored.names.forEach { put(it.value) } }
+            p.edit()
+                .putString(KEY_STATE, target)
+                .putString(KEY_NAMES, legacyNames.toString())
+                .putString(fromKey, from.toString())
+                .putString(toKey, to.toString()).commit()
         } catch (_: Exception) { false }
         return ok
     }
