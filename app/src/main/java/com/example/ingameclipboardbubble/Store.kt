@@ -392,19 +392,32 @@ object Store {
 
     @Synchronized fun exportJson(context: Context): String = encode(read(context))
 
-    @Synchronized fun importJson(context: Context, raw: String, replace: Boolean): Boolean {
+    @Synchronized fun previewImportNames(raw: String): List<String>? {
+        return try { decode(raw).names.map { it.value } } catch (_: Exception) { null }
+    }
+
+    @Synchronized fun importJson(context: Context, raw: String, replace: Boolean): Boolean =
+        importJsonSelected(context, raw, replace, null)
+
+    @Synchronized fun importJsonSelected(
+        context: Context, raw: String, replace: Boolean, selectedIndexes: Set<Int>?
+    ): Boolean {
         val incoming = try { decode(raw) } catch (_: Exception) { return false }
         if (incoming.groups.none { it.id == UNCATEGORIZED }) return false
+        val chosenNames = incoming.names.filterIndexed { index, _ ->
+            selectedIndexes == null || index in selectedIndexes
+        }
+        if (chosenNames.isEmpty()) return false
         return mutate(context) { current ->
             if (replace) {
-                current.names.clear(); current.names.addAll(incoming.names)
+                current.names.clear(); current.names.addAll(chosenNames)
                 current.groups.clear(); current.groups.addAll(incoming.groups)
                 current.recent.clear(); current.recent.addAll(incoming.recent)
                 current.trash.clear(); current.trash.addAll(incoming.trash)
             } else {
                 incoming.groups.filter { g -> current.groups.none { it.id == g.id || it.name == g.name } }
                     .forEach(current.groups::add)
-                incoming.names.forEach { item ->
+                chosenNames.forEach { item ->
                     if (current.names.none { it.value == item.value }) current.names.add(item)
                 }
                 incoming.recent.forEach(current.recent::add)
