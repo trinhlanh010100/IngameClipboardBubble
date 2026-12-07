@@ -26,7 +26,8 @@ class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private lateinit var listContainer: LinearLayout
     private lateinit var searchBox: EditText
-    private var activePage = PAGE_LIST
+    private var activePage = PAGE_DASHBOARD
+    private val pageStack = java.util.ArrayDeque<String>()
     private var selectedIds = linkedSetOf<String>()
     private var selectedGroup = "all"
     private var selectionMode = false
@@ -91,14 +92,18 @@ class MainActivity : Activity() {
 
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
-        textSize = 10f
+        textSize = 11f
         minWidth = 0
-        minHeight = dp(42)
-        setPadding(dp(3), 0, dp(3), 0)
+        minHeight = dp(52)
+        gravity = Gravity.CENTER
+        maxLines = 2
+        setPadding(dp(6), dp(4), dp(6), dp(4))
         setOnClickListener { action() }
     }
 
     private fun showPage(page: String) {
+        if (page == activePage) return
+        pageStack.addLast(activePage)
         activePage = page
         selectedIds.clear()
         selectionMode = false
@@ -107,10 +112,94 @@ class MainActivity : Activity() {
         refreshList()
     }
 
+    @Deprecated("Deprecated by Android; retained for Back compatibility")
+    override fun onBackPressed() {
+        if (selectionMode) {
+            selectionMode = false
+            selectedIds.clear()
+            refreshList()
+            return
+        }
+        if (!pageStack.isEmpty()) {
+            activePage = pageStack.removeLast()
+            searchBox.visibility = if (activePage == PAGE_LIST || activePage == PAGE_GUIDE) View.VISIBLE else View.GONE
+            refreshList()
+            return
+        }
+        if (activePage != PAGE_DASHBOARD) {
+            activePage = PAGE_DASHBOARD
+            searchBox.visibility = View.GONE
+            refreshList()
+            return
+        }
+        super.onBackPressed()
+    }
+
+    private fun renderDashboard() {
+        val entries = Store.getEntries(this)
+        val groups = Store.getGroups(this)
+        val recent = Store.getRecent(this).asReversed()
+        val trash = Store.getTrash(this)
+        listContainer.addView(TextView(this).apply {
+            text = "TỔNG QUAN"
+            textSize = 12f
+            setTextColor(0xFF667085.toInt())
+            setPadding(0, dp(8), 0, dp(8))
+        })
+        fun stat(label: String, value: Int) = TextView(this).apply {
+            text = "$label\n$value"
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(16), dp(8), dp(16))
+            setBackgroundColor(0xFFF0F3F8.toInt())
+        }
+        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row1.addView(stat("Tổng số tên", entries.size), weightParams())
+        row1.addView(stat("Số nhóm", groups.size), weightParams())
+        listContainer.addView(row1)
+        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row2.addView(stat("Yêu thích", entries.count { it.favorite }), weightParams())
+        row2.addView(stat("Thùng rác", trash.size), weightParams())
+        listContainer.addView(row2)
+        listContainer.addView(TextView(this).apply {
+            text = "TRUY CẬP NHANH"
+            textSize = 12f
+            setTextColor(0xFF667085.toInt())
+            setPadding(0, dp(18), 0, dp(8))
+        })
+        val shortcuts = listOf(
+            "Danh sách tên" to PAGE_LIST,
+            "Quản lý nhóm" to PAGE_GROUPS,
+            "Lịch sử hoạt động" to PAGE_HISTORY,
+            "Nhập / Xuất dữ liệu" to PAGE_BACKUP
+        )
+        shortcuts.chunked(2).forEach { pair ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            pair.forEach { (label, page) -> row.addView(actionButton(label) { showPage(page) }, weightParams()) }
+            if (pair.size == 1) row.addView(View(this), weightParams())
+            listContainer.addView(row)
+        }
+        listContainer.addView(TextView(this).apply {
+            text = "HOẠT ĐỘNG GẦN ĐÂY"
+            textSize = 12f
+            setTextColor(0xFF667085.toInt())
+            setPadding(0, dp(18), 0, dp(8))
+        })
+        recent.take(5).forEach { item ->
+            listContainer.addView(TextView(this).apply {
+                text = "\${item.value}\n\${item.result} • \${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.time))}"
+                textSize = 14f
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+            })
+        }
+        if (recent.isEmpty()) listContainer.addView(TextView(this).apply { text = "Chưa có hoạt động nào." })
+    }
+
     private fun refreshList() {
         if (!::listContainer.isInitialized) return
         listContainer.removeAllViews()
         when (activePage) {
+            PAGE_DASHBOARD -> renderDashboard()
             PAGE_LIST -> renderNames()
             PAGE_GROUPS -> renderGroups()
             PAGE_HISTORY -> renderHistory()
@@ -857,7 +946,8 @@ class MainActivity : Activity() {
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
     companion object {
-        private const val PAGE_LIST = "list"
+        private const val PAGE_DASHBOARD = "dashboard"
+    private const val PAGE_LIST = "list"
         private const val PAGE_GROUPS = "groups"
         private const val PAGE_HISTORY = "history"
         private const val PAGE_TRASH = "trash"
