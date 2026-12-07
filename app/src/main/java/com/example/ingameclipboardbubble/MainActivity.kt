@@ -446,6 +446,7 @@ class MainActivity : Activity() {
             text = "Tệp có ${names.size} tên. Bỏ chọn những tên không muốn nhập."
             textSize = 14f
         })
+        var syncingChecks = false
         val selectAll = CheckBox(this).apply { text = "Chọn tất cả"; isChecked = true }
         previewBox.addView(selectAll)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -455,14 +456,11 @@ class MainActivity : Activity() {
                 text = if (name.isEmpty()) "(Chuỗi rỗng)" else name
                 isChecked = true
                 setOnCheckedChangeListener { _, checked ->
-                    if (checked) selected.add(index) else selected.remove(index)
-                    selectAll.setOnCheckedChangeListener(null)
-                    selectAll.isChecked = selected.size == names.size
-                    selectAll.setOnCheckedChangeListener { _, allChecked ->
-                        checks.forEachIndexed { i, box ->
-                            box.isChecked = allChecked
-                            if (allChecked) selected.add(i) else selected.remove(i)
-                        }
+                    if (!syncingChecks) {
+                        if (checked) selected.add(index) else selected.remove(index)
+                        syncingChecks = true
+                        selectAll.isChecked = selected.size == names.size
+                        syncingChecks = false
                     }
                 }
             }
@@ -470,9 +468,13 @@ class MainActivity : Activity() {
             list.addView(check)
         }
         selectAll.setOnCheckedChangeListener { _, checked ->
-            checks.forEachIndexed { i, box ->
-                box.isChecked = checked
-                if (checked) selected.add(i) else selected.remove(i)
+            if (!syncingChecks) {
+                syncingChecks = true
+                checks.forEachIndexed { i, box ->
+                    box.isChecked = checked
+                    if (checked) selected.add(i) else selected.remove(i)
+                }
+                syncingChecks = false
             }
         }
         val scroll = ScrollView(this).apply { addView(list) }
