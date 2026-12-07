@@ -99,7 +99,11 @@ class MainActivity : Activity() {
         }, weightParams())
         actions.addView(actionButton("Chọn tất cả") {
             selectedIds.clear()
-            Store.getEntries(this).forEach { selectedIds.add(it.id) }
+            val query = searchBox.text.toString()
+            Store.getEntries(this).filter {
+                (selectedGroup == "all" || it.groupId == selectedGroup) &&
+                    (query.isEmpty() || it.value.contains(query, ignoreCase = true))
+            }.forEach { selectedIds.add(it.id) }
             selectionMode = true
             refreshList()
         }, weightParams())
