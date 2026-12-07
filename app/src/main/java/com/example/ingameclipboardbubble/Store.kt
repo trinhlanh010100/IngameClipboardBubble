@@ -272,7 +272,7 @@ object Store {
                 }
             }
             while (state.recent.size > RECENT_LIMIT) state.recent.removeAt(0)
-            added > 0
+            values.any { it.isNotEmpty() }
         }
         return added
     }
