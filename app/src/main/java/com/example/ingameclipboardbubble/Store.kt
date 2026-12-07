@@ -19,7 +19,9 @@ data class IcbGroup(val id: String, val name: String, val isDefault: Boolean)
 data class IcbRecent(
     val value: String,
     val time: Long,
-    val result: String
+    val result: String,
+    val id: String = UUID.randomUUID().toString(),
+    val detail: String = ""
 )
 
 object Store {
@@ -68,7 +70,7 @@ object Store {
         })
         root.put("recent", JSONArray().apply {
             state.recent.forEach { put(JSONObject().apply {
-                put("value", it.value); put("time", it.time); put("result", it.result)
+                put("id", it.id); put("value", it.value); put("time", it.time); put("result", it.result); put("detail", it.detail)
             }) }
         })
         root.put("trash", JSONArray().apply {
@@ -124,7 +126,8 @@ object Store {
         for (i in 0 until recent.length()) {
             val o = recent.optJSONObject(i) ?: continue
             state.recent.add(IcbRecent(
-                o.optString("value"), o.optLong("time"), o.optString("result")
+                o.optString("value"), o.optLong("time"), o.optString("result"),
+                o.optString("id", UUID.randomUUID().toString()), o.optString("detail", "")
             ))
         }
         val trash = root.optJSONArray("trash") ?: JSONArray()
@@ -308,17 +311,42 @@ object Store {
         return added
     }
 
-    @Synchronized fun recordRecent(context: Context, value: String, result: String) {
+    @Synchronized fun recordRecent(context: Context, value: String, result: String, detail: String = "") {
         val state = read(context)
-        state.recent.add(IcbRecent(value, System.currentTimeMillis(), result))
+        state.recent.add(IcbRecent(value, System.currentTimeMillis(), result, detail = detail))
         while (state.recent.size > RECENT_LIMIT) state.recent.removeAt(0)
         write(context, state)
+    }
+
+    @Synchronized fun deleteRecent(context: Context, ids: Set<String>): Int {
+        val state = read(context)
+        val before = state.recent.size
+        state.recent.removeAll { it.id in ids }
+        val removed = before - state.recent.size
+        if (removed > 0) write(context, state)
+        return removed
+    }
+
+    @Synchronized fun clearRecent(context: Context): Int {
+        val state = read(context)
+        val removed = state.recent.size
+        if (removed > 0) {
+            state.recent.clear()
+            write(context, state)
+        }
+        return removed
     }
 
     @Synchronized fun deleteName(context: Context, index: Int) {
         mutate(context) { s ->
             if (index !in s.names.indices) false
-            else { s.trash.add(s.names.removeAt(index)); true }
+            else {
+                val removed = s.names.removeAt(index)
+                s.trash.add(removed)
+                s.recent.add(IcbRecent(removed.value, System.currentTimeMillis(), "deleted"))
+                while (s.recent.size > RECENT_LIMIT) s.recent.removeAt(0)
+                true
+            }
         }
     }
 
@@ -329,6 +357,8 @@ object Store {
             if (selected.isEmpty()) false else {
                 s.trash.addAll(selected)
                 s.names.removeAll { it.id in ids }
+                selected.forEach { s.recent.add(IcbRecent(it.value, System.currentTimeMillis(), "deleted")) }
+                while (s.recent.size > RECENT_LIMIT) s.recent.removeAt(0)
                 count = selected.size
                 true
             }
@@ -345,8 +375,10 @@ object Store {
                     if (s.names.none { it.value == item.value }) {
                         val safeGroupId = if (s.groups.any { it.id == item.groupId }) item.groupId else UNCATEGORIZED
                         s.names.add(item.copy(groupId = safeGroupId))
+                        s.recent.add(IcbRecent(item.value, System.currentTimeMillis(), "restored"))
                     }
                 }
+                while (s.recent.size > RECENT_LIMIT) s.recent.removeAt(0)
                 s.trash.removeAll { it.id in ids }
                 count = selected.size
                 true
@@ -396,6 +428,9 @@ object Store {
             val index = state.names.indexOfFirst { it.id == id }
             if (index < 0) false else {
                 state.names[index] = state.names[index].copy(favorite = !state.names[index].favorite)
+                val item = state.names[index]
+                state.recent.add(IcbRecent(item.value, System.currentTimeMillis(), if (item.favorite) "favorited" else "unfavorited"))
+                while (state.recent.size > RECENT_LIMIT) state.recent.removeAt(0)
                 true
             }
         }
@@ -405,6 +440,8 @@ object Store {
             val index = state.names.indexOfFirst { it.id == id }
             if (index < 0) false else {
                 state.names[index] = state.names[index].copy(note = note)
+                state.recent.add(IcbRecent(state.names[index].value, System.currentTimeMillis(), "note_updated"))
+                while (state.recent.size > RECENT_LIMIT) state.recent.removeAt(0)
                 true
             }
         }
@@ -416,9 +453,12 @@ object Store {
                 var changed = false
                 s.names.replaceAll { item ->
                     if (item.id in ids && item.groupId != groupId) {
-                        changed = true; item.copy(groupId = groupId)
+                        changed = true
+                        s.recent.add(IcbRecent(item.value, System.currentTimeMillis(), "moved", detail = s.groups.first { it.id == groupId }.name))
+                        item.copy(groupId = groupId)
                     } else item
                 }
+                while (s.recent.size > RECENT_LIMIT) s.recent.removeAt(0)
                 changed
             }
         }
@@ -519,4 +559,32 @@ object Store {
             true
         }
     }
+
+    @Synchronized fun importRows(
+        context: Context,
+        rows: List<IcbImportRow>,
+        replace: Boolean,
+        selectedIndexes: Set<Int>? = null
+    ): Boolean {
+        val chosen = rows.filterIndexed { index, _ -> selectedIndexes == null || index in selectedIndexes }
+        if (chosen.isEmpty()) return false
+        return mutate(context) { state ->
+            if (replace) state.names.clear()
+            chosen.forEach { row ->
+                if (row.value.isNotEmpty() && state.names.none { it.value == row.value }) {
+                    val group = state.groups.firstOrNull { it.name == row.groupName }
+                        ?: IcbGroup(UUID.randomUUID().toString(), row.groupName.ifEmpty { "Chưa phân nhóm" }, false)
+                            .also { state.groups.add(it) }
+                    state.names.add(IcbName(
+                        UUID.randomUUID().toString(), row.value, group.id,
+                        System.currentTimeMillis(), row.favorite, row.note
+                    ))
+                    state.recent.add(IcbRecent(row.value, System.currentTimeMillis(), "imported"))
+                }
+            }
+            while (state.recent.size > RECENT_LIMIT) state.recent.removeAt(0)
+            true
+        }
+    }
+
 }
