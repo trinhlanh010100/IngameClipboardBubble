@@ -259,6 +259,24 @@ object Store {
         return true
     }
 
+    @Synchronized fun addNames(context: Context, values: List<String>): Int {
+        var added = 0
+        mutate(context) { state ->
+            values.forEach { value ->
+                if (value.isNotEmpty() && state.names.none { it.value == value }) {
+                    state.names.add(IcbName(UUID.randomUUID().toString(), value, UNCATEGORIZED, System.currentTimeMillis()))
+                    state.recent.add(IcbRecent(value, System.currentTimeMillis(), "saved"))
+                    added++
+                } else if (value.isNotEmpty()) {
+                    state.recent.add(IcbRecent(value, System.currentTimeMillis(), "duplicate"))
+                }
+            }
+            while (state.recent.size > RECENT_LIMIT) state.recent.removeAt(0)
+            added > 0
+        }
+        return added
+    }
+
     @Synchronized fun recordRecent(context: Context, value: String, result: String) {
         val state = read(context)
         state.recent.add(IcbRecent(value, System.currentTimeMillis(), result))
