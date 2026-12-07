@@ -188,6 +188,7 @@ class MainActivity : Activity() {
             toast("Đã chuyển $count tên vào thùng rác."); refreshList()
         }, weightParams())
         controls.addView(actionButton("Sao chép") { copySelected() }, weightParams())
+        controls.addView(actionButton("Dán nhiều tên") { promptBulkAdd() }, weightParams())
         listContainer.addView(controls)
 
         if (filtered.isEmpty()) {
@@ -270,6 +271,29 @@ class MainActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
             })
         }
+    }
+
+
+    private fun promptBulkAdd() {
+        val input = EditText(this).apply {
+            hint = "Dán mỗi tên trên một dòng"
+            minLines = 4
+            maxLines = 10
+            gravity = Gravity.TOP
+            setSingleLine(false)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        AlertDialog.Builder(this).setTitle("Thêm nhiều tên")
+            .setMessage("Mỗi dòng là một tên. ICB giữ nguyên ký tự và khoảng trắng ở đầu/cuối dòng; dòng trống được bỏ qua.")
+            .setView(input)
+            .setNegativeButton("Hủy", null)
+            .setPositiveButton("Thêm") { _, _ ->
+                val lines = input.text.toString().split(Regex("\\r?\\n"))
+                val count = Store.addNames(this, lines)
+                toast("Đã thêm $count tên mới.")
+                refreshList()
+            }.show()
     }
 
     private fun moveSelected() {
@@ -425,6 +449,11 @@ class MainActivity : Activity() {
                 .apply()
             sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
             toast("Đã áp dụng cài đặt bong bóng.")
+        })
+        listContainer.addView(actionButton("Hướng dẫn nhanh") {
+            AlertDialog.Builder(this).setTitle("Hướng dẫn ICB")
+                .setMessage("• Chạm bong bóng: thu thập clipboard hiện tại.\n• Nhấn giữ bong bóng: mở trình quản lý.\n• Chạm tên: sao chép; bật Chọn để thao tác nhiều tên.\n• Kéo giữ một dòng rồi thả lên dòng khác để đổi thứ tự.\n• Nhóm mặc định và nhóm tự tạo dùng chung danh sách.\n• Hoàn tác/Làm lại hỗ trợ nhiều bước.\n• Lịch sử giữ 100 hoạt động gần đây.\n• Sao lưu có xuất/nhập JSON và tối đa 10 điểm khôi phục tự động.\n• Không gỡ ứng dụng hoặc xóa dữ liệu khi cập nhật APK.")
+                .setPositiveButton("Đã hiểu", null).show()
         })
         listContainer.addView(actionButton("Đặt lại vị trí mặc định") {
             settings.edit().remove(BubbleService.KEY_BUBBLE_X).remove(BubbleService.KEY_BUBBLE_Y).apply()
