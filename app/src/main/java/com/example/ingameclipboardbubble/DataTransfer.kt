@@ -1,0 +1,174 @@
+package com.example.ingameclipboardbubble
+
+import android.util.Xml
+import org.xmlpull.v1.XmlPullParser
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.StringReader
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+data class IcbImportRow(
+    val value: String,
+    val groupName: String = "Chưa phân nhóm",
+    val note: String = "",
+    val favorite: Boolean = false
+)
+
+object DataTransfer {
+    fun exportTxt(entries: List<IcbName>): ByteArray =
+        entries.joinToString("\n") { it.value }.toByteArray(Charsets.UTF_8)
+
+    fun importTxt(bytes: ByteArray): List<IcbImportRow> {
+        val text = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
+        return text.split("\n").map { it.removeSuffix("\r") }
+            .filter { it.isNotEmpty() }
+            .map { IcbImportRow(it) }
+    }
+
+    private fun xml(value: String): String = buildString {
+        value.forEach { ch ->
+            when (ch) {
+                '&' -> append("&amp;")
+                '<' -> append("&lt;")
+                '>' -> append("&gt;")
+                '"' -> append("&quot;")
+                '\'' -> append("&apos;")
+                else -> append(ch)
+            }
+        }
+    }
+
+    private fun cell(ref: String, value: String): String =
+        "<c r=\"$ref\" t=\"inlineStr\"><is><t xml:space=\"preserve\">\${xml(value)}</t></is></c>"
+
+    fun exportXlsx(entries: List<IcbName>, groups: List<IcbGroup>): ByteArray {
+        val groupNames = groups.associate { it.id to it.name }
+        val rows = mutableListOf<List<String>>()
+        rows.add(listOf("Tên ingame", "Nhóm", "Ghi chú", "Yêu thích"))
+        entries.forEach { item ->
+            rows.add(listOf(
+                item.value,
+                groupNames[item.groupId] ?: "Chưa phân nhóm",
+                item.note,
+                if (item.favorite) "Có" else "Không"
+            ))
+        }
+        val sheet = buildString {
+            append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
+            append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>""")
+            rows.forEachIndexed { rowIndex, values ->
+                val rowNumber = rowIndex + 1
+                append("""<row r="$rowNumber">""")
+                values.forEachIndexed { colIndex, value ->
+                    val col = ('A'.code + colIndex).toChar()
+                    append(cell("$col$rowNumber", value))
+                }
+                append("</row>")
+            }
+            append("</sheetData></worksheet>")
+        }
+        val files = linkedMapOf(
+            "[Content_Types].xml" to """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>""",
+            "_rels/.rels" to """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>""",
+            "xl/workbook.xml" to """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="ICB" sheetId="1" r:id="rId1"/></sheets></workbook>""",
+            "xl/_rels/workbook.xml.rels" to """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>""",
+            "xl/worksheets/sheet1.xml" to sheet
+        )
+        val output = ByteArrayOutputStream()
+        ZipOutputStream(output).use { zip ->
+            files.forEach { (name, value) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(value.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+        }
+        return output.toByteArray()
+    }
+
+    fun importXlsx(bytes: ByteArray): List<IcbImportRow> {
+        val files = linkedMapOf<String, ByteArray>()
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (!entry.isDirectory) files[entry.name] = zip.readBytes()
+                zip.closeEntry()
+            }
+        }
+        val sheetBytes = files["xl/worksheets/sheet1.xml"]
+            ?: files.filterKeys { it.startsWith("xl/worksheets/") && it.endsWith(".xml") }
+                .values.firstOrNull()
+            ?: throw IllegalArgumentException("Không tìm thấy trang tính trong tệp Excel.")
+        val shared = files["xl/sharedStrings.xml"]?.let { parseSharedStrings(it.toString(Charsets.UTF_8)) } ?: emptyList()
+        val parser = Xml.newPullParser()
+        parser.setInput(StringReader(sheetBytes.toString(Charsets.UTF_8)))
+        val rows = mutableListOf<IcbImportRow>()
+        var row = mutableMapOf<Int, String>()
+        var cellRef = ""
+        var cellType = ""
+        var cellValue = ""
+        var inCell = false
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            when (event) {
+                XmlPullParser.START_TAG -> when (parser.name) {
+                    "row" -> row = mutableMapOf()
+                    "c" -> {
+                        inCell = true
+                        cellRef = parser.getAttributeValue(null, "r") ?: ""
+                        cellType = parser.getAttributeValue(null, "t") ?: ""
+                        cellValue = ""
+                    }
+                    "t", "v" -> if (inCell) cellValue += parser.nextText()
+                }
+                XmlPullParser.END_TAG -> when (parser.name) {
+                    "c" -> {
+                        val col = cellRef.takeWhile { it.isLetter() }
+                        val index = col.fold(0) { acc, ch -> acc * 26 + (ch.uppercaseChar().code - 'A'.code + 1) } - 1
+                        val value = if (cellType == "s") shared.getOrNull(cellValue.toIntOrNull() ?: -1) ?: "" else cellValue
+                        if (index >= 0) row[index] = value
+                        inCell = false
+                    }
+                    "row" -> {
+                        if (row.isNotEmpty()) {
+                            val name = row[0] ?: ""
+                            if (!name.equals("Tên ingame", true) && name.isNotEmpty()) rows.add(IcbImportRow(
+                                name,
+                                row[1]?.ifEmpty { "Chưa phân nhóm" } ?: "Chưa phân nhóm",
+                                row[2] ?: "",
+                                (row[3] ?: "").equals("Có", true) || (row[3] ?: "") == "1"
+                            ))
+                        }
+                    }
+                }
+            }
+            event = parser.next()
+        }
+        if (rows.isEmpty()) throw IllegalArgumentException("Excel không có tên ingame hợp lệ.")
+        return rows
+    }
+
+    private fun parseSharedStrings(xmlText: String): List<String> {
+        val parser = Xml.newPullParser()
+        parser.setInput(StringReader(xmlText))
+        val values = mutableListOf<String>()
+        var inItem = false
+        var value = StringBuilder()
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            when (event) {
+                XmlPullParser.START_TAG -> when (parser.name) {
+                    "si" -> { inItem = true; value = StringBuilder() }
+                    "t" -> if (inItem) value.append(parser.nextText())
+                }
+                XmlPullParser.END_TAG -> if (parser.name == "si") {
+                    values.add(value.toString())
+                    inItem = false
+                }
+            }
+            event = parser.next()
+        }
+        return values
+    }
+}
