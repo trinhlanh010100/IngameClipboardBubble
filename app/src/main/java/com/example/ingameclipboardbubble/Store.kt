@@ -74,6 +74,7 @@ object Store {
             state.trash.forEach { put(JSONObject().apply {
                 put("id", it.id); put("value", it.value)
                 put("groupId", it.groupId); put("createdAt", it.createdAt)
+                put("favorite", it.favorite); put("note", it.note)
             }) }
         })
         return root.toString()
@@ -131,7 +132,7 @@ object Store {
             state.trash.add(IcbName(
                 o.optString("id", UUID.randomUUID().toString()),
                 o.optString("value", ""), o.optString("groupId", UNCATEGORIZED),
-                o.optLong("createdAt", 0L)
+                o.optLong("createdAt", 0L), o.optBoolean("favorite", false), o.optString("note", "")
             ))
         }
         return state
