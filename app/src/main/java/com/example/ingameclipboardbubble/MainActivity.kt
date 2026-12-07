@@ -209,6 +209,32 @@ class MainActivity : Activity() {
                 })
             }
             val groupName = groups.firstOrNull { it.id == entry.groupId }?.name ?: "Chưa phân nhóm"
+            row.setOnLongClickListener {
+                val dragData = android.content.ClipData.newPlainText("icb_entry_id", entry.id)
+                row.startDragAndDrop(dragData, View.DragShadowBuilder(row), null, 0)
+                true
+            }
+            row.setOnDragListener { _, event ->
+                when (event.action) {
+                    android.view.DragEvent.ACTION_DRAG_STARTED -> true
+                    android.view.DragEvent.ACTION_DROP -> {
+                        val draggedId = event.clipData?.getItemAt(0)?.text?.toString()
+                        if (draggedId != null && draggedId != entry.id) {
+                            val ordered = Store.getEntries(this).map { it.id }.toMutableList()
+                            val from = ordered.indexOf(draggedId)
+                            val to = ordered.indexOf(entry.id)
+                            if (from >= 0 && to >= 0) {
+                                val moving = ordered.removeAt(from)
+                                ordered.add(to, moving)
+                                Store.reorder(this, ordered)
+                                refreshList()
+                            }
+                        }
+                        true
+                    }
+                    else -> true
+                }
+            }
             row.addView(TextView(this).apply {
                 text = String.format("%03d  %s\n%s", visibleIndex + 1, entry.value, groupName)
                 textSize = 14f
