@@ -458,6 +458,7 @@ object Store {
                         item.copy(groupId = groupId)
                     } else item
                 }
+                while (s.recent.size > RECENT_LIMIT) s.recent.removeAt(0)
                 changed
             }
         }
