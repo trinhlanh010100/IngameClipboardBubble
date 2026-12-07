@@ -88,6 +88,7 @@ class MainActivity : Activity() {
     private fun refreshScreen() {
         if (!::content.isInitialized) return
         content.removeAllViews()
+        sendBroadcast(Intent(BubbleService.ACTION_BATCH_CHANGED).setPackage(packageName))
 
         sectionTitle("1. TẠO ĐỢT THU THẬP")
         content.addView(TextView(this).apply {
