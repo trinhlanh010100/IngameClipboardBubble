@@ -271,6 +271,7 @@ class MainActivity : Activity() {
                         refreshList()
                     } else showEntryActions(entry)
                 }
+                setOnLongClickListener { row.performLongClick() }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(TextView(this).apply {
                 text = if (entry.favorite) "★" else ""
