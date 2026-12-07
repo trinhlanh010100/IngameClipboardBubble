@@ -38,6 +38,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildScreen()
+        searchBox.visibility = View.GONE
         requestNotificationPermissionIfNeeded()
         refreshList()
         root.post { showFirstRunGuide() }
@@ -253,8 +254,9 @@ class MainActivity : Activity() {
             latestCard.setOnClickListener { showEntryActions(latestEntry) }
             listContainer.addView(latestCard)
         }
-        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        controls.addView(actionButton(if (selectedGroup == "all") "Tất cả nhóm" else
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        filterRow.addView(actionButton(if (selectedGroup == "all") "Tất cả nhóm" else
             (groups.firstOrNull { it.id == selectedGroup }?.name ?: "Chọn nhóm")) {
             val labels = mutableListOf("Tất cả nhóm")
             labels.addAll(groups.map { it.name })
@@ -266,31 +268,54 @@ class MainActivity : Activity() {
                     selectedGroup = ids[which]; refreshList()
                 }.show()
         }, weightParams())
-        controls.addView(actionButton(if (selectionMode) "Đang chọn" else "Chọn") {
+        filterRow.addView(actionButton(if (selectionMode) "Đang chọn" else "Chọn") {
             selectionMode = !selectionMode
             if (!selectionMode) selectedIds.clear()
             refreshList()
         }, weightParams())
-        controls.addView(actionButton(if (favoriteOnly) "★ Yêu thích" else "☆ Yêu thích") {
+        filterRow.addView(actionButton(if (favoriteOnly) "★ Yêu thích" else "☆ Yêu thích") {
             favoriteOnly = !favoriteOnly
             refreshList()
         }, weightParams())
-        controls.addView(actionButton("Sắp xếp") { showSortOptions() }, weightParams())
+        filterRow.addView(actionButton("Sắp xếp") { showSortOptions() }, weightParams())
+        controls.addView(filterRow)
+        val quickRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val quickPrefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
+        val enabledQuick = (quickPrefs.getString("enabled", "0,1,2,3,4,5") ?: "0,1,2,3,4,5")
+            .split(",").mapNotNull { it.toIntOrNull() }.toSet()
+        val quickActions = listOf< Pair<String, () -> Unit> >(
+            "＋ Thêm tên" to { promptBulkAdd() },
+            "Chọn nhiều" to { selectionMode = true; refreshList() },
+            "Yêu thích" to { favoriteOnly = !favoriteOnly; refreshList() },
+            "Sắp xếp" to { showSortOptions() },
+            "Chuyển nhóm" to { if (selectedIds.isNotEmpty()) moveSelected() else { selectionMode = true; refreshList() } },
+            "Sao chép" to { if (selectedIds.isNotEmpty()) copySelected() else { selectionMode = true; refreshList() } }
+        )
+        enabledQuick.sorted().forEach { index ->
+            quickActions.getOrNull(index)?.let { action ->
+                if (quickRow.childCount < 4) quickRow.addView(actionButton(action.first, action.second), weightParams())
+            }
+        }
+        quickRow.addView(actionButton("⚙") { customizeQuickActions() }, weightParams())
+        controls.addView(quickRow)
         listContainer.addView(controls)
         if (selectionMode) {
-            val selectionBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            selectionBar.addView(actionButton("Chọn tất cả") {
+            val selectionBar = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val selectionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            selectionRow.addView(actionButton("Chọn tất cả") {
                 filtered.forEach { selectedIds.add(it.id) }
                 refreshList()
             }, weightParams())
-            selectionBar.addView(actionButton("Bỏ chọn") {
+            selectionRow.addView(actionButton("Bỏ chọn") {
                 selectedIds.clear(); selectionMode = false; refreshList()
             }, weightParams())
+            selectionBar.addView(selectionRow)
             if (selectedIds.isNotEmpty()) {
-                selectionBar.addView(actionButton("Chuyển nhóm") { moveSelected() }, weightParams())
-                selectionBar.addView(actionButton("Sao chép") { copySelected() }, weightParams())
-                selectionBar.addView(actionButton("Xóa (" + selectedIds.size + ")") {
-                    AlertDialog.Builder(this).setMessage("Chuyển " + selectedIds.size + " tên vào thùng rác?")
+                val actionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                actionRow.addView(actionButton("Chuyển nhóm") { moveSelected() }, weightParams())
+                actionRow.addView(actionButton("Sao chép") { copySelected() }, weightParams())
+                actionRow.addView(actionButton("Xóa (\${selectedIds.size})") {
+                    AlertDialog.Builder(this).setMessage("Chuyển \${selectedIds.size} tên vào thùng rác?")
                         .setNegativeButton("Hủy", null)
                         .setPositiveButton("Xóa") { _, _ ->
                             val count = Store.deleteNames(this, selectedIds)
@@ -299,10 +324,10 @@ class MainActivity : Activity() {
                             refreshList()
                         }.show()
                 }, weightParams())
+                selectionBar.addView(actionRow)
             }
             listContainer.addView(selectionBar)
         }
-        listContainer.addView(actionButton("+ Dán nhiều tên") { promptBulkAdd() })
 
         if (filtered.isEmpty()) {
             listContainer.addView(TextView(this).apply {
@@ -529,6 +554,27 @@ class MainActivity : Activity() {
             listContainer.addView(card, params)
         }
         if (visible.isEmpty()) listContainer.addView(TextView(this).apply { text = "Không tìm thấy bài hướng dẫn phù hợp." })
+    }
+
+    private fun customizeQuickActions() {
+        val labels = arrayOf("Thêm tên", "Chọn nhiều", "Yêu thích", "Sắp xếp", "Chuyển nhóm", "Sao chép")
+        val prefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
+        val saved = prefs.getString("enabled", "0,1,2,3,4,5") ?: "0,1,2,3,4,5"
+        val enabled = saved.split(",").mapNotNull { it.toIntOrNull() }.toMutableSet()
+        val checked = BooleanArray(labels.size) { it in enabled }
+        AlertDialog.Builder(this).setTitle("Tùy chỉnh thao tác nhanh")
+            .setMultiChoiceItems(labels, checked) { _, which, value ->
+                if (value) enabled.add(which) else enabled.remove(which)
+            }
+            .setNeutralButton("Khôi phục mặc định") { _, _ ->
+                prefs.edit().putString("enabled", "0,1,2,3,4,5").apply()
+                refreshList()
+            }
+            .setNegativeButton("Hủy", null)
+            .setPositiveButton("Lưu") { _, _ ->
+                prefs.edit().putString("enabled", enabled.sorted().joinToString(",")).apply()
+                refreshList()
+            }.show()
     }
 
     private fun showSortOptions() {
