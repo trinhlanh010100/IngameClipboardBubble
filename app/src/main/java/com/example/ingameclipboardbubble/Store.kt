@@ -143,7 +143,9 @@ object Store {
             names = current,
             status = if (completed) BATCH_COMPLETED else BATCH_COLLECTING
         )
-        saveBatches(context, batches)
+        if (!saveBatches(context, batches)) {
+            return CollectionResult(values.size, 0, 0, active.names.size, active.target, false, false)
+        }
         return CollectionResult(
             received = values.size,
             added = added,
