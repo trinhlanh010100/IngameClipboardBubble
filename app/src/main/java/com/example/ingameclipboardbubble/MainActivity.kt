@@ -103,6 +103,7 @@ class MainActivity : Activity() {
             val query = searchBox.text.toString()
             Store.getEntries(this).filter {
                 (selectedGroup == "all" || it.groupId == selectedGroup) &&
+                    (!favoriteOnly || it.favorite) &&
                     (query.isEmpty() || it.value.contains(query, ignoreCase = true))
             }.forEach { selectedIds.add(it.id) }
             selectionMode = true
