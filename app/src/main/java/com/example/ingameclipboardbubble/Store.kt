@@ -541,4 +541,32 @@ object Store {
             true
         }
     }
+
+    @Synchronized fun importRows(
+        context: Context,
+        rows: List<IcbImportRow>,
+        replace: Boolean,
+        selectedIndexes: Set<Int>? = null
+    ): Boolean {
+        val chosen = rows.filterIndexed { index, _ -> selectedIndexes == null || index in selectedIndexes }
+        if (chosen.isEmpty()) return false
+        return mutate(context) { state ->
+            if (replace) state.names.clear()
+            chosen.forEach { row ->
+                if (row.value.isNotEmpty() && state.names.none { it.value == row.value }) {
+                    val group = state.groups.firstOrNull { it.name == row.groupName }
+                        ?: IcbGroup(UUID.randomUUID().toString(), row.groupName.ifEmpty { "Chưa phân nhóm" }, false)
+                            .also { state.groups.add(it) }
+                    state.names.add(IcbName(
+                        UUID.randomUUID().toString(), row.value, group.id,
+                        System.currentTimeMillis(), row.favorite, row.note
+                    ))
+                    state.recent.add(IcbRecent(row.value, System.currentTimeMillis(), "imported"))
+                }
+            }
+            while (state.recent.size > RECENT_LIMIT) state.recent.removeAt(0)
+            true
+        }
+    }
+
 }
