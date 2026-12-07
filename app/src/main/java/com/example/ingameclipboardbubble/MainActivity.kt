@@ -102,6 +102,7 @@ class MainActivity : Activity() {
         activePage = page
         selectedIds.clear()
         selectionMode = false
+        if (page == PAGE_GUIDE) searchBox.setText("")
         searchBox.visibility = if (page == PAGE_LIST || page == PAGE_GUIDE) View.VISIBLE else View.GONE
         refreshList()
     }
@@ -134,7 +135,9 @@ class MainActivity : Activity() {
             textSize = 13f
             setPadding(0, dp(6), 0, dp(6))
         })
-        val latestSaved = Store.getRecent(this).asReversed().firstOrNull { it.result == "saved" }
+        val latestSaved = Store.getRecent(this).asReversed().firstOrNull { recent ->
+            recent.result == "saved" && all.any { it.value == recent.value }
+        }
         val latestEntry = latestSaved?.let { recent -> all.firstOrNull { it.value == recent.value } }
         if (latestEntry != null) {
             val latestGroup = groups.firstOrNull { it.id == latestEntry.groupId }?.name ?: "Chưa phân nhóm"
