@@ -171,7 +171,7 @@ class MainActivity : Activity() {
 
     private fun showPage(page: String) {
         if (page == activePage) return
-        pageStack.addLast(activePage)
+        if (page == PAGE_DASHBOARD) pageStack.clear() else pageStack.addLast(activePage)
         activePage = page
         backButton.isEnabled = page != PAGE_DASHBOARD
         backButton.alpha = if (backButton.isEnabled) 1f else 0.45f
@@ -711,7 +711,7 @@ class MainActivity : Activity() {
         val labels = arrayOf("Chọn nhiều", "Yêu thích", "Sắp xếp", "Chuyển nhóm", "Sao chép")
         val prefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
         val saved = prefs.getString("enabled", "0,1,2,3,4") ?: "0,1,2,3,4"
-        val enabled = saved.split(",").mapNotNull { it.toIntOrNull() }.toMutableSet()
+        val enabled = saved.split(",").mapNotNull { it.toIntOrNull() }.filter { it in labels.indices }.toMutableSet()
         val checked = BooleanArray(labels.size) { it in enabled }
         AlertDialog.Builder(this).setTitle("Tùy chỉnh thao tác nhanh")
             .setMultiChoiceItems(labels, checked) { _, which, value ->
@@ -1322,7 +1322,8 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(8), dp(16), dp(8))
         }
         val existing = Store.getEntries(this).map { it.value }.toSet()
-        val duplicateCount = rows.count { it.value in existing }
+        val seenInFile = mutableSetOf<String>()
+        val duplicateCount = rows.count { it.value in existing || !seenInFile.add(it.value) }
         box.addView(TextView(this).apply {
             text = "Tệp có ${rows.size} dòng • $duplicateCount tên đã tồn tại.\nBỏ chọn mục không muốn nhập."
             textSize = 14f
