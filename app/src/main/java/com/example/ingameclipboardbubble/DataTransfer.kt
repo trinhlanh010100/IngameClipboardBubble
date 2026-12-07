@@ -41,7 +41,7 @@ object DataTransfer {
     }
 
     private fun cell(ref: String, value: String): String =
-        "<c r=\"$ref\" t=\"inlineStr\"><is><t xml:space=\"preserve\">\${xml(value)}</t></is></c>"
+        "<c r=\"$ref\" t=\"inlineStr\"><is><t xml:space=\"preserve\">${xml(value)}</t></is></c>"
 
     fun exportXlsx(entries: List<IcbName>, groups: List<IcbGroup>): ByteArray {
         val groupNames = groups.associate { it.id to it.name }
