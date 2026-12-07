@@ -117,6 +117,12 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated by Android; retained for Back compatibility")
     override fun onBackPressed() {
+        if (historySelectionMode) {
+            historySelectionMode = false
+            selectedRecentIds.clear()
+            refreshList()
+            return
+        }
         if (selectionMode) {
             selectionMode = false
             selectedIds.clear()
@@ -938,17 +944,18 @@ class MainActivity : Activity() {
                         }.show()
                 }.show()
         })
-        listContainer.addView(actionButton("Xuất JSON") {
-            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE); type = "application/json"
-                putExtra(Intent.EXTRA_TITLE, "ICB-backup.json")
-            }, REQUEST_EXPORT)
-        })
-        listContainer.addView(actionButton("Nhập JSON") {
-            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
-            }, REQUEST_IMPORT)
-        })
+        val exportRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        exportRow1.addView(actionButton("Xuất JSON") { launchExport("application/json", "ICB-backup.json", REQUEST_EXPORT) }, weightParams())
+        exportRow1.addView(actionButton("Xuất TXT") { launchExport("text/plain", "ICB-names.txt", REQUEST_EXPORT_TXT) }, weightParams())
+        listContainer.addView(exportRow1)
+        val exportRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        exportRow2.addView(actionButton("Xuất Excel") { launchExport("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "ICB-names.xlsx", REQUEST_EXPORT_XLSX) }, weightParams())
+        exportRow2.addView(actionButton("Nhập JSON") { launchImport(REQUEST_IMPORT) }, weightParams())
+        listContainer.addView(exportRow2)
+        val importRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        importRow.addView(actionButton("Nhập TXT") { launchImport(REQUEST_IMPORT_TXT) }, weightParams())
+        importRow.addView(actionButton("Nhập Excel") { launchImport(REQUEST_IMPORT_XLSX) }, weightParams())
+        listContainer.addView(importRow)
         listContainer.addView(TextView(this).apply {
             text = "Khi nhập, ICB sẽ kiểm tra định dạng trước. Bạn được xem trước số lượng tên và chọn gộp hoặc thay thế."
             textSize = 13f; setPadding(0, dp(8), 0, dp(8))
@@ -963,7 +970,133 @@ class MainActivity : Activity() {
         when (requestCode) {
             REQUEST_EXPORT -> exportTo(uri)
             REQUEST_IMPORT -> importFrom(uri)
+            REQUEST_EXPORT_TXT, REQUEST_EXPORT_XLSX -> exportExternalTo(uri, requestCode)
+            REQUEST_IMPORT_TXT, REQUEST_IMPORT_XLSX -> importExternalFrom(uri, requestCode)
         }
+    }
+
+    private fun launchExport(mime: String, filename: String, requestCode: Int) {
+        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mime
+            putExtra(Intent.EXTRA_TITLE, filename)
+        }, requestCode)
+    }
+
+    private fun launchImport(requestCode: Int) {
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }, requestCode)
+    }
+
+    private fun exportExternalTo(uri: Uri, requestCode: Int) {
+        try {
+            val bytes = if (requestCode == REQUEST_EXPORT_TXT) {
+                DataTransfer.exportTxt(Store.getEntries(this))
+            } else {
+                DataTransfer.exportXlsx(Store.getEntries(this), Store.getGroups(this))
+            }
+            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                ?: throw IllegalStateException("Không mở được tệp đích")
+            toast(if (requestCode == REQUEST_EXPORT_TXT) "Đã xuất TXT." else "Đã xuất Excel.")
+        } catch (e: Exception) {
+            toast("Xuất tệp thất bại: \${e.message}")
+        }
+    }
+
+    private fun importExternalFrom(uri: Uri, requestCode: Int) {
+        val bytes = try {
+            contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: throw IllegalStateException("Không đọc được tệp")
+        } catch (e: Exception) {
+            toast("Không đọc được tệp: \${e.message}")
+            return
+        }
+        val rows = try {
+            if (requestCode == REQUEST_IMPORT_TXT) DataTransfer.importTxt(bytes)
+            else DataTransfer.importXlsx(bytes)
+        } catch (e: Exception) {
+            toast("Tệp không hợp lệ: \${e.message}")
+            return
+        }
+        if (rows.isEmpty()) {
+            toast("Tệp không có tên hợp lệ. Dữ liệu hiện tại không bị thay đổi.")
+            return
+        }
+        showExternalImportPreview(rows)
+    }
+
+    private fun showExternalImportPreview(rows: List<IcbImportRow>) {
+        val selected = linkedSetOf<Int>().apply { rows.indices.forEach { add(it) } }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        val existing = Store.getEntries(this).map { it.value }.toSet()
+        val duplicateCount = rows.count { it.value in existing }
+        box.addView(TextView(this).apply {
+            text = "Tệp có \${rows.size} dòng • $duplicateCount tên đã tồn tại.\nBỏ chọn mục không muốn nhập."
+            textSize = 14f
+        })
+        var syncing = false
+        val selectAll = CheckBox(this).apply { text = "Chọn tất cả"; isChecked = true }
+        box.addView(selectAll)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val checks = mutableListOf<CheckBox>()
+        rows.forEachIndexed { index, item ->
+            val check = CheckBox(this).apply {
+                text = if (item.groupName == "Chưa phân nhóm") item.value else "\${item.value}  •  \${item.groupName}"
+                isChecked = true
+                setOnCheckedChangeListener { _, checked ->
+                    if (!syncing) {
+                        if (checked) selected.add(index) else selected.remove(index)
+                        syncing = true
+                        selectAll.isChecked = selected.size == rows.size
+                        syncing = false
+                    }
+                }
+            }
+            checks.add(check)
+            list.addView(check)
+        }
+        selectAll.setOnCheckedChangeListener { _, checked ->
+            if (!syncing) {
+                syncing = true
+                checks.forEachIndexed { index, check ->
+                    check.isChecked = checked
+                    if (checked) selected.add(index) else selected.remove(index)
+                }
+                syncing = false
+            }
+        }
+        box.addView(ScrollView(this).apply { addView(list) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(300)))
+        val dialog = AlertDialog.Builder(this).setTitle("Xem trước dữ liệu")
+            .setView(box).setNegativeButton("Hủy", null)
+            .setNeutralButton("Gộp", null).setPositiveButton("Thay thế", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một tên."); return@setOnClickListener }
+                val ok = Store.importRows(this, rows, false, selected.toSet())
+                toast(if (ok) "Đã nhập gộp dữ liệu." else "Không thể nhập tệp.")
+                dialog.dismiss()
+                refreshList()
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một tên."); return@setOnClickListener }
+                AlertDialog.Builder(this).setMessage("Thay thế danh sách tên hiện tại bằng dữ liệu đã chọn?")
+                    .setNegativeButton("Hủy", null)
+                    .setPositiveButton("Thay thế") { _, _ ->
+                        val ok = Store.importRows(this, rows, true, selected.toSet())
+                        toast(if (ok) "Đã thay thế danh sách." else "Không thể nhập tệp.")
+                        refreshList()
+                    }.show()
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
     }
 
     private fun exportTo(uri: Uri) {
@@ -1090,6 +1223,10 @@ class MainActivity : Activity() {
         private const val PAGE_GUIDE = "guide"
         private const val REQUEST_EXPORT = 71
         private const val REQUEST_IMPORT = 72
+        private const val REQUEST_EXPORT_TXT = 73
+        private const val REQUEST_IMPORT_TXT = 74
+        private const val REQUEST_EXPORT_XLSX = 75
+        private const val REQUEST_IMPORT_XLSX = 76
     }
 }
 
