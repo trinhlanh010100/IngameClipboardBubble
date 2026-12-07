@@ -30,7 +30,7 @@ class BubbleService : Service() {
     private var layoutParams: WindowManager.LayoutParams? = null
     private val touchSlop by lazy { (12 * resources.displayMetrics.density).toInt() }
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val resetStatus = Runnable { setBubbleColor(COLOR_IDLE) }
+    private val resetStatus = Runnable { setBubbleColor(COLOR_IDLE); updateBubbleLabel() }
 
     private val captureResultReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -45,7 +45,8 @@ class BubbleService : Service() {
                 else -> COLOR_FAILED
             }
             setBubbleColor(color)
-            updateBubbleLabel()
+            val added = intent.getIntExtra(EXTRA_ADDED_COUNT, 0)
+            if (status == STATUS_SAVED && added > 0) bubble?.text = "+$added" else updateBubbleLabel()
             mainHandler.removeCallbacks(resetStatus)
             mainHandler.postDelayed(resetStatus, STATUS_DISPLAY_MS)
         }
