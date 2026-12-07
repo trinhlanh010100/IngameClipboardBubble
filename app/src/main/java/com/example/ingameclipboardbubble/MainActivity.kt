@@ -862,10 +862,10 @@ class MainActivity : Activity() {
         val entries = Store.getEntries(this).filter { it.value in values }
         if (entries.isEmpty()) { toast("Không có tên nào trong danh sách chính để chuyển nhóm."); return }
         val groups = Store.getGroups(this)
-        AlertDialog.Builder(this).setTitle("Chuyển \${entries.size} tên sang nhóm")
+        AlertDialog.Builder(this).setTitle("Chuyển ${entries.size} tên sang nhóm")
             .setItems(groups.map { it.name }.toTypedArray()) { _, which ->
                 val ok = Store.moveNames(this, entries.map { it.id }.toSet(), groups[which].id)
-                toast(if (ok) "Đã chuyển tên sang \${groups[which].name}." else "Không có thay đổi.")
+                toast(if (ok) "Đã chuyển tên sang ${groups[which].name}." else "Không có thay đổi.")
                 selectedRecentIds.clear()
                 historySelectionMode = false
                 refreshList()
