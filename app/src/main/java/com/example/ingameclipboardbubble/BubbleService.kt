@@ -34,6 +34,10 @@ class BubbleService : Service() {
 
     private val captureResultReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == ACTION_BATCH_CHANGED) {
+                updateBubbleLabel()
+                return
+            }
             val status = intent?.getStringExtra(EXTRA_CAPTURE_STATUS) ?: return
             val color = when (status) {
                 STATUS_SAVED -> COLOR_SAVED
@@ -52,7 +56,7 @@ class BubbleService : Service() {
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        val filter = IntentFilter(ACTION_CAPTURE_RESULT)
+        val filter = IntentFilter(ACTION_CAPTURE_RESULT).apply { addAction(ACTION_BATCH_CHANGED) }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(captureResultReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -240,6 +244,7 @@ class BubbleService : Service() {
         const val NOTIFICATION_ID = 4102
 
         const val ACTION_CAPTURE_RESULT = "com.example.ingameclipboardbubble.CAPTURE_RESULT"
+        const val ACTION_BATCH_CHANGED = "com.example.ingameclipboardbubble.BATCH_CHANGED"
         const val EXTRA_CAPTURE_STATUS = "capture_status"
         const val EXTRA_ADDED_COUNT = "added_count"
         const val EXTRA_BATCH_COUNT = "batch_count"
