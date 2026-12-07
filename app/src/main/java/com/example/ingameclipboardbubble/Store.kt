@@ -9,7 +9,9 @@ data class IcbName(
     val id: String,
     val value: String,
     val groupId: String,
-    val createdAt: Long
+    val createdAt: Long,
+    val favorite: Boolean = false,
+    val note: String = ""
 )
 
 data class IcbGroup(val id: String, val name: String, val isDefault: Boolean)
@@ -50,11 +52,12 @@ object Store {
 
     private fun encode(state: State): String {
         val root = JSONObject()
-        root.put("schemaVersion", 2)
+        root.put("schemaVersion", 3)
         root.put("names", JSONArray().apply {
             state.names.forEach { put(JSONObject().apply {
                 put("id", it.id); put("value", it.value)
                 put("groupId", it.groupId); put("createdAt", it.createdAt)
+                put("favorite", it.favorite); put("note", it.note)
             }) }
         })
         root.put("groups", JSONArray().apply {
@@ -92,7 +95,9 @@ object Store {
                     o.optString("id", UUID.randomUUID().toString()),
                     o.optString("value", ""),
                     o.optString("groupId", UNCATEGORIZED),
-                    o.optLong("createdAt", 0L)
+                    o.optLong("createdAt", 0L),
+                    o.optBoolean("favorite", false),
+                    o.optString("note", "")
                 ))
             } else {
                 val legacyValue = names.opt(i)
@@ -356,6 +361,24 @@ object Store {
         s.groups.remove(group)
         true
     }
+
+    @Synchronized fun toggleFavorite(context: Context, id: String): Boolean =
+        mutate(context) { state ->
+            val index = state.names.indexOfFirst { it.id == id }
+            if (index < 0) false else {
+                state.names[index] = state.names[index].copy(favorite = !state.names[index].favorite)
+                true
+            }
+        }
+
+    @Synchronized fun updateNote(context: Context, id: String, note: String): Boolean =
+        mutate(context) { state ->
+            val index = state.names.indexOfFirst { it.id == id }
+            if (index < 0) false else {
+                state.names[index] = state.names[index].copy(note = note)
+                true
+            }
+        }
 
     @Synchronized fun moveNames(context: Context, ids: Set<String>, groupId: String): Boolean =
         mutate(context) { s ->
