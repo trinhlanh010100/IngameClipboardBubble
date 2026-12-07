@@ -18,11 +18,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * A transparent, focusable capture Activity.
- *
- * The transparent window keeps the game visible behind it while this Activity
- * receives focus, which Android 10+ requires for ordinary clipboard access.
- * Manual paste UI is built only when automatic capture or storage fails.
+ * Transparent, focusable capture Activity. Android requires focus for ordinary
+ * clipboard reads on modern versions; the transparent window keeps the game visible.
  */
 class ClipboardCaptureActivity : Activity() {
     private lateinit var statusText: TextView
@@ -32,16 +29,11 @@ class ClipboardCaptureActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // Keep this Activity focusable, but never dim or paint over the game.
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         window.attributes = window.attributes.apply { dimAmount = 0f }
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
-
-        setContentView(View(this).apply {
-            setBackgroundColor(Color.TRANSPARENT)
-        })
+        setContentView(View(this).apply { setBackgroundColor(Color.TRANSPARENT) })
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -54,6 +46,13 @@ class ClipboardCaptureActivity : Activity() {
 
     private fun attemptClipboardCapture() {
         if (isFinishing) return
+        if (Store.getActiveBatch(this) == null) {
+            reportBubbleStatus(BubbleService.STATUS_FAILED)
+            finish()
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
+
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val result = try {
             val clip = clipboard.primaryClip
@@ -61,7 +60,7 @@ class ClipboardCaptureActivity : Activity() {
                 clip.getItemAt(0).coerceToText(this)?.toString()
             } else null
         } catch (e: SecurityException) {
-            Log.w(TAG, "Clipboard access was denied while capture Activity was focused.", e)
+            Log.w(TAG, "Clipboard access denied while capture Activity was focused.", e)
             showManualScreen("Android hiện không cho ứng dụng đọc clipboard tự động. Hãy dán thủ công vào ô bên dưới.")
             return
         } catch (e: Exception) {
@@ -77,11 +76,15 @@ class ClipboardCaptureActivity : Activity() {
         }
     }
 
-    private fun reportBubbleStatus(status: String) {
+    private fun reportBubbleStatus(status: String, result: CollectionResult? = null) {
         sendBroadcast(
             Intent(BubbleService.ACTION_CAPTURE_RESULT)
                 .setPackage(packageName)
                 .putExtra(BubbleService.EXTRA_CAPTURE_STATUS, status)
+                .putExtra(BubbleService.EXTRA_ADDED_COUNT, result?.added ?: 0)
+                .putExtra(BubbleService.EXTRA_BATCH_COUNT, result?.count ?: 0)
+                .putExtra(BubbleService.EXTRA_BATCH_TARGET, result?.target ?: 0)
+                .putExtra(BubbleService.EXTRA_BATCH_COMPLETE, result?.completed ?: false)
         )
     }
 
@@ -99,89 +102,83 @@ class ClipboardCaptureActivity : Activity() {
     private fun buildManualScreen() {
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
-
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(22), dp(28), dp(22), dp(24))
             setBackgroundColor(0xFFF4F6FA.toInt())
         }
-
         root.addView(TextView(this).apply {
             text = "Thu thập tên clipboard"
             textSize = 22f
             setTextColor(0xFF182235.toInt())
         })
-
         statusText = TextView(this).apply {
             textSize = 15f
             setTextColor(0xFF344054.toInt())
             setPadding(0, dp(16), 0, dp(12))
         }
         root.addView(statusText)
-
         root.addView(TextView(this).apply {
-            text = "Nếu không tự lấy được tên: chạm giữ ô bên dưới, chọn Dán, rồi nhấn Lưu tên."
+            text = "Dán một hoặc nhiều tên vào ô bên dưới. Mỗi tên đặt trên một dòng. ICB giữ nguyên ký tự và khoảng trắng của từng dòng."
             textSize = 14f
             setTextColor(0xFF667085.toInt())
         })
-
         nameInput = EditText(this).apply {
             hint = "Dán tên ingame vào đây"
-            setSingleLine(true)
+            setSingleLine(false)
+            minLines = 2
+            maxLines = 6
+            gravity = Gravity.TOP
             setSelectAllOnFocus(false)
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         root.addView(nameInput, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(12) })
-
         root.addView(Button(this).apply {
             text = "Thử đọc clipboard lại"
             setOnClickListener { attemptClipboardCapture() }
         })
-
         root.addView(Button(this).apply {
-            text = "Lưu tên đã dán"
+            text = "Lưu vào đợt thu thập"
             setOnClickListener { saveManualText() }
         })
-
         root.addView(TextView(this).apply {
-            text = "Tên được lưu nguyên văn; không tự sửa ký tự, khoảng trắng hay Unicode."
+            text = "Tên chưa vào danh sách chính cho đến khi bạn xác nhận nhập nhóm."
             textSize = 12f
             setTextColor(0xFF667085.toInt())
             setPadding(0, dp(12), 0, 0)
         })
-
         setContentView(root)
     }
 
     private fun saveCapturedText(text: String) {
-        if (Store.getNames(this).any { it == text }) {
-            Log.i(TAG, "Exact duplicate clipboard text ignored.")
-            reportBubbleStatus(BubbleService.STATUS_DUPLICATE)
-            finish()
+        val result = try {
+            Store.collectText(this, text)
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not store clipboard text in collection batch.", e)
+            null
+        }
+
+        if (result == null || !result.hasActiveBatch) {
+            showManualScreen("Chưa có đợt thu thập đang hoạt động. Hãy tạo hoặc tiếp tục một đợt trong ICB.")
             return
         }
 
-        val saved = try {
-            Store.addName(this, text)
-        } catch (e: Exception) {
-            Log.e(TAG, "Could not store clipboard text.", e)
-            false
+        if (result.received == 0) {
+            showManualScreen("Clipboard không chứa tên trên các dòng. Hãy kiểm tra nội dung rồi thử lại.", text)
+            return
         }
 
-        if (saved) {
-            Log.i(TAG, "Clipboard text saved.")
-            reportBubbleStatus(BubbleService.STATUS_SAVED)
-            finish()
-        } else {
-            showManualScreen("Chưa lưu được tên tự động. Bạn có thể thử lại hoặc lưu thủ công.", text)
-        }
+        Log.i(TAG, "Batch capture: received=${result.received}, added=${result.added}, duplicates=${result.duplicates}")
+        val status = if (result.added > 0) BubbleService.STATUS_SAVED else BubbleService.STATUS_DUPLICATE
+        reportBubbleStatus(status, result)
+        finish()
     }
 
     private fun saveManualText() {
-        // Deliberately do not trim or normalize: spaces and Unicode are user data.
+        // Do not trim or normalize: whitespace and Unicode are user data.
         val text = nameInput.text.toString()
         if (text.isEmpty()) {
             statusText.text = "Ô nhập đang trống. Hãy dán tên trước khi lưu."
