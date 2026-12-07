@@ -200,6 +200,7 @@ class MainActivity : Activity() {
             favoriteOnly = !favoriteOnly
             refreshList()
         }, weightParams())
+        controls.addView(actionButton("Sắp xếp") { showSortOptions() }, weightParams())
         controls.addView(actionButton("Dán nhiều tên") { promptBulkAdd() }, weightParams())
         listContainer.addView(controls)
 
@@ -291,6 +292,22 @@ class MainActivity : Activity() {
     }
 
 
+
+
+    private fun showSortOptions() {
+        val options = arrayOf("A–Z", "Mới thêm trước", "Cũ thêm trước")
+        AlertDialog.Builder(this).setTitle("Sắp xếp danh sách")
+            .setItems(options) { _, which ->
+                val entries = Store.getEntries(this)
+                val sorted = when (which) {
+                    0 -> entries.sortedBy { it.value.lowercase(java.util.Locale.ROOT) }
+                    1 -> entries.sortedByDescending { it.createdAt }
+                    else -> entries.sortedBy { it.createdAt }
+                }
+                if (Store.reorder(this, sorted.map { it.id })) toast("Đã sắp xếp danh sách.")
+                refreshList()
+            }.show()
+    }
 
     private fun promptNote(id: String, currentNote: String) {
         val input = EditText(this).apply {
