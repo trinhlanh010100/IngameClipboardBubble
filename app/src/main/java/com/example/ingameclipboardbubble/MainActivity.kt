@@ -188,7 +188,6 @@ class MainActivity : Activity() {
         if (selectionMode) {
             val selectionBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             selectionBar.addView(actionButton("Chọn tất cả") {
-                val queryText = searchBox.text.toString()
                 filtered.forEach { selectedIds.add(it.id) }
                 refreshList()
             }, weightParams())
@@ -231,6 +230,7 @@ class MainActivity : Activity() {
                     isChecked = entry.id in selectedIds
                     setOnCheckedChangeListener { _, checked ->
                         if (checked) selectedIds.add(entry.id) else selectedIds.remove(entry.id)
+                        refreshList()
                     }
                 })
             }
@@ -264,7 +264,6 @@ class MainActivity : Activity() {
             row.addView(TextView(this).apply {
                 text = String.format("%03d  %s\n%s", visibleIndex + 1, entry.value, groupName)
                 textSize = 14f
-                setTextIsSelectable(true)
                 setPadding(dp(4), dp(6), dp(4), dp(6))
                 setOnClickListener {
                     if (selectionMode) {
