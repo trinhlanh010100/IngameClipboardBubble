@@ -16,6 +16,7 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.ActivityCompat
@@ -80,6 +81,7 @@ class MainActivity : Activity() {
         nav.addView(actionButton("Lịch sử") { showPage(PAGE_HISTORY) }, weightParams())
         nav.addView(actionButton("Thùng rác") { showPage(PAGE_TRASH) }, weightParams())
         nav.addView(actionButton("Sao lưu") { showPage(PAGE_BACKUP) }, weightParams())
+        nav.addView(actionButton("Bóng") { showPage(PAGE_SETTINGS) }, weightParams())
         root.addView(nav)
 
         searchBox = EditText(this).apply {
@@ -150,6 +152,7 @@ class MainActivity : Activity() {
             PAGE_HISTORY -> renderHistory()
             PAGE_TRASH -> renderTrash()
             PAGE_BACKUP -> renderBackup()
+            PAGE_SETTINGS -> renderBubbleSettings()
         }
     }
 
@@ -370,6 +373,71 @@ class MainActivity : Activity() {
         if (trash.isEmpty()) listContainer.addView(TextView(this).apply { text = "Thùng rác đang trống." })
     }
 
+
+    private fun renderBubbleSettings() {
+        val settings = getSharedPreferences(BubbleService.BUBBLE_PREFS, MODE_PRIVATE)
+        val sizeValue = settings.getInt(BubbleService.KEY_BUBBLE_SIZE, 54).coerceIn(42, 80)
+        val opacityValue = settings.getInt(BubbleService.KEY_BUBBLE_OPACITY, 100).coerceIn(30, 100)
+        val lockedValue = settings.getBoolean(BubbleService.KEY_BUBBLE_LOCKED, false)
+        listContainer.addView(TextView(this).apply {
+            text = "Tùy chỉnh bong bóng nổi"
+            textSize = 18f
+            setPadding(0, dp(10), 0, dp(10))
+        })
+        val sizeLabel = TextView(this).apply { text = "Kích thước: $sizeValue dp" }
+        listContainer.addView(sizeLabel)
+        val sizeBar = SeekBar(this).apply {
+            max = 38
+            progress = sizeValue - 42
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    sizeLabel.text = "Kích thước: ${progress + 42} dp"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        listContainer.addView(sizeBar)
+        val opacityLabel = TextView(this).apply { text = "Độ trong suốt: $opacityValue%" }
+        listContainer.addView(opacityLabel)
+        val opacityBar = SeekBar(this).apply {
+            max = 70
+            progress = opacityValue - 30
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    opacityLabel.text = "Độ trong suốt: ${progress + 30}%"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        listContainer.addView(opacityBar)
+        val locked = CheckBox(this).apply {
+            text = "Khóa vị trí (không cho kéo bong bóng)"
+            isChecked = lockedValue
+        }
+        listContainer.addView(locked)
+        listContainer.addView(actionButton("Áp dụng cài đặt") {
+            settings.edit()
+                .putInt(BubbleService.KEY_BUBBLE_SIZE, sizeBar.progress + 42)
+                .putInt(BubbleService.KEY_BUBBLE_OPACITY, opacityBar.progress + 30)
+                .putBoolean(BubbleService.KEY_BUBBLE_LOCKED, locked.isChecked)
+                .apply()
+            sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
+            toast("Đã áp dụng cài đặt bong bóng.")
+        })
+        listContainer.addView(actionButton("Đặt lại vị trí mặc định") {
+            settings.edit().remove(BubbleService.KEY_BUBBLE_X).remove(BubbleService.KEY_BUBBLE_Y).apply()
+            sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
+            toast("Đã đặt lại vị trí. Nếu bóng chưa di chuyển, hãy tắt rồi bật lại.")
+        })
+        listContainer.addView(TextView(this).apply {
+            text = "Kéo bong bóng để đổi vị trí. Vị trí được ghi nhớ tự động sau khi thả."
+            textSize = 13f
+            setPadding(0, dp(10), 0, dp(10))
+        })
+    }
+
     private fun renderBackup() {
         val backupLabels = Store.getAutomaticBackupLabels(this)
         listContainer.addView(TextView(this).apply {
@@ -536,6 +604,7 @@ class MainActivity : Activity() {
         private const val PAGE_HISTORY = "history"
         private const val PAGE_TRASH = "trash"
         private const val PAGE_BACKUP = "backup"
+        private const val PAGE_SETTINGS = "settings"
         private const val REQUEST_EXPORT = 71
         private const val REQUEST_IMPORT = 72
     }
