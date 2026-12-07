@@ -2,6 +2,7 @@ package com.example.ingameclipboardbubble
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -187,8 +188,15 @@ class MainActivity : Activity() {
             }
             if (batch.status != Store.BATCH_COLLECTING) {
                 actions.addView(smallButton("Xóa đợt") {
-                    Store.deleteBatch(this@MainActivity, batch.id)
-                    refreshScreen()
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Xóa đợt thu thập?")
+                        .setMessage("Các tên chưa nhập từ đợt này sẽ bị xóa khỏi kho tạm. Danh sách chính không bị ảnh hưởng.")
+                        .setNegativeButton("Hủy", null)
+                        .setPositiveButton("Xóa") { _, _ ->
+                            Store.deleteBatch(this@MainActivity, batch.id)
+                            refreshScreen()
+                        }
+                        .show()
                 })
             }
             card.addView(actions)
