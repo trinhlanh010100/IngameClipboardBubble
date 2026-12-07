@@ -61,7 +61,7 @@ class MainActivity : Activity() {
             textSize = 21f
             setTextColor(0xFF182235.toInt())
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        header.addView(actionButton("☰") { showTaskMenu() })
+        header.addView(actionButton("☰") { showTaskMenu() }.apply { textSize = 22f; minWidth = dp(48) })
         root.addView(header)
         root.addView(TextView(this).apply {
             text = "Chạm bóng để thu thập • Nhấn giữ để quản lý"
