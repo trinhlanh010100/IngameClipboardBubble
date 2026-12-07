@@ -3,7 +3,7 @@ name: Build Ingame Clipboard Bubble APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'develop/icb-v1-foundation']
   workflow_dispatch:
 
 jobs:
