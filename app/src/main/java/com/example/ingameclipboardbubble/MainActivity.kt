@@ -549,9 +549,9 @@ class MainActivity : Activity() {
         if (!::statusSummary.isInitialized || !::statusDetails.isInitialized) return
         val running = isBubbleRunning()
         val overlayGranted = Settings.canDrawOverlays(this)
-        statusSummary.text = "ICB: " + if (running) "ĐANG BẬT" else "ĐANG TẮT" +
-            "   •   Quyền nổi: " + if (overlayGranted) "Đã cấp" else "Chưa cấp" +
-            if (statusExpanded) "   ▴" else "   ▾"
+        statusSummary.text = "ICB: " + (if (running) "ĐANG BẬT" else "ĐANG TẮT") +
+            "   •   Quyền nổi: " + (if (overlayGranted) "Đã cấp" else "Chưa cấp") +
+            (if (statusExpanded) "   ▴" else "   ▾")
         statusDetails.visibility = if (statusExpanded) View.VISIBLE else View.GONE
         statusDetails.removeAllViews()
         statusDetails.addView(TextView(this).apply {
@@ -719,11 +719,11 @@ class MainActivity : Activity() {
                 showQuickActionOrder(enabled.toList())
             }
             .setNegativeButton("Mặc định") { _, _ ->
-                prefs.edit().putString("enabled", "0,1,2,3,4").putString("order", "0,1,2,3,4,5").apply()
+                prefs.edit().putString("enabled", "0,1,2,3,4").putString("order", "0,1,2,3,4").apply()
                 refreshList()
             }
             .setPositiveButton("Lưu") { _, _ ->
-                val previous = (prefs.getString("order", "0,1,2,3,4,5") ?: "0,1,2,3,4,5")
+                val previous = (prefs.getString("order", "0,1,2,3,4") ?: "0,1,2,3,4")
                     .split(",").mapNotNull { it.toIntOrNull() }
                 val order = (previous.filter { it in enabled } + enabled.filter { it !in previous }.sorted())
                 prefs.edit().putString("enabled", enabled.sorted().joinToString(","))
@@ -735,7 +735,7 @@ class MainActivity : Activity() {
     private fun showQuickActionOrder(enabled: List<Int>) {
         val prefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
         val labels = listOf("Chọn nhiều", "Yêu thích", "Sắp xếp", "Chuyển nhóm", "Sao chép")
-        val savedOrder = (prefs.getString("order", "0,1,2,3,4,5") ?: "0,1,2,3,4,5")
+        val savedOrder = (prefs.getString("order", "0,1,2,3,4") ?: "0,1,2,3,4")
             .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabled }
         val order = (savedOrder + enabled.filter { it !in savedOrder }).toMutableList()
         val panel = LinearLayout(this).apply {
