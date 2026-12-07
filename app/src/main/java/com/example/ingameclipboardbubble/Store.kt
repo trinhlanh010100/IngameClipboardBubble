@@ -86,13 +86,20 @@ object Store {
         state.trash.clear()
         val names = root.optJSONArray("names") ?: root.optJSONArray("names_json") ?: legacyArray ?: try { val legacyText = root.optString("names_json", ""); if (legacyText.isNotEmpty()) JSONArray(legacyText) else JSONArray() } catch (_: Exception) { JSONArray() }
         for (i in 0 until names.length()) {
-            val o = names.optJSONObject(i) ?: continue
-            state.names.add(IcbName(
-                o.optString("id", UUID.randomUUID().toString()),
-                o.optString("value", ""),
-                o.optString("groupId", UNCATEGORIZED),
-                o.optLong("createdAt", 0L)
-            ))
+            val o = names.optJSONObject(i)
+            if (o != null) {
+                state.names.add(IcbName(
+                    o.optString("id", UUID.randomUUID().toString()),
+                    o.optString("value", ""),
+                    o.optString("groupId", UNCATEGORIZED),
+                    o.optLong("createdAt", 0L)
+                ))
+            } else {
+                val legacyValue = names.opt(i)
+                if (legacyValue is String) state.names.add(IcbName(
+                    UUID.randomUUID().toString(), legacyValue, UNCATEGORIZED, System.currentTimeMillis() + i
+                ))
+            }
         }
         val groups = root.optJSONArray("groups") ?: JSONArray()
         for (i in 0 until groups.length()) {
@@ -176,6 +183,16 @@ object Store {
     @Synchronized fun getAutomaticBackupCount(context: Context): Int {
         return try { JSONArray(prefs(context).getString(KEY_AUTO_BACKUPS, "[]") ?: "[]").length() }
             catch (_: Exception) { 0 }
+    }
+
+    @Synchronized fun getAutomaticBackupLabels(context: Context): List<String> {
+        val backups = try { JSONArray(prefs(context).getString(KEY_AUTO_BACKUPS, "[]") ?: "[]") }
+            catch (_: Exception) { JSONArray() }
+        return List(backups.length()) { index ->
+            val time = backups.getJSONObject(index).optLong("time")
+            "Bản sao ${index + 1} • " +
+                java.text.DateFormat.getDateTimeInstance().format(java.util.Date(time))
+        }
     }
 
     @Synchronized fun restoreAutomaticBackup(context: Context, index: Int): Boolean {
