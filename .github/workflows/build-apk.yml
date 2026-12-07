@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, 'develop/icb-v1-foundation', 'develop/icb-v2-update']
   pull_request:
-    branches: [main]
+    branches: [main, 'archive/icb-v2-build54']
   workflow_dispatch:
 
 jobs:
