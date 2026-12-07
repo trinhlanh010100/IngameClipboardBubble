@@ -159,6 +159,7 @@ class ClipboardCaptureActivity : Activity() {
     private fun saveCapturedText(text: String) {
         if (Store.getNames(this).any { it == text }) {
             Log.i(TAG, "Exact duplicate clipboard text ignored.")
+            Store.recordRecent(this, text, "duplicate")
             reportBubbleStatus(BubbleService.STATUS_DUPLICATE)
             finish()
             return
