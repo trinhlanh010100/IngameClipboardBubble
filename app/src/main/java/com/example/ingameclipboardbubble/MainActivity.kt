@@ -345,9 +345,23 @@ class MainActivity : Activity() {
     }
 
     private fun renderBackup() {
+        val backupLabels = Store.getAutomaticBackupLabels(this)
         listContainer.addView(TextView(this).apply {
-            text = "Sao lưu JSON • Xuất bản sao hoặc nhập dữ liệu có kiểm tra."
+            text = "Sao lưu JSON • Tự động giữ tối đa 10 điểm khôi phục trước khi thay đổi dữ liệu."
             textSize = 15f; setPadding(0, dp(8), 0, dp(8))
+        })
+        listContainer.addView(actionButton("Khôi phục bản sao tự động (${backupLabels.size})") {
+            if (backupLabels.isEmpty()) { toast("Chưa có bản sao tự động."); return@actionButton }
+            AlertDialog.Builder(this).setTitle("Chọn điểm khôi phục")
+                .setItems(backupLabels.toTypedArray()) { _, which ->
+                    AlertDialog.Builder(this).setMessage("Khôi phục sẽ thay dữ liệu hiện tại bằng bản sao đã chọn. Trạng thái hiện tại cũng được sao lưu trước.")
+                        .setNegativeButton("Hủy", null)
+                        .setPositiveButton("Khôi phục") { _, _ ->
+                            if (Store.restoreAutomaticBackup(this, which)) toast("Đã khôi phục bản sao.")
+                            else toast("Không thể khôi phục bản sao.")
+                            refreshList()
+                        }.show()
+                }.show()
         })
         listContainer.addView(actionButton("Xuất JSON") {
             startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -391,11 +405,16 @@ class MainActivity : Activity() {
             contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                 ?: throw IllegalStateException("Không đọc được tệp")
         } catch (e: Exception) { toast("Không đọc được JSON: ${e.message}"); return }
-        val preview = try { org.json.JSONObject(raw) } catch (_: Exception) {
-            toast("Tệp JSON không hợp lệ. Dữ liệu hiện tại không bị thay đổi."); return
-        }
-        val namesCount = preview.optJSONArray("names")?.length()
-            ?: preview.optJSONArray("names_json")?.length() ?: -1
+        val namesCount = try {
+            if (raw.trimStart().startsWith("[")) {
+                org.json.JSONArray(raw).length()
+            } else {
+                val preview = org.json.JSONObject(raw)
+                preview.optJSONArray("names")?.length()
+                    ?: preview.optJSONArray("names_json")?.length()
+                    ?: try { org.json.JSONArray(preview.optString("names_json")).length() } catch (_: Exception) { -1 }
+            }
+        } catch (_: Exception) { -1 }
         if (namesCount < 0) {
             toast("Không tìm thấy danh sách tên trong tệp."); return
         }
