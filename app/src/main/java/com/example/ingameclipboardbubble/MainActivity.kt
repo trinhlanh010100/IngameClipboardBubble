@@ -145,16 +145,18 @@ class MainActivity : Activity() {
             isEnabled = activePage != PAGE_DASHBOARD
             alpha = if (isEnabled) 1f else 0.45f
         }
-        bottomBar.addView(backButton, weightParams())
+        bottomBar.addView(backButton, LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginEnd = dp(4) })
         bottomBar.addView(actionButton("⌂ Trang chính") {
             if (activePage != PAGE_DASHBOARD) showPage(PAGE_DASHBOARD)
-        }, weightParams())
+        }, LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginStart = dp(4) })
         root.addView(bottomBar)
         setContentView(root)
         refreshStatusPanel()
     }
 
-    private fun weightParams() = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+    private fun weightParams() = LinearLayout.LayoutParams(0, dp(52), 1f).apply {
+        setMargins(dp(3), dp(2), dp(3), dp(2))
+    }
 
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
@@ -238,17 +240,18 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(16), dp(8), dp(16))
             setBackgroundColor(0xFFF0F3F8.toInt())
+            minimumHeight = dp(88)
             setOnClickListener { action() }
         }
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(stat("Tổng số tên", entries.size) { showPage(PAGE_LIST) }, weightParams())
-        row1.addView(stat("Số nhóm", groups.size) { showPage(PAGE_GROUPS) }, weightParams())
+        row1.addView(stat("Tổng số tên", entries.size) { showPage(PAGE_LIST) }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginEnd = dp(4) })
+        row1.addView(stat("Số nhóm", groups.size) { showPage(PAGE_GROUPS) }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginStart = dp(4) })
         listContainer.addView(row1)
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row2.addView(stat("Yêu thích", entries.count { it.favorite }) {
             selectedGroup = "all"; favoriteOnly = true; showPage(PAGE_LIST)
-        }, weightParams())
-        row2.addView(stat("Thùng rác", trash.size) { showPage(PAGE_TRASH) }, weightParams())
+        }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginEnd = dp(4) })
+        row2.addView(stat("Thùng rác", trash.size) { showPage(PAGE_TRASH) }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginStart = dp(4) })
         listContainer.addView(row2)
         listContainer.addView(TextView(this).apply {
             text = "TRUY CẬP NHANH"
