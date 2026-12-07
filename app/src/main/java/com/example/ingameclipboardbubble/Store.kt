@@ -26,6 +26,7 @@ object Store {
     private const val KEY_STATE = "state_json"
     private const val KEY_UNDO = "undo_json"
     private const val KEY_REDO = "redo_json"
+    private const val KEY_AUTO_BACKUPS = "automatic_backups_json"
     private const val UNDO_LIMIT = 80
     private const val RECENT_LIMIT = 100
     private const val UNCATEGORIZED = "uncategorized"
@@ -101,6 +102,7 @@ object Store {
                 o.optBoolean("isDefault", false)
             ))
         }
+        if (state.groups.isEmpty()) state.groups.addAll(defaultGroups())
         if (state.groups.none { it.id == UNCATEGORIZED }) {
             state.groups.add(IcbGroup(UNCATEGORIZED, "Chưa phân nhóm", true))
         }
@@ -160,10 +162,41 @@ object Store {
         p.edit().putString(KEY_UNDO, trimmed.toString()).putString(KEY_REDO, "[]").commit()
     }
 
+    private fun addAutomaticBackup(context: Context, snapshot: String) {
+        val p = prefs(context)
+        val stack = try { JSONArray(p.getString(KEY_AUTO_BACKUPS, "[]") ?: "[]") }
+            catch (_: Exception) { JSONArray() }
+        stack.put(JSONObject().put("time", System.currentTimeMillis()).put("data", snapshot))
+        val trimmed = JSONArray()
+        val start = (stack.length() - 10).coerceAtLeast(0)
+        for (i in start until stack.length()) trimmed.put(stack.getJSONObject(i))
+        p.edit().putString(KEY_AUTO_BACKUPS, trimmed.toString()).commit()
+    }
+
+    @Synchronized fun getAutomaticBackupCount(context: Context): Int {
+        return try { JSONArray(prefs(context).getString(KEY_AUTO_BACKUPS, "[]") ?: "[]").length() }
+            catch (_: Exception) { 0 }
+    }
+
+    @Synchronized fun restoreAutomaticBackup(context: Context, index: Int): Boolean {
+        val p = prefs(context)
+        val backups = try { JSONArray(p.getString(KEY_AUTO_BACKUPS, "[]") ?: "[]") }
+            catch (_: Exception) { JSONArray() }
+        if (index !in 0 until backups.length()) return false
+        val target = backups.getJSONObject(index).optString("data")
+        val restored = try { decode(target) } catch (_: Exception) { return false }
+        val current = encode(read(context))
+        addAutomaticBackup(context, current)
+        if (!write(context, restored)) return false
+        saveUndo(context, current)
+        return true
+    }
+
     private fun mutate(context: Context, change: (State) -> Boolean): Boolean {
         val state = read(context)
         val before = encode(state)
         if (!change(state)) return false
+        addAutomaticBackup(context, before)
         if (!write(context, state)) return false
         saveUndo(context, before)
         return true
@@ -198,6 +231,7 @@ object Store {
         state.names.add(IcbName(UUID.randomUUID().toString(), value, UNCATEGORIZED, System.currentTimeMillis()))
         state.recent.add(IcbRecent(value, System.currentTimeMillis(), "saved"))
         while (state.recent.size > RECENT_LIMIT) state.recent.removeAt(0)
+        addAutomaticBackup(context, before)
         if (!write(context, state)) return false
         saveUndo(context, before)
         return true
