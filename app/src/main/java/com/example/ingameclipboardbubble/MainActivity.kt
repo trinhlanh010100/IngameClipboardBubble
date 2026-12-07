@@ -829,10 +829,13 @@ class MainActivity : Activity() {
                 "deleted" -> "Đã đưa vào thùng rác"
                 "restored" -> "Đã khôi phục"
                 "imported" -> "Đã nhập"
+                "favorited" -> "Đã thêm yêu thích"
+                "unfavorited" -> "Đã bỏ yêu thích"
+                "note_updated" -> "Đã sửa ghi chú"
                 else -> item.result
             }
             row.addView(TextView(this).apply {
-                text = "${item.value}\\n$label • ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.time))}"
+                text = "${item.value}\n$label • ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.time))}"
                 textSize = 14f
                 setPadding(dp(6), dp(6), dp(6), dp(6))
                 setOnClickListener {
