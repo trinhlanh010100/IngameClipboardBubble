@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     private var selectedIds = linkedSetOf<String>()
     private val selectedRecentIds = linkedSetOf<String>()
     private var historySelectionMode = false
+    private var historyFilter = "all"
     private var selectedGroup = "all"
     private var selectionMode = false
     private var favoriteOnly = false
@@ -787,7 +788,8 @@ class MainActivity : Activity() {
     private fun renderHistory() {
         val allRecent = Store.getRecent(this).asReversed()
         val query = searchBox.text.toString()
-        val recent = allRecent.filter { query.isEmpty() || it.value.contains(query, true) || it.result.contains(query, true) }
+        val typeFiltered = if (historyFilter == "all") allRecent else allRecent.filter { it.result == historyFilter }
+        val recent = typeFiltered.filter { query.isEmpty() || it.value.contains(query, true) || it.result.contains(query, true) }
         val entries = Store.getEntries(this)
         listContainer.addView(TextView(this).apply {
             text = "Lịch sử gần đây • ${allRecent.size}/100 bản ghi"
@@ -804,6 +806,12 @@ class MainActivity : Activity() {
             historySelectionMode = true
             recent.forEach { selectedRecentIds.add(it.id) }
             refreshList()
+        }, weightParams())
+        toolbar.addView(actionButton(if (historyFilter == "all") "Lọc loại" else "Đang lọc") {
+            val labels = arrayOf("Tất cả hoạt động", "Thu thập", "Tên trùng", "Chuyển nhóm", "Đã xóa", "Khôi phục", "Đã nhập", "Yêu thích", "Ghi chú")
+            val values = arrayOf("all", "saved", "duplicate", "moved", "deleted", "restored", "imported", "favorited", "note_updated")
+            AlertDialog.Builder(this).setTitle("Lọc lịch sử")
+                .setItems(labels) { _, which -> historyFilter = values[which]; refreshList() }.show()
         }, weightParams())
         toolbar.addView(actionButton("Xóa nhật ký") {
             AlertDialog.Builder(this).setMessage("Xóa toàn bộ nhật ký? Danh sách tên chính không bị ảnh hưởng.")
@@ -1061,7 +1069,7 @@ class MainActivity : Activity() {
     private fun renderBackup() {
         val backupLabels = Store.getAutomaticBackupLabels(this)
         listContainer.addView(TextView(this).apply {
-            text = "Sao lưu JSON • Tự động giữ tối đa 10 điểm khôi phục trước khi thay đổi dữ liệu."
+            text = "Nhập / Xuất dữ liệu • TXT cho danh sách tên, Excel cho bảng quản lý, JSON cho sao lưu đầy đủ. Tự động giữ tối đa 10 điểm khôi phục."
             textSize = 15f; setPadding(0, dp(8), 0, dp(8))
         })
         listContainer.addView(actionButton("Khôi phục bản sao tự động (${backupLabels.size})") {
