@@ -54,6 +54,8 @@ class BubbleService : Service() {
         super.onCreate()
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
+        getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).edit()
+            .putBoolean(KEY_BUBBLE_RUNNING, true).apply()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val filter = IntentFilter().apply {
             addAction(ACTION_CAPTURE_RESULT)
@@ -253,6 +255,8 @@ class BubbleService : Service() {
     }
 
     override fun onDestroy() {
+        getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).edit()
+            .putBoolean(KEY_BUBBLE_RUNNING, false).apply()
         mainHandler.removeCallbacks(resetStatus)
         try { unregisterReceiver(captureResultReceiver) } catch (_: Exception) {}
         bubble?.let {
@@ -276,6 +280,7 @@ class BubbleService : Service() {
         const val KEY_BUBBLE_LOCKED = "bubble_locked"
         const val KEY_BUBBLE_X = "bubble_x"
         const val KEY_BUBBLE_Y = "bubble_y"
+        const val KEY_BUBBLE_RUNNING = "bubble_running"
         const val EXTRA_CAPTURE_STATUS = "capture_status"
         const val STATUS_SAVED = "saved"
         const val STATUS_DUPLICATE = "duplicate"
