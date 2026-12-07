@@ -41,6 +41,7 @@ class BubbleService : Service() {
                 else -> COLOR_FAILED
             }
             setBubbleColor(color)
+            updateBubbleLabel()
             mainHandler.removeCallbacks(resetStatus)
             mainHandler.postDelayed(resetStatus, STATUS_DISPLAY_MS)
         }
@@ -96,12 +97,22 @@ class BubbleService : Service() {
         bubble?.background = bubbleBackground(color)
     }
 
+    private fun updateBubbleLabel() {
+        val batch = Store.getDisplayBatch(this)
+        bubble?.text = if (batch == null) "ICB" else "${batch.names.size}/${batch.target}"
+        bubble?.contentDescription = if (batch == null) {
+            "Ingame Clipboard Bubble – chưa có đợt thu thập"
+        } else {
+            "Đợt thu thập: ${batch.names.size} trên ${batch.target}"
+        }
+    }
+
     private fun showBubble() {
         if (bubble != null) return
         val density = resources.displayMetrics.density
         val view = TextView(this).apply {
             text = "ICB"
-            textSize = 13f
+            textSize = 10.5f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             background = bubbleBackground(COLOR_IDLE)
@@ -161,7 +172,7 @@ class BubbleService : Service() {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     handler.removeCallbacks(longPress)
                     if (event.action == MotionEvent.ACTION_UP && !moved && !longPressed) {
-                        openCapture()
+                        if (Store.getActiveBatch(this) == null) openManager() else openCapture()
                     }
                     true
                 }
@@ -171,6 +182,7 @@ class BubbleService : Service() {
 
         bubble = view
         layoutParams = params
+        updateBubbleLabel()
         try {
             windowManager.addView(view, params)
         } catch (_: Exception) {
@@ -229,6 +241,10 @@ class BubbleService : Service() {
 
         const val ACTION_CAPTURE_RESULT = "com.example.ingameclipboardbubble.CAPTURE_RESULT"
         const val EXTRA_CAPTURE_STATUS = "capture_status"
+        const val EXTRA_ADDED_COUNT = "added_count"
+        const val EXTRA_BATCH_COUNT = "batch_count"
+        const val EXTRA_BATCH_TARGET = "batch_target"
+        const val EXTRA_BATCH_COMPLETE = "batch_complete"
         const val STATUS_SAVED = "saved"
         const val STATUS_DUPLICATE = "duplicate"
         const val STATUS_FAILED = "failed"
