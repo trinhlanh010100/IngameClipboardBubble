@@ -340,7 +340,13 @@ object Store {
     @Synchronized fun deleteName(context: Context, index: Int) {
         mutate(context) { s ->
             if (index !in s.names.indices) false
-            else { s.trash.add(s.names.removeAt(index)); true }
+            else {
+                val removed = s.names.removeAt(index)
+                s.trash.add(removed)
+                s.recent.add(IcbRecent(removed.value, System.currentTimeMillis(), "deleted"))
+                while (s.recent.size > RECENT_LIMIT) s.recent.removeAt(0)
+                true
+            }
         }
     }
 
@@ -351,6 +357,8 @@ object Store {
             if (selected.isEmpty()) false else {
                 s.trash.addAll(selected)
                 s.names.removeAll { it.id in ids }
+                selected.forEach { s.recent.add(IcbRecent(it.value, System.currentTimeMillis(), "deleted")) }
+                while (s.recent.size > RECENT_LIMIT) s.recent.removeAt(0)
                 count = selected.size
                 true
             }
@@ -367,8 +375,10 @@ object Store {
                     if (s.names.none { it.value == item.value }) {
                         val safeGroupId = if (s.groups.any { it.id == item.groupId }) item.groupId else UNCATEGORIZED
                         s.names.add(item.copy(groupId = safeGroupId))
+                        s.recent.add(IcbRecent(item.value, System.currentTimeMillis(), "restored"))
                     }
                 }
+                while (s.recent.size > RECENT_LIMIT) s.recent.removeAt(0)
                 s.trash.removeAll { it.id in ids }
                 count = selected.size
                 true
@@ -418,6 +428,9 @@ object Store {
             val index = state.names.indexOfFirst { it.id == id }
             if (index < 0) false else {
                 state.names[index] = state.names[index].copy(favorite = !state.names[index].favorite)
+                val item = state.names[index]
+                state.recent.add(IcbRecent(item.value, System.currentTimeMillis(), if (item.favorite) "favorited" else "unfavorited"))
+                while (state.recent.size > RECENT_LIMIT) state.recent.removeAt(0)
                 true
             }
         }
@@ -427,6 +440,8 @@ object Store {
             val index = state.names.indexOfFirst { it.id == id }
             if (index < 0) false else {
                 state.names[index] = state.names[index].copy(note = note)
+                state.recent.add(IcbRecent(state.names[index].value, System.currentTimeMillis(), "note_updated"))
+                while (state.recent.size > RECENT_LIMIT) state.recent.removeAt(0)
                 true
             }
         }
@@ -438,7 +453,9 @@ object Store {
                 var changed = false
                 s.names.replaceAll { item ->
                     if (item.id in ids && item.groupId != groupId) {
-                        changed = true; item.copy(groupId = groupId)
+                        changed = true
+                        s.recent.add(IcbRecent(item.value, System.currentTimeMillis(), "moved", detail = s.groups.first { it.id == groupId }.name))
+                        item.copy(groupId = groupId)
                     } else item
                 }
                 changed
