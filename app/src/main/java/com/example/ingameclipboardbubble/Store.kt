@@ -397,7 +397,8 @@ object Store {
 
     @Synchronized fun reorder(context: Context, orderedIds: List<String>): Boolean =
         mutate(context) { s ->
-            if (orderedIds.size != s.names.size || orderedIds.toSet() != s.names.map { it.id }.toSet()) false
+            if (orderedIds.size != s.names.size || orderedIds.toSet() != s.names.map { it.id }.toSet() ||
+                orderedIds == s.names.map { it.id }) false
             else {
                 val map = s.names.associateBy { it.id }
                 s.names.clear()
