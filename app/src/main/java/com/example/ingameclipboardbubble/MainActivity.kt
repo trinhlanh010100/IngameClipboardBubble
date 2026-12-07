@@ -111,6 +111,10 @@ class MainActivity : Activity() {
         selectedIds.clear()
         selectionMode = false
         if (page == PAGE_GUIDE) searchBox.setText("")
+        if (page != PAGE_HISTORY) {
+            historySelectionMode = false
+            selectedRecentIds.clear()
+        }
         searchBox.visibility = if (page == PAGE_LIST || page == PAGE_GUIDE || page == PAGE_HISTORY) View.VISIBLE else View.GONE
         refreshList()
     }
@@ -291,6 +295,8 @@ class MainActivity : Activity() {
         val quickPrefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
         val enabledQuick = (quickPrefs.getString("enabled", "0,1,2,3,4,5") ?: "0,1,2,3,4,5")
             .split(",").mapNotNull { it.toIntOrNull() }.toSet()
+        val quickOrder = (quickPrefs.getString("order", "0,1,2,3,4,5") ?: "0,1,2,3,4,5")
+            .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabledQuick }
         val quickActions = listOf< Pair<String, () -> Unit> >(
             "＋ Thêm tên" to { promptBulkAdd() },
             "Chọn nhiều" to { selectionMode = true; refreshList() },
@@ -299,7 +305,7 @@ class MainActivity : Activity() {
             "Chuyển nhóm" to { if (selectedIds.isNotEmpty()) moveSelected() else { selectionMode = true; refreshList() } },
             "Sao chép" to { if (selectedIds.isNotEmpty()) copySelected() else { selectionMode = true; refreshList() } }
         )
-        enabledQuick.sorted().forEach { index ->
+        quickOrder.forEach { index ->
             quickActions.getOrNull(index)?.let { action ->
                 if (quickRow.childCount < 4) quickRow.addView(actionButton(action.first, action.second), weightParams())
             }
@@ -576,15 +582,70 @@ class MainActivity : Activity() {
             .setMultiChoiceItems(labels, checked) { _, which, value ->
                 if (value) enabled.add(which) else enabled.remove(which)
             }
-            .setNeutralButton("Khôi phục mặc định") { _, _ ->
-                prefs.edit().putString("enabled", "0,1,2,3,4,5").apply()
+            .setNeutralButton("Sắp xếp thứ tự") { _, _ -> showQuickActionOrder(enabled.toList()) }
+            .setNegativeButton("Mặc định") { _, _ ->
+                prefs.edit().putString("enabled", "0,1,2,3,4,5").putString("order", "0,1,2,3,4,5").apply()
                 refreshList()
             }
-            .setNegativeButton("Hủy", null)
             .setPositiveButton("Lưu") { _, _ ->
-                prefs.edit().putString("enabled", enabled.sorted().joinToString(",")).apply()
+                val previous = (prefs.getString("order", "0,1,2,3,4,5") ?: "0,1,2,3,4,5")
+                    .split(",").mapNotNull { it.toIntOrNull() }
+                val order = (previous.filter { it in enabled } + enabled.filter { it !in previous }.sorted())
+                prefs.edit().putString("enabled", enabled.sorted().joinToString(","))
+                    .putString("order", order.joinToString(",")).apply()
                 refreshList()
             }.show()
+    }
+
+    private fun showQuickActionOrder(enabled: List<Int>) {
+        val prefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
+        val labels = listOf("Thêm tên", "Chọn nhiều", "Yêu thích", "Sắp xếp", "Chuyển nhóm", "Sao chép")
+        val savedOrder = (prefs.getString("order", "0,1,2,3,4,5") ?: "0,1,2,3,4,5")
+            .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabled }
+        val order = (savedOrder + enabled.filter { it !in savedOrder }).toMutableList()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        lateinit var dialog: AlertDialog
+        fun redraw() {
+            panel.removeAllViews()
+            order.forEachIndexed { position, index ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                row.addView(TextView(this).apply {
+                    text = labels[index]
+                    textSize = 15f
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(actionButton("↑") {
+                    if (position > 0) {
+                        val value = order.removeAt(position)
+                        order.add(position - 1, value)
+                        redraw()
+                    }
+                })
+                row.addView(actionButton("↓") {
+                    if (position < order.lastIndex) {
+                        val value = order.removeAt(position)
+                        order.add(position + 1, value)
+                        redraw()
+                    }
+                })
+                panel.addView(row)
+            }
+        }
+        redraw()
+        dialog = AlertDialog.Builder(this).setTitle("Sắp xếp nút thao tác")
+            .setView(ScrollView(this).apply { addView(panel) })
+            .setNegativeButton("Hủy", null).setPositiveButton("Lưu", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                prefs.edit().putString("order", order.joinToString(",")).apply()
+                dialog.dismiss()
+                refreshList()
+            }
+        }
+        dialog.show()
     }
 
     private fun showSortOptions() {
@@ -800,8 +861,13 @@ class MainActivity : Activity() {
 
     private fun showHistoryActions(value: String) {
         val entry = Store.getEntries(this).firstOrNull { it.value == value }
+        val trashEntry = Store.getTrash(this).firstOrNull { it.value == value }
         val options = mutableListOf("Sao chép tên")
-        if (entry != null) options.add("Mở trong danh sách")
+        if (entry != null) {
+            options.add("Mở trong danh sách")
+            options.add("Mở thao tác tên")
+        }
+        if (trashEntry != null) options.add("Khôi phục từ thùng rác")
         options.add("Chọn bản ghi để thao tác")
         AlertDialog.Builder(this).setTitle(value).setItems(options.toTypedArray()) { _, which ->
             when (options[which]) {
@@ -810,7 +876,19 @@ class MainActivity : Activity() {
                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ICB", value))
                     toast("Đã sao chép tên.")
                 }
-                "Mở trong danh sách" -> showPage(PAGE_LIST)
+                "Mở trong danh sách" -> {
+                    showPage(PAGE_LIST)
+                    searchBox.setText(value)
+                }
+                "Mở thao tác tên" -> {
+                    showPage(PAGE_LIST)
+                    entry?.let { showEntryActions(it) }
+                }
+                "Khôi phục từ thùng rác" -> {
+                    trashEntry?.let { Store.restoreTrash(this, setOf(it.id)) }
+                    toast("Đã xử lý khôi phục tên.")
+                    refreshList()
+                }
                 "Chọn bản ghi để thao tác" -> { historySelectionMode = true; refreshList() }
             }
         }.show()
