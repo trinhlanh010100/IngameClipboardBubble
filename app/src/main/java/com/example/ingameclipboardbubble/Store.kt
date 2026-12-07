@@ -143,7 +143,13 @@ object Store {
         val p = prefs(context)
         val raw = p.getString(KEY_STATE, null)
         if (raw != null) {
-            try { return decode(raw) } catch (_: Exception) { }
+            try {
+                val root = JSONObject(raw)
+                val hasNames = root.optJSONArray("names") != null ||
+                    root.optJSONArray("names_json") != null ||
+                    root.optString("names_json", "").isNotEmpty()
+                if (hasNames) return decode(raw)
+            } catch (_: Exception) { }
         }
         // One-time migration from the V1 string-array format. Original values/order are retained.
         val migrated = State()
