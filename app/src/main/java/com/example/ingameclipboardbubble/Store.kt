@@ -76,13 +76,14 @@ object Store {
     }
 
     private fun decode(raw: String): State {
-        val root = JSONObject(raw)
+        val legacyArray = try { if (raw.trimStart().startsWith("[")) JSONArray(raw) else null } catch (_: Exception) { null }
+        val root = try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
         val state = State()
         state.names.clear()
         state.groups.clear()
         state.recent.clear()
         state.trash.clear()
-        val names = root.optJSONArray("names") ?: JSONArray()
+        val names = root.optJSONArray("names") ?: root.optJSONArray("names_json") ?: legacyArray ?: try { val legacyText = root.optString("names_json", ""); if (legacyText.isNotEmpty()) JSONArray(legacyText) else JSONArray() } catch (_: Exception) { JSONArray() }
         for (i in 0 until names.length()) {
             val o = names.optJSONObject(i) ?: continue
             state.names.add(IcbName(
