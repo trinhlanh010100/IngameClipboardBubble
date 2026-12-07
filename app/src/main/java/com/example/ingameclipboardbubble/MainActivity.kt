@@ -431,34 +431,83 @@ class MainActivity : Activity() {
             contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                 ?: throw IllegalStateException("Không đọc được tệp")
         } catch (e: Exception) { toast("Không đọc được JSON: ${e.message}"); return }
-        val namesCount = try {
-            if (raw.trimStart().startsWith("[")) {
-                org.json.JSONArray(raw).length()
-            } else {
-                val preview = org.json.JSONObject(raw)
-                preview.optJSONArray("names")?.length()
-                    ?: preview.optJSONArray("names_json")?.length()
-                    ?: try { org.json.JSONArray(preview.optString("names_json")).length() } catch (_: Exception) { -1 }
-            }
-        } catch (_: Exception) { -1 }
-        if (namesCount < 0) {
-            toast("Không tìm thấy danh sách tên trong tệp."); return
+        val names = Store.previewImportNames(raw)
+        if (names == null || names.isEmpty()) {
+            toast("Tệp JSON không hợp lệ hoặc không có tên. Dữ liệu hiện tại không bị thay đổi.")
+            return
         }
-        AlertDialog.Builder(this).setTitle("Xem trước bản nhập")
-            .setMessage("Tệp có $namesCount tên. Chọn cách nhập dữ liệu.")
+
+        val selected = linkedSetOf<Int>().apply { names.indices.forEach { add(it) } }
+        val previewBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        previewBox.addView(TextView(this).apply {
+            text = "Tệp có ${names.size} tên. Bỏ chọn những tên không muốn nhập."
+            textSize = 14f
+        })
+        val selectAll = CheckBox(this).apply { text = "Chọn tất cả"; isChecked = true }
+        previewBox.addView(selectAll)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val checks = mutableListOf<CheckBox>()
+        names.forEachIndexed { index, name ->
+            val check = CheckBox(this).apply {
+                text = if (name.isEmpty()) "(Chuỗi rỗng)" else name
+                isChecked = true
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) selected.add(index) else selected.remove(index)
+                    selectAll.setOnCheckedChangeListener(null)
+                    selectAll.isChecked = selected.size == names.size
+                    selectAll.setOnCheckedChangeListener { _, allChecked ->
+                        checks.forEachIndexed { i, box ->
+                            box.isChecked = allChecked
+                            if (allChecked) selected.add(i) else selected.remove(i)
+                        }
+                    }
+                }
+            }
+            checks.add(check)
+            list.addView(check)
+        }
+        selectAll.setOnCheckedChangeListener { _, checked ->
+            checks.forEachIndexed { i, box ->
+                box.isChecked = checked
+                if (checked) selected.add(i) else selected.remove(i)
+            }
+        }
+        val scroll = ScrollView(this).apply { addView(list) }
+        previewBox.addView(scroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(300)
+        ))
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Xem trước và chọn dữ liệu")
+            .setView(previewBox)
             .setNegativeButton("Hủy", null)
-            .setNeutralButton("Gộp dữ liệu") { _, _ ->
-                if (Store.importJson(this, raw, false)) toast("Đã gộp dữ liệu.") else toast("Không thể nhập tệp này.")
+            .setNeutralButton("Gộp", null)
+            .setPositiveButton("Thay thế", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một tên."); return@setOnClickListener }
+                val ok = Store.importJsonSelected(this, raw, false, selected.toSet())
+                toast(if (ok) "Đã gộp dữ liệu đã chọn." else "Không thể nhập tệp này.")
+                dialog.dismiss()
                 refreshList()
             }
-            .setPositiveButton("Thay thế") { _, _ ->
-                AlertDialog.Builder(this).setMessage("Thay thế sẽ thay dữ liệu hiện tại bằng dữ liệu trong tệp. Bạn đã sao lưu chưa?")
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một tên."); return@setOnClickListener }
+                AlertDialog.Builder(this)
+                    .setMessage("Thay thế sẽ thay dữ liệu hiện tại bằng các tên đã chọn trong tệp. Tiếp tục?")
                     .setNegativeButton("Hủy", null)
-                    .setPositiveButton("Tiếp tục") { _, _ ->
-                        if (Store.importJson(this, raw, true)) toast("Đã thay thế dữ liệu.") else toast("Không thể nhập tệp này.")
+                    .setPositiveButton("Thay thế") { _, _ ->
+                        val ok = Store.importJsonSelected(this, raw, true, selected.toSet())
+                        toast(if (ok) "Đã thay thế dữ liệu." else "Không thể nhập tệp này.")
                         refreshList()
                     }.show()
-            }.show()
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
     }
 
     private fun requestNotificationPermissionIfNeeded() {
