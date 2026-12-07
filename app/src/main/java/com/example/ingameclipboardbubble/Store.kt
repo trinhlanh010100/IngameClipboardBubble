@@ -19,7 +19,9 @@ data class IcbGroup(val id: String, val name: String, val isDefault: Boolean)
 data class IcbRecent(
     val value: String,
     val time: Long,
-    val result: String
+    val result: String,
+    val id: String = UUID.randomUUID().toString(),
+    val detail: String = ""
 )
 
 object Store {
@@ -68,7 +70,7 @@ object Store {
         })
         root.put("recent", JSONArray().apply {
             state.recent.forEach { put(JSONObject().apply {
-                put("value", it.value); put("time", it.time); put("result", it.result)
+                put("id", it.id); put("value", it.value); put("time", it.time); put("result", it.result); put("detail", it.detail)
             }) }
         })
         root.put("trash", JSONArray().apply {
@@ -124,7 +126,8 @@ object Store {
         for (i in 0 until recent.length()) {
             val o = recent.optJSONObject(i) ?: continue
             state.recent.add(IcbRecent(
-                o.optString("value"), o.optLong("time"), o.optString("result")
+                o.optString("value"), o.optLong("time"), o.optString("result"),
+                o.optString("id", UUID.randomUUID().toString()), o.optString("detail", "")
             ))
         }
         val trash = root.optJSONArray("trash") ?: JSONArray()
@@ -308,11 +311,30 @@ object Store {
         return added
     }
 
-    @Synchronized fun recordRecent(context: Context, value: String, result: String) {
+    @Synchronized fun recordRecent(context: Context, value: String, result: String, detail: String = "") {
         val state = read(context)
-        state.recent.add(IcbRecent(value, System.currentTimeMillis(), result))
+        state.recent.add(IcbRecent(value, System.currentTimeMillis(), result, detail = detail))
         while (state.recent.size > RECENT_LIMIT) state.recent.removeAt(0)
         write(context, state)
+    }
+
+    @Synchronized fun deleteRecent(context: Context, ids: Set<String>): Int {
+        val state = read(context)
+        val before = state.recent.size
+        state.recent.removeAll { it.id in ids }
+        val removed = before - state.recent.size
+        if (removed > 0) write(context, state)
+        return removed
+    }
+
+    @Synchronized fun clearRecent(context: Context): Int {
+        val state = read(context)
+        val removed = state.recent.size
+        if (removed > 0) {
+            state.recent.clear()
+            write(context, state)
+        }
+        return removed
     }
 
     @Synchronized fun deleteName(context: Context, index: Int) {
