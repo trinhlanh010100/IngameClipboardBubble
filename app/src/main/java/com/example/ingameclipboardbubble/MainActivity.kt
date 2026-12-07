@@ -9,6 +9,8 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -26,8 +28,17 @@ class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private lateinit var listContainer: LinearLayout
     private lateinit var searchBox: EditText
-    private var activePage = PAGE_LIST
+    private lateinit var backButton: Button
+    private lateinit var statusPanel: LinearLayout
+    private lateinit var statusSummary: TextView
+    private lateinit var statusDetails: LinearLayout
+    private var statusExpanded = false
+    private var activePage = PAGE_DASHBOARD
+    private val pageStack = java.util.ArrayDeque<String>()
     private var selectedIds = linkedSetOf<String>()
+    private val selectedRecentIds = linkedSetOf<String>()
+    private var historySelectionMode = false
+    private var historyFilter = "all"
     private var selectedGroup = "all"
     private var selectionMode = false
     private var favoriteOnly = false
@@ -37,6 +48,13 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildScreen()
+        searchBox.visibility = View.GONE
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                OnBackInvokedCallback { handleBack() }
+            )
+        }
         requestNotificationPermissionIfNeeded()
         refreshList()
         root.post { showFirstRunGuide() }
@@ -50,7 +68,7 @@ class MainActivity : Activity() {
     private fun buildScreen() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(12), dp(12), dp(8))
+            setPadding(dp(16), dp(10), dp(16), dp(8))
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -61,56 +79,216 @@ class MainActivity : Activity() {
             textSize = 21f
             setTextColor(0xFF182235.toInt())
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        header.addView(actionButton("☰") { showTaskMenu() }.apply { textSize = 22f; minWidth = dp(48) })
+        header.addView(actionButton("☰") { showTaskMenu() }.apply {
+            textSize = 22f
+            minWidth = dp(48)
+            minHeight = dp(48)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)).apply {
+            marginStart = dp(8)
+        })
         root.addView(header)
         root.addView(TextView(this).apply {
             text = "Chạm bóng để thu thập • Nhấn giữ để quản lý"
             textSize = 12f
             setTextColor(0xFF667085.toInt())
+            setPadding(0, dp(2), 0, dp(6))
         })
+
+        statusPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            setBackgroundColor(0xFFF0F3F8.toInt())
+        }
+        statusSummary = TextView(this).apply {
+            textSize = 13f
+            setTextColor(0xFF182235.toInt())
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+            setOnClickListener {
+                statusExpanded = !statusExpanded
+                statusDetails.visibility = if (statusExpanded) View.VISIBLE else View.GONE
+                refreshStatusPanel()
+            }
+        }
+        statusPanel.addView(statusSummary)
+        statusDetails = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        statusPanel.addView(statusDetails)
+        root.addView(statusPanel, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(6) })
 
         searchBox = EditText(this).apply {
             hint = "Tìm tên ingame..."
             setSingleLine(true)
-            addTextChangedListener(SimpleTextWatcher { if (activePage == PAGE_LIST || activePage == PAGE_GUIDE) refreshList() })
+            addTextChangedListener(SimpleTextWatcher { if (activePage == PAGE_LIST || activePage == PAGE_GUIDE || activePage == PAGE_HISTORY) refreshList() })
         }
         root.addView(searchBox)
 
-
-
         listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(this)
-        scroll.addView(listContainer)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(listContainer)
+        }
         root.addView(scroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
+
+        val bottomBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, 0)
+        }
+        backButton = actionButton("← Quay lại") { handleBack() }.apply {
+            isEnabled = activePage != PAGE_DASHBOARD
+            alpha = if (isEnabled) 1f else 0.45f
+        }
+        bottomBar.addView(backButton, weightParams())
+        bottomBar.addView(actionButton("⌂ Trang chính") {
+            if (activePage != PAGE_DASHBOARD) showPage(PAGE_DASHBOARD)
+        }, weightParams())
+        root.addView(bottomBar)
         setContentView(root)
+        refreshStatusPanel()
     }
 
     private fun weightParams() = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
 
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
-        textSize = 10f
+        textSize = 12f
         minWidth = 0
-        minHeight = dp(42)
-        setPadding(dp(3), 0, dp(3), 0)
+        minHeight = dp(48)
+        gravity = Gravity.CENTER
+        maxLines = 2
+        setPadding(dp(6), dp(4), dp(6), dp(4))
         setOnClickListener { action() }
     }
 
     private fun showPage(page: String) {
+        if (page == activePage) return
+        pageStack.addLast(activePage)
         activePage = page
+        backButton.isEnabled = page != PAGE_DASHBOARD
+        backButton.alpha = if (backButton.isEnabled) 1f else 0.45f
         selectedIds.clear()
         selectionMode = false
         if (page == PAGE_GUIDE) searchBox.setText("")
-        searchBox.visibility = if (page == PAGE_LIST || page == PAGE_GUIDE) View.VISIBLE else View.GONE
+        if (page != PAGE_HISTORY) {
+            historySelectionMode = false
+            selectedRecentIds.clear()
+        }
+        searchBox.visibility = if (page == PAGE_LIST || page == PAGE_GUIDE || page == PAGE_HISTORY) View.VISIBLE else View.GONE
         refreshList()
+    }
+
+    @Deprecated("Deprecated by Android; retained for Back compatibility")
+    override fun onBackPressed() {
+        handleBack()
+    }
+
+    private fun handleBack() {
+        if (historySelectionMode) {
+            historySelectionMode = false
+            selectedRecentIds.clear()
+            refreshList()
+            return
+        }
+        if (selectionMode) {
+            selectionMode = false
+            selectedIds.clear()
+            refreshList()
+            return
+        }
+        if (!pageStack.isEmpty()) {
+            activePage = pageStack.removeLast()
+            backButton.isEnabled = activePage != PAGE_DASHBOARD
+            backButton.alpha = if (backButton.isEnabled) 1f else 0.45f
+            searchBox.visibility = if (activePage == PAGE_LIST || activePage == PAGE_GUIDE || activePage == PAGE_HISTORY) View.VISIBLE else View.GONE
+            refreshList()
+            return
+        }
+        if (activePage != PAGE_DASHBOARD) {
+            activePage = PAGE_DASHBOARD
+            backButton.isEnabled = false
+            backButton.alpha = 0.45f
+            searchBox.visibility = View.GONE
+            refreshList()
+            return
+        }
+        if (!isFinishing) super.onBackPressed()
+    }
+
+    private fun renderDashboard() {
+        val entries = Store.getEntries(this)
+        val groups = Store.getGroups(this)
+        val recent = Store.getRecent(this).asReversed()
+        val trash = Store.getTrash(this)
+        listContainer.addView(TextView(this).apply {
+            text = "TỔNG QUAN"
+            textSize = 12f
+            setTextColor(0xFF667085.toInt())
+            setPadding(0, dp(8), 0, dp(8))
+        })
+        fun stat(label: String, value: Int, action: () -> Unit) = TextView(this).apply {
+            text = "$label\n$value"
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(16), dp(8), dp(16))
+            setBackgroundColor(0xFFF0F3F8.toInt())
+            setOnClickListener { action() }
+        }
+        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row1.addView(stat("Tổng số tên", entries.size) { showPage(PAGE_LIST) }, weightParams())
+        row1.addView(stat("Số nhóm", groups.size) { showPage(PAGE_GROUPS) }, weightParams())
+        listContainer.addView(row1)
+        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row2.addView(stat("Yêu thích", entries.count { it.favorite }) {
+            selectedGroup = "all"; favoriteOnly = true; showPage(PAGE_LIST)
+        }, weightParams())
+        row2.addView(stat("Thùng rác", trash.size) { showPage(PAGE_TRASH) }, weightParams())
+        listContainer.addView(row2)
+        listContainer.addView(TextView(this).apply {
+            text = "TRUY CẬP NHANH"
+            textSize = 12f
+            setTextColor(0xFF667085.toInt())
+            setPadding(0, dp(18), 0, dp(8))
+        })
+        val shortcuts = listOf(
+            "Danh sách tên" to PAGE_LIST,
+            "Quản lý nhóm" to PAGE_GROUPS,
+            "Lịch sử hoạt động" to PAGE_HISTORY,
+            "Nhập / Xuất dữ liệu" to PAGE_BACKUP
+        )
+        shortcuts.chunked(2).forEach { pair ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            pair.forEach { (label, page) -> row.addView(actionButton(label) { showPage(page) }, weightParams()) }
+            if (pair.size == 1) row.addView(View(this), weightParams())
+            listContainer.addView(row)
+        }
+        listContainer.addView(TextView(this).apply {
+            text = "HOẠT ĐỘNG GẦN ĐÂY"
+            textSize = 12f
+            setTextColor(0xFF667085.toInt())
+            setPadding(0, dp(18), 0, dp(8))
+        })
+        recent.take(5).forEach { item ->
+            listContainer.addView(TextView(this).apply {
+                text = "${item.value}\n${item.result} • ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.time))}"
+                textSize = 14f
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+            })
+        }
+        if (recent.isEmpty()) listContainer.addView(TextView(this).apply { text = "Chưa có hoạt động nào." })
     }
 
     private fun refreshList() {
         if (!::listContainer.isInitialized) return
         listContainer.removeAllViews()
         when (activePage) {
+            PAGE_DASHBOARD -> renderDashboard()
             PAGE_LIST -> renderNames()
             PAGE_GROUPS -> renderGroups()
             PAGE_HISTORY -> renderHistory()
@@ -119,6 +297,7 @@ class MainActivity : Activity() {
             PAGE_SETTINGS -> renderBubbleSettings()
             PAGE_GUIDE -> renderGuide()
         }
+        if (::statusSummary.isInitialized) refreshStatusPanel()
     }
 
     private fun renderNames() {
@@ -164,8 +343,10 @@ class MainActivity : Activity() {
             latestCard.setOnClickListener { showEntryActions(latestEntry) }
             listContainer.addView(latestCard)
         }
-        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        controls.addView(actionButton(if (selectedGroup == "all") "Tất cả nhóm" else
+        listContainer.addView(actionButton("＋ Dán nhiều tên") { promptBulkAdd() })
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        filterRow.addView(actionButton(if (selectedGroup == "all") "Tất cả nhóm" else
             (groups.firstOrNull { it.id == selectedGroup }?.name ?: "Chọn nhóm")) {
             val labels = mutableListOf("Tất cả nhóm")
             labels.addAll(groups.map { it.name })
@@ -177,31 +358,64 @@ class MainActivity : Activity() {
                     selectedGroup = ids[which]; refreshList()
                 }.show()
         }, weightParams())
-        controls.addView(actionButton(if (selectionMode) "Đang chọn" else "Chọn") {
+        filterRow.addView(actionButton(if (selectionMode) "Đang chọn" else "Chọn") {
             selectionMode = !selectionMode
             if (!selectionMode) selectedIds.clear()
             refreshList()
         }, weightParams())
-        controls.addView(actionButton(if (favoriteOnly) "★ Yêu thích" else "☆ Yêu thích") {
+        filterRow.addView(actionButton(if (favoriteOnly) "★ Yêu thích" else "☆ Yêu thích") {
             favoriteOnly = !favoriteOnly
             refreshList()
         }, weightParams())
-        controls.addView(actionButton("Sắp xếp") { showSortOptions() }, weightParams())
+        filterRow.addView(actionButton("Sắp xếp") { showSortOptions() }, weightParams())
+        controls.addView(filterRow)
+        val quickPrefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
+        val enabledQuick = (quickPrefs.getString("enabled", "0,1,2,3,4") ?: "0,1,2,3,4")
+            .split(",").mapNotNull { it.toIntOrNull() }.filter { it in 0..4 }.toSet()
+        val quickOrder = (quickPrefs.getString("order", "0,1,2,3,4") ?: "0,1,2,3,4")
+            .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabledQuick }
+        val quickActions = listOf< Pair<String, () -> Unit> >(
+            "Chọn nhiều" to { selectionMode = true; refreshList() },
+            "Yêu thích" to { favoriteOnly = !favoriteOnly; refreshList() },
+            "Sắp xếp" to { showSortOptions() },
+            "Chuyển nhóm" to { if (selectedIds.isNotEmpty()) moveSelected() else { selectionMode = true; refreshList() } },
+            "Sao chép" to { if (selectedIds.isNotEmpty()) copySelected() else { selectionMode = true; refreshList() } }
+        )
+        val quickRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        quickOrder.forEachIndexed { position, index ->
+            if (position % 3 == 0) {
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                quickRows.addView(row)
+            }
+            val row = quickRows.getChildAt(quickRows.childCount - 1) as LinearLayout
+            quickActions.getOrNull(index)?.let { row.addView(actionButton(it.first, it.second), weightParams()) }
+        }
+        if (quickRows.childCount == 0) quickRows.addView(LinearLayout(this))
+        val lastQuickRow = quickRows.getChildAt(quickRows.childCount - 1) as LinearLayout
+        while (lastQuickRow.childCount < 3) lastQuickRow.addView(View(this), weightParams())
+        val customizeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        customizeRow.addView(actionButton("⚙ Tùy chỉnh thao tác nhanh") { customizeQuickActions() }, weightParams())
+        customizeRow.addView(View(this), weightParams())
+        controls.addView(quickRows)
+        controls.addView(customizeRow)
         listContainer.addView(controls)
         if (selectionMode) {
-            val selectionBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            selectionBar.addView(actionButton("Chọn tất cả") {
+            val selectionBar = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val selectionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            selectionRow.addView(actionButton("Chọn tất cả") {
                 filtered.forEach { selectedIds.add(it.id) }
                 refreshList()
             }, weightParams())
-            selectionBar.addView(actionButton("Bỏ chọn") {
+            selectionRow.addView(actionButton("Bỏ chọn") {
                 selectedIds.clear(); selectionMode = false; refreshList()
             }, weightParams())
+            selectionBar.addView(selectionRow)
             if (selectedIds.isNotEmpty()) {
-                selectionBar.addView(actionButton("Chuyển nhóm") { moveSelected() }, weightParams())
-                selectionBar.addView(actionButton("Sao chép") { copySelected() }, weightParams())
-                selectionBar.addView(actionButton("Xóa (" + selectedIds.size + ")") {
-                    AlertDialog.Builder(this).setMessage("Chuyển " + selectedIds.size + " tên vào thùng rác?")
+                val actionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                actionRow.addView(actionButton("Chuyển nhóm") { moveSelected() }, weightParams())
+                actionRow.addView(actionButton("Sao chép") { copySelected() }, weightParams())
+                actionRow.addView(actionButton("Xóa (${selectedIds.size})") {
+                    AlertDialog.Builder(this).setMessage("Chuyển ${selectedIds.size} tên vào thùng rác?")
                         .setNegativeButton("Hủy", null)
                         .setPositiveButton("Xóa") { _, _ ->
                             val count = Store.deleteNames(this, selectedIds)
@@ -210,10 +424,10 @@ class MainActivity : Activity() {
                             refreshList()
                         }.show()
                 }, weightParams())
+                selectionBar.addView(actionRow)
             }
             listContainer.addView(selectionBar)
         }
-        listContainer.addView(actionButton("+ Dán nhiều tên") { promptBulkAdd() })
 
         if (filtered.isEmpty()) {
             listContainer.addView(TextView(this).apply {
@@ -266,8 +480,8 @@ class MainActivity : Activity() {
             }
             row.addView(TextView(this).apply {
                 text = String.format("%03d  %s\n%s", visibleIndex + 1, entry.value, groupName)
-                textSize = 14f
-                setPadding(dp(4), dp(6), dp(4), dp(6))
+                textSize = 15f
+                setPadding(dp(8), dp(12), dp(8), dp(12))
                 setOnClickListener {
                     if (selectionMode) {
                         if (entry.id in selectedIds) selectedIds.remove(entry.id) else selectedIds.add(entry.id)
@@ -294,13 +508,14 @@ class MainActivity : Activity() {
 
     private fun showTaskMenu() {
         val items = arrayOf(
+            "Trang tổng quan",
             "Danh sách tên",
             "Quản lý nhóm",
             "Lịch sử hoạt động",
             "Thùng rác",
             "Hoàn tác",
             "Làm lại",
-            "Nhập / Xuất JSON và sao lưu",
+            "Nhập / Xuất dữ liệu",
             "Cài đặt bóng và nhóm nhận",
             "Hướng dẫn sử dụng",
             "Trạng thái và quyền"
@@ -308,18 +523,64 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle("☰ Tác vụ")
             .setItems(items) { _, which ->
                 when (which) {
-                    0 -> showPage(PAGE_LIST)
-                    1 -> showPage(PAGE_GROUPS)
-                    2 -> showPage(PAGE_HISTORY)
-                    3 -> showPage(PAGE_TRASH)
-                    4 -> { toast(if (Store.undo(this)) "Đã hoàn tác." else "Không còn thao tác để hoàn tác."); refreshList() }
-                    5 -> { toast(if (Store.redo(this)) "Đã làm lại." else "Không còn thao tác để làm lại."); refreshList() }
-                    6 -> showPage(PAGE_BACKUP)
-                    7 -> showPage(PAGE_SETTINGS)
-                    8 -> showPage(PAGE_GUIDE)
-                    9 -> showPermissions()
+                    0 -> showPage(PAGE_DASHBOARD)
+                    1 -> showPage(PAGE_LIST)
+                    2 -> showPage(PAGE_GROUPS)
+                    3 -> showPage(PAGE_HISTORY)
+                    4 -> showPage(PAGE_TRASH)
+                    5 -> { toast(if (Store.undo(this)) "Đã hoàn tác." else "Không còn thao tác để hoàn tác."); refreshList() }
+                    6 -> { toast(if (Store.redo(this)) "Đã làm lại." else "Không còn thao tác để làm lại."); refreshList() }
+                    7 -> showPage(PAGE_BACKUP)
+                    8 -> showPage(PAGE_SETTINGS)
+                    9 -> showPage(PAGE_GUIDE)
+                    10 -> showPermissions()
                 }
             }.show()
+    }
+
+    private fun isBubbleRunning(): Boolean {
+        @Suppress("DEPRECATION")
+        val services = (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager)
+            .getRunningServices(Int.MAX_VALUE)
+        return services.any { it.service.className == BubbleService::class.java.name }
+    }
+
+    private fun refreshStatusPanel() {
+        if (!::statusSummary.isInitialized || !::statusDetails.isInitialized) return
+        val running = isBubbleRunning()
+        val overlayGranted = Settings.canDrawOverlays(this)
+        statusSummary.text = "ICB: " + if (running) "ĐANG BẬT" else "ĐANG TẮT" +
+            "   •   Quyền nổi: " + if (overlayGranted) "Đã cấp" else "Chưa cấp" +
+            if (statusExpanded) "   ▴" else "   ▾"
+        statusDetails.visibility = if (statusExpanded) View.VISIBLE else View.GONE
+        statusDetails.removeAllViews()
+        statusDetails.addView(TextView(this).apply {
+            text = "Hiển thị trên ứng dụng khác: " + if (overlayGranted) "Đã cấp" else "Chưa cấp"
+            textSize = 13f
+            setPadding(0, dp(4), 0, dp(4))
+        })
+        val notificationGranted = Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        statusDetails.addView(TextView(this).apply {
+            text = "Quyền thông báo: " + if (notificationGranted) "Đã cấp / không cần" else "Chưa cấp"
+            textSize = 13f
+            setPadding(0, dp(2), 0, dp(4))
+        })
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(actionButton(if (overlayGranted) "Quản lý quyền nổi" else "Cấp quyền nổi") {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        }, weightParams())
+        actions.addView(actionButton(if (running) "Tắt ICB" else "Bật ICB") {
+            if (isBubbleRunning()) {
+                stopService(Intent(this, BubbleService::class.java))
+                toast("Đã tắt bong bóng ICB.")
+            } else startBubble()
+            root.postDelayed({ refreshStatusPanel() }, 250)
+        }, weightParams())
+        statusDetails.addView(actions)
+        if (Build.VERSION.SDK_INT >= 33 && !notificationGranted) {
+            statusDetails.addView(actionButton("Cấp quyền thông báo") { requestNotificationPermissionIfNeeded() })
+        }
     }
 
     private fun showPermissions() {
@@ -400,11 +661,12 @@ class MainActivity : Activity() {
             Pair("04 • Xem và thao tác với một tên", "Chạm vào một dòng tên để mở các thao tác: Sao chép tên, Chuyển nhóm, Thêm/sửa ghi chú, Yêu thích, Chọn hàng loạt hoặc chuyển vào thùng rác. Chạm dòng không tự sao chép nữa, nhờ vậy bạn không vô tình thay clipboard khi đang quản lý."),
             Pair("05 • Chọn nhiều tên", "Bấm Chọn trên màn hình danh sách. Đánh dấu từng dòng hoặc dùng Chọn tất cả. Khi có tên được chọn, thanh thao tác sẽ hiện Chuyển nhóm, Sao chép và Xóa. Bấm Bỏ chọn để kết thúc. Bộ lọc nhóm và tìm kiếm giúp thu hẹp danh sách trước khi chọn."),
             Pair("06 • Tìm kiếm và sắp xếp", "Gõ một phần tên vào ô tìm kiếm. Dùng bộ lọc nhóm để chỉ xem một nhóm. Nút Yêu thích lọc các tên đã đánh dấu. Sắp xếp cho phép A–Z, mới thêm trước hoặc cũ thêm trước. Có thể nhấn giữ một dòng rồi thả lên dòng khác để đổi thứ tự."),
-            Pair("07 • Lịch sử, thùng rác, hoàn tác", "Lịch sử ghi lại các lần thu thập gần đây; nó không phải danh sách tên chính. Thùng rác giữ tên đã xóa để có thể khôi phục. Hoàn tác/Làm lại nằm trong menu ☰ và hỗ trợ nhiều bước đối với thay đổi dữ liệu."),
-            Pair("08 • Nhập và xuất JSON", "Vào ☰ > Nhập / Xuất JSON và sao lưu. Xuất JSON tạo tệp sao lưu. Khi nhập, ICB đọc và xem trước tên, cho phép chọn từng mục hoặc chọn tất cả. Gộp sẽ thêm tên chưa có vào dữ liệu hiện tại; Thay thế sẽ thay danh sách hiện tại bằng dữ liệu được chọn trong tệp. Hủy hoặc tệp lỗi không được phép làm thay đổi dữ liệu."),
+            Pair("07 • Lịch sử, thùng rác, hoàn tác", "Lịch sử có thể tìm kiếm, chọn nhiều bản ghi, sao chép tên, xóa nhật ký riêng mà không xóa danh sách chính. Chạm một bản ghi để sao chép, mở tên trong danh sách hoặc khôi phục nếu tên đang ở thùng rác. Thùng rác giữ tên đã xóa để có thể khôi phục. Hoàn tác/Làm lại nằm trong menu ☰ và hỗ trợ nhiều bước."),
+            Pair("08 • Nhập và xuất TXT, Excel, JSON", "Vào ☰ > Nhập / Xuất dữ liệu. TXT phù hợp danh sách tên mỗi dòng; Excel lưu bảng Tên ingame, Nhóm, Ghi chú, Yêu thích; JSON sao lưu đầy đủ cấu trúc ứng dụng. Khi nhập TXT/Excel, ICB xem trước, cho chọn từng mục hoặc chọn tất cả, phát hiện tên trùng và cho phép Gộp hoặc Thay thế. Tệp lỗi hoặc thao tác Hủy không được làm thay đổi dữ liệu hiện tại."),
             Pair("09 • Sao lưu và khôi phục", "ICB tự tạo điểm sao lưu trước thay đổi dữ liệu quan trọng và giữ tối đa 10 điểm gần nhất. Bạn cũng có thể xuất JSON thủ công. Khi khôi phục, hãy đọc kỹ cảnh báo vì dữ liệu hiện tại sẽ được thay bằng bản sao đã chọn; trạng thái hiện tại được sao lưu trước khi khôi phục."),
             Pair("10 • Cài đặt bóng và xử lý lỗi", "Trong Cài đặt, điều chỉnh kích thước, độ trong suốt, khóa vị trí và nhóm nhận tên mới. Nếu không thấy bóng, kiểm tra quyền Hiển thị trên ứng dụng khác và bật dịch vụ. Nếu tên không xuất hiện, kiểm tra bộ lọc nhóm, ô tìm kiếm, thẻ Mới thu thập và lịch sử. Android 10 trở lên có thể hạn chế đọc clipboard; ICB không thể đọc toàn bộ lịch sử clipboard của bàn phím."),
-            Pair("11 • Bảo vệ tên ingame", "ICB giữ nguyên chữ hoa/thường, Unicode, ký hiệu và khoảng trắng ở đầu/cuối. Không tự sửa tên. Tên trùng được nhận diện bằng so sánh chính xác; khác một ký tự vẫn là tên khác. Khi cập nhật APK, không gỡ ứng dụng và không xóa dữ liệu.")
+            Pair("11 • Bảo vệ tên ingame", "ICB giữ nguyên chữ hoa/thường, Unicode, ký hiệu và khoảng trắng ở đầu/cuối. Không tự sửa tên. Tên trùng được nhận diện bằng so sánh chính xác; khác một ký tự vẫn là tên khác. Khi cập nhật APK, không gỡ ứng dụng và không xóa dữ liệu."),
+            Pair("12 • Trang tổng quan và thao tác nhanh", "Mỗi lần mở ứng dụng, Trang tổng quan hiển thị số tên, nhóm, yêu thích, thùng rác và hoạt động mới. Chọn Danh sách tên để quản lý. Danh sách dùng mật độ thoáng để dễ đọc và chạm. Nút ⚙ trên thanh thao tác nhanh cho phép bật/tắt các nút và sắp xếp thứ tự bằng mũi tên lên/xuống. Nút Back của Android hoặc nút quay lại sẽ trở về màn hình trước.")
         )
         val query = searchBox.text.toString()
         val visible = lessons.filter { query.isEmpty() || (it.first + " " + it.second).contains(query, ignoreCase = true) }
@@ -440,6 +702,85 @@ class MainActivity : Activity() {
             listContainer.addView(card, params)
         }
         if (visible.isEmpty()) listContainer.addView(TextView(this).apply { text = "Không tìm thấy bài hướng dẫn phù hợp." })
+    }
+
+    private fun customizeQuickActions() {
+        val labels = arrayOf("Chọn nhiều", "Yêu thích", "Sắp xếp", "Chuyển nhóm", "Sao chép")
+        val prefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
+        val saved = prefs.getString("enabled", "0,1,2,3,4") ?: "0,1,2,3,4"
+        val enabled = saved.split(",").mapNotNull { it.toIntOrNull() }.toMutableSet()
+        val checked = BooleanArray(labels.size) { it in enabled }
+        AlertDialog.Builder(this).setTitle("Tùy chỉnh thao tác nhanh")
+            .setMultiChoiceItems(labels, checked) { _, which, value ->
+                if (value) enabled.add(which) else enabled.remove(which)
+            }
+            .setNeutralButton("Sắp xếp thứ tự") { _, _ ->
+                prefs.edit().putString("enabled", enabled.sorted().joinToString(",")).apply()
+                showQuickActionOrder(enabled.toList())
+            }
+            .setNegativeButton("Mặc định") { _, _ ->
+                prefs.edit().putString("enabled", "0,1,2,3,4").putString("order", "0,1,2,3,4,5").apply()
+                refreshList()
+            }
+            .setPositiveButton("Lưu") { _, _ ->
+                val previous = (prefs.getString("order", "0,1,2,3,4,5") ?: "0,1,2,3,4,5")
+                    .split(",").mapNotNull { it.toIntOrNull() }
+                val order = (previous.filter { it in enabled } + enabled.filter { it !in previous }.sorted())
+                prefs.edit().putString("enabled", enabled.sorted().joinToString(","))
+                    .putString("order", order.joinToString(",")).apply()
+                refreshList()
+            }.show()
+    }
+
+    private fun showQuickActionOrder(enabled: List<Int>) {
+        val prefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
+        val labels = listOf("Chọn nhiều", "Yêu thích", "Sắp xếp", "Chuyển nhóm", "Sao chép")
+        val savedOrder = (prefs.getString("order", "0,1,2,3,4,5") ?: "0,1,2,3,4,5")
+            .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabled }
+        val order = (savedOrder + enabled.filter { it !in savedOrder }).toMutableList()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        lateinit var dialog: AlertDialog
+        fun redraw() {
+            panel.removeAllViews()
+            order.forEachIndexed { position, index ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                row.addView(TextView(this).apply {
+                    text = labels[index]
+                    textSize = 15f
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(actionButton("↑") {
+                    if (position > 0) {
+                        val value = order.removeAt(position)
+                        order.add(position - 1, value)
+                        redraw()
+                    }
+                })
+                row.addView(actionButton("↓") {
+                    if (position < order.lastIndex) {
+                        val value = order.removeAt(position)
+                        order.add(position + 1, value)
+                        redraw()
+                    }
+                })
+                panel.addView(row)
+            }
+        }
+        redraw()
+        dialog = AlertDialog.Builder(this).setTitle("Sắp xếp nút thao tác")
+            .setView(ScrollView(this).apply { addView(panel) })
+            .setNegativeButton("Hủy", null).setPositiveButton("Lưu", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                prefs.edit().putString("order", order.joinToString(",")).apply()
+                dialog.dismiss()
+                refreshList()
+            }
+        }
+        dialog.show()
     }
 
     private fun showSortOptions() {
@@ -557,32 +898,186 @@ class MainActivity : Activity() {
     }
 
     private fun renderHistory() {
-        val recent = Store.getRecent(this).asReversed()
+        val allRecent = Store.getRecent(this).asReversed()
+        val query = searchBox.text.toString()
+        val typeFiltered = if (historyFilter == "all") allRecent else allRecent.filter { it.result == historyFilter }
+        val recent = typeFiltered.filter { query.isEmpty() || it.value.contains(query, true) || it.result.contains(query, true) }
         val entries = Store.getEntries(this)
-        val groups = Store.getGroups(this)
-        val stats = buildString {
-            append("Tổng tên: ${entries.size} • Yêu thích: ${entries.count { it.favorite }}\n")
-            groups.forEach { group ->
-                append("${group.name}: ${entries.count { it.groupId == group.id }}  ")
-            }
-            append("\nGần đây: ${recent.count { it.result == "saved" }} đã lưu • ${recent.count { it.result == "duplicate" }} trùng")
+        listContainer.addView(TextView(this).apply {
+            text = "Lịch sử gần đây • ${allRecent.size}/100 bản ghi"
+            textSize = 14f
+            setPadding(0, dp(8), 0, dp(8))
+        })
+        val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        toolbar.addView(actionButton(if (historySelectionMode) "Đang chọn" else "Chọn") {
+            historySelectionMode = !historySelectionMode
+            selectedRecentIds.clear()
+            refreshList()
+        }, weightParams())
+        toolbar.addView(actionButton("Chọn tất cả") {
+            historySelectionMode = true
+            recent.forEach { selectedRecentIds.add(it.id) }
+            refreshList()
+        }, weightParams())
+        toolbar.addView(actionButton(if (historyFilter == "all") "Lọc loại" else "Đang lọc") {
+            val labels = arrayOf("Tất cả hoạt động", "Thu thập", "Tên trùng", "Chuyển nhóm", "Đã xóa", "Khôi phục", "Đã nhập", "Yêu thích", "Ghi chú")
+            val values = arrayOf("all", "saved", "duplicate", "moved", "deleted", "restored", "imported", "favorited", "note_updated")
+            AlertDialog.Builder(this).setTitle("Lọc lịch sử")
+                .setItems(labels) { _, which -> historyFilter = values[which]; refreshList() }.show()
+        }, weightParams())
+        toolbar.addView(actionButton("Xóa nhật ký") {
+            AlertDialog.Builder(this).setMessage("Xóa toàn bộ nhật ký? Danh sách tên chính không bị ảnh hưởng.")
+                .setNegativeButton("Hủy", null)
+                .setPositiveButton("Xóa") { _, _ ->
+                    val n = Store.clearRecent(this)
+                    selectedRecentIds.clear()
+                    toast("Đã xóa $n bản ghi lịch sử.")
+                    refreshList()
+                }.show()
+        }, weightParams())
+        listContainer.addView(toolbar)
+        listContainer.addView(actionButton("Xuất lịch sử hoạt động") { launchHistoryExport() })
+        if (historySelectionMode && selectedRecentIds.isNotEmpty()) {
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            actions.addView(actionButton("Sao chép") { copySelectedHistory() }, weightParams())
+            actions.addView(actionButton("Chuyển nhóm") { moveSelectedHistory() }, weightParams())
+            actions.addView(actionButton("Khôi phục") { restoreSelectedHistory() }, weightParams())
+            actions.addView(actionButton("Xóa nhật ký") {
+                val n = Store.deleteRecent(this, selectedRecentIds)
+                selectedRecentIds.clear()
+                historySelectionMode = false
+                toast("Đã xóa $n bản ghi.")
+                refreshList()
+            }, weightParams())
+            listContainer.addView(actions)
         }
-        listContainer.addView(TextView(this).apply {
-            text = stats
-            textSize = 13f
-            setPadding(0, dp(6), 0, dp(8))
-        })
-        listContainer.addView(TextView(this).apply {
-            text = "100 hoạt động thu thập gần đây nhất"
-            textSize = 14f; setPadding(0, dp(8), 0, dp(8))
-        })
         recent.forEach { item ->
-            listContainer.addView(TextView(this).apply {
-                text = "${item.value}\n${item.result} • ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.time))}"
-                textSize = 14f; setPadding(dp(4), dp(8), dp(4), dp(8))
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+            }
+            if (historySelectionMode) {
+                row.addView(CheckBox(this).apply {
+                    isChecked = item.id in selectedRecentIds
+                    setOnCheckedChangeListener { _, checked ->
+                        if (checked) selectedRecentIds.add(item.id) else selectedRecentIds.remove(item.id)
+                        refreshList()
+                    }
+                })
+            }
+            val label = when (item.result) {
+                "saved" -> "Đã thu thập"
+                "duplicate" -> "Tên trùng"
+                "failed" -> "Thu thập thất bại"
+                "moved" -> "Đã chuyển nhóm"
+                "deleted" -> "Đã đưa vào thùng rác"
+                "restored" -> "Đã khôi phục"
+                "imported" -> "Đã nhập"
+                "favorited" -> "Đã thêm yêu thích"
+                "unfavorited" -> "Đã bỏ yêu thích"
+                "note_updated" -> "Đã sửa ghi chú"
+                else -> item.result
+            }
+            row.addView(TextView(this).apply {
+                text = "${item.value}\n$label • ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.time))}"
+                textSize = 14f
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+                setOnClickListener {
+                    if (historySelectionMode) {
+                        if (item.id in selectedRecentIds) selectedRecentIds.remove(item.id) else selectedRecentIds.add(item.id)
+                        refreshList()
+                    } else showHistoryActions(item.value)
+                }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            listContainer.addView(row)
+            listContainer.addView(View(this).apply {
+                setBackgroundColor(0xFFE6EAF0.toInt())
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
             })
         }
-        if (recent.isEmpty()) listContainer.addView(TextView(this).apply { text = "Chưa có lịch sử." })
+        if (recent.isEmpty()) listContainer.addView(TextView(this).apply { text = "Không có hoạt động phù hợp." })
+    }
+
+    private fun moveSelectedHistory() {
+        val values = Store.getRecent(this).filter { it.id in selectedRecentIds }.map { it.value }.toSet()
+        val entries = Store.getEntries(this).filter { it.value in values }
+        if (entries.isEmpty()) { toast("Không có tên nào trong danh sách chính để chuyển nhóm."); return }
+        val groups = Store.getGroups(this)
+        AlertDialog.Builder(this).setTitle("Chuyển ${entries.size} tên sang nhóm")
+            .setItems(groups.map { it.name }.toTypedArray()) { _, which ->
+                val ok = Store.moveNames(this, entries.map { it.id }.toSet(), groups[which].id)
+                toast(if (ok) "Đã chuyển tên sang ${groups[which].name}." else "Không có thay đổi.")
+                selectedRecentIds.clear()
+                historySelectionMode = false
+                refreshList()
+            }.show()
+    }
+
+    private fun restoreSelectedHistory() {
+        val values = Store.getRecent(this).filter { it.id in selectedRecentIds }.map { it.value }.toSet()
+        val trash = Store.getTrash(this).filter { it.value in values }
+        if (trash.isEmpty()) { toast("Không có tên đã xóa trong các bản ghi được chọn."); return }
+        val count = Store.restoreTrash(this, trash.map { it.id }.toSet())
+        toast("Đã khôi phục $count tên.")
+        selectedRecentIds.clear()
+        historySelectionMode = false
+        refreshList()
+    }
+
+    private fun launchHistoryExport() {
+        AlertDialog.Builder(this).setTitle("Xuất lịch sử")
+            .setItems(arrayOf("TXT", "Excel")) { _, which ->
+                if (which == 0) {
+                    launchExport("text/plain", "ICB-history.txt", REQUEST_EXPORT_HISTORY_TXT)
+                } else {
+                    launchExport("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        "ICB-history.xlsx", REQUEST_EXPORT_HISTORY_XLSX)
+                }
+            }.show()
+    }
+
+    private fun copySelectedHistory() {
+        val values = Store.getRecent(this).filter { it.id in selectedRecentIds }.map { it.value }.distinct()
+        if (values.isEmpty()) { toast("Chưa chọn bản ghi."); return }
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ICB history", values.joinToString("\n")))
+        toast("Đã sao chép ${values.size} tên.")
+    }
+
+    private fun showHistoryActions(value: String) {
+        val entry = Store.getEntries(this).firstOrNull { it.value == value }
+        val trashEntry = Store.getTrash(this).firstOrNull { it.value == value }
+        val options = mutableListOf("Sao chép tên")
+        if (entry != null) {
+            options.add("Mở trong danh sách")
+            options.add("Mở thao tác tên")
+        }
+        if (trashEntry != null) options.add("Khôi phục từ thùng rác")
+        options.add("Chọn bản ghi để thao tác")
+        AlertDialog.Builder(this).setTitle(value).setItems(options.toTypedArray()) { _, which ->
+            when (options[which]) {
+                "Sao chép tên" -> {
+                    val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ICB", value))
+                    toast("Đã sao chép tên.")
+                }
+                "Mở trong danh sách" -> {
+                    showPage(PAGE_LIST)
+                    searchBox.setText(value)
+                }
+                "Mở thao tác tên" -> {
+                    showPage(PAGE_LIST)
+                    entry?.let { showEntryActions(it) }
+                }
+                "Khôi phục từ thùng rác" -> {
+                    trashEntry?.let { Store.restoreTrash(this, setOf(it.id)) }
+                    toast("Đã xử lý khôi phục tên.")
+                    refreshList()
+                }
+                "Chọn bản ghi để thao tác" -> { historySelectionMode = true; refreshList() }
+            }
+        }.show()
     }
 
     private fun renderTrash() {
@@ -681,7 +1176,7 @@ class MainActivity : Activity() {
         })
         listContainer.addView(actionButton("Hướng dẫn nhanh") {
             AlertDialog.Builder(this).setTitle("Hướng dẫn ICB")
-                .setMessage("• Chạm bong bóng: thu thập clipboard hiện tại.\n• Nhấn giữ bong bóng: mở trình quản lý.\n• Chạm tên trong danh sách: mở các thao tác quản lý; chọn Sao chép tên nếu muốn sao chép.\n• Bật Chọn để thao tác nhiều tên.\n• Kéo giữ một dòng rồi thả lên dòng khác để đổi thứ tự.\n• Nhóm nhận mặc định ban đầu là Chưa phân nhóm; có thể đổi trong cài đặt.\n• Hoàn tác/Làm lại hỗ trợ nhiều bước.\n• Lịch sử giữ 100 hoạt động gần đây.\n• Sao lưu có xuất/nhập JSON và tối đa 10 điểm khôi phục tự động.\n• Không gỡ ứng dụng hoặc xóa dữ liệu khi cập nhật APK.")
+                .setMessage("• Chạm bong bóng: thu thập clipboard hiện tại.\n• Nhấn giữ bong bóng: mở trình quản lý.\n• Chạm tên trong danh sách: mở các thao tác quản lý; chọn Sao chép tên nếu muốn sao chép.\n• Bật Chọn để thao tác nhiều tên.\n• Kéo giữ một dòng rồi thả lên dòng khác để đổi thứ tự.\n• Nhóm nhận mặc định ban đầu là Chưa phân nhóm; có thể đổi trong cài đặt.\n• Hoàn tác/Làm lại hỗ trợ nhiều bước.\n• Lịch sử giữ 100 hoạt động gần đây.\n• Nhập/xuất hỗ trợ TXT, Excel và JSON; JSON dùng sao lưu đầy đủ. Tự động giữ tối đa 10 điểm khôi phục.\n• Không gỡ ứng dụng hoặc xóa dữ liệu khi cập nhật APK.")
                 .setPositiveButton("Đã hiểu", null).show()
         })
         listContainer.addView(actionButton("Đặt lại vị trí mặc định") {
@@ -699,7 +1194,7 @@ class MainActivity : Activity() {
     private fun renderBackup() {
         val backupLabels = Store.getAutomaticBackupLabels(this)
         listContainer.addView(TextView(this).apply {
-            text = "Sao lưu JSON • Tự động giữ tối đa 10 điểm khôi phục trước khi thay đổi dữ liệu."
+            text = "Nhập / Xuất dữ liệu • TXT cho danh sách tên, Excel cho bảng quản lý, JSON cho sao lưu đầy đủ. Tự động giữ tối đa 10 điểm khôi phục."
             textSize = 15f; setPadding(0, dp(8), 0, dp(8))
         })
         listContainer.addView(actionButton("Khôi phục bản sao tự động (${backupLabels.size})") {
@@ -715,17 +1210,18 @@ class MainActivity : Activity() {
                         }.show()
                 }.show()
         })
-        listContainer.addView(actionButton("Xuất JSON") {
-            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE); type = "application/json"
-                putExtra(Intent.EXTRA_TITLE, "ICB-backup.json")
-            }, REQUEST_EXPORT)
-        })
-        listContainer.addView(actionButton("Nhập JSON") {
-            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
-            }, REQUEST_IMPORT)
-        })
+        val exportRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        exportRow1.addView(actionButton("Xuất JSON") { launchExport("application/json", "ICB-backup.json", REQUEST_EXPORT) }, weightParams())
+        exportRow1.addView(actionButton("Xuất TXT") { launchExport("text/plain", "ICB-names.txt", REQUEST_EXPORT_TXT) }, weightParams())
+        listContainer.addView(exportRow1)
+        val exportRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        exportRow2.addView(actionButton("Xuất Excel") { launchExport("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "ICB-names.xlsx", REQUEST_EXPORT_XLSX) }, weightParams())
+        exportRow2.addView(actionButton("Nhập JSON") { launchImport(REQUEST_IMPORT) }, weightParams())
+        listContainer.addView(exportRow2)
+        val importRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        importRow.addView(actionButton("Nhập TXT") { launchImport(REQUEST_IMPORT_TXT) }, weightParams())
+        importRow.addView(actionButton("Nhập Excel") { launchImport(REQUEST_IMPORT_XLSX) }, weightParams())
+        listContainer.addView(importRow)
         listContainer.addView(TextView(this).apply {
             text = "Khi nhập, ICB sẽ kiểm tra định dạng trước. Bạn được xem trước số lượng tên và chọn gộp hoặc thay thế."
             textSize = 13f; setPadding(0, dp(8), 0, dp(8))
@@ -740,7 +1236,151 @@ class MainActivity : Activity() {
         when (requestCode) {
             REQUEST_EXPORT -> exportTo(uri)
             REQUEST_IMPORT -> importFrom(uri)
+            REQUEST_EXPORT_TXT, REQUEST_EXPORT_XLSX, REQUEST_EXPORT_HISTORY_TXT, REQUEST_EXPORT_HISTORY_XLSX -> exportExternalTo(uri, requestCode)
+            REQUEST_IMPORT_TXT, REQUEST_IMPORT_XLSX -> importExternalFrom(uri, requestCode)
         }
+    }
+
+    private fun launchExport(mime: String, filename: String, requestCode: Int) {
+        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mime
+            putExtra(Intent.EXTRA_TITLE, filename)
+        }, requestCode)
+    }
+
+    private fun launchImport(requestCode: Int) {
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }, requestCode)
+    }
+
+    private fun exportExternalTo(uri: Uri, requestCode: Int) {
+        try {
+            val bytes = when (requestCode) {
+                REQUEST_EXPORT_TXT -> DataTransfer.exportTxt(Store.getEntries(this))
+                REQUEST_EXPORT_XLSX -> DataTransfer.exportXlsx(Store.getEntries(this), Store.getGroups(this))
+                REQUEST_EXPORT_HISTORY_TXT, REQUEST_EXPORT_HISTORY_XLSX -> {
+                    val history = Store.getRecent(this).asReversed()
+                    val date = java.text.DateFormat.getDateTimeInstance()
+                    val rows = history.mapIndexed { index, item ->
+                        IcbName("history-$index", item.value, "history", item.time, false,
+                            item.result + " • " + date.format(java.util.Date(item.time)) + if (item.detail.isEmpty()) "" else " • " + item.detail)
+                    }
+                    if (requestCode == REQUEST_EXPORT_HISTORY_TXT) {
+                        rows.joinToString("\n") { it.value + "\t" + it.note }.toByteArray(Charsets.UTF_8)
+                    } else {
+                        DataTransfer.exportXlsx(rows, listOf(IcbGroup("history", "Hoạt động", true)))
+                    }
+                }
+                else -> throw IllegalArgumentException("Định dạng xuất không hợp lệ.")
+            }
+            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                ?: throw IllegalStateException("Không mở được tệp đích")
+            toast(when (requestCode) {
+                REQUEST_EXPORT_TXT -> "Đã xuất TXT."
+                REQUEST_EXPORT_HISTORY_TXT -> "Đã xuất lịch sử TXT."
+                REQUEST_EXPORT_HISTORY_XLSX -> "Đã xuất lịch sử Excel."
+                else -> "Đã xuất Excel."
+            })
+        } catch (e: Exception) {
+            toast("Xuất tệp thất bại: ${e.message}")
+        }
+    }
+
+    private fun importExternalFrom(uri: Uri, requestCode: Int) {
+        val bytes = try {
+            contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: throw IllegalStateException("Không đọc được tệp")
+        } catch (e: Exception) {
+            toast("Không đọc được tệp: ${e.message}")
+            return
+        }
+        val rows = try {
+            if (requestCode == REQUEST_IMPORT_TXT) DataTransfer.importTxt(bytes)
+            else DataTransfer.importXlsx(bytes)
+        } catch (e: Exception) {
+            toast("Tệp không hợp lệ: ${e.message}")
+            return
+        }
+        if (rows.isEmpty()) {
+            toast("Tệp không có tên hợp lệ. Dữ liệu hiện tại không bị thay đổi.")
+            return
+        }
+        showExternalImportPreview(rows)
+    }
+
+    private fun showExternalImportPreview(rows: List<IcbImportRow>) {
+        val selected = linkedSetOf<Int>().apply { rows.indices.forEach { add(it) } }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        val existing = Store.getEntries(this).map { it.value }.toSet()
+        val duplicateCount = rows.count { it.value in existing }
+        box.addView(TextView(this).apply {
+            text = "Tệp có ${rows.size} dòng • $duplicateCount tên đã tồn tại.\nBỏ chọn mục không muốn nhập."
+            textSize = 14f
+        })
+        var syncing = false
+        val selectAll = CheckBox(this).apply { text = "Chọn tất cả"; isChecked = true }
+        box.addView(selectAll)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val checks = mutableListOf<CheckBox>()
+        rows.forEachIndexed { index, item ->
+            val check = CheckBox(this).apply {
+                text = if (item.groupName == "Chưa phân nhóm") item.value else "${item.value}  •  ${item.groupName}"
+                isChecked = true
+                setOnCheckedChangeListener { _, checked ->
+                    if (!syncing) {
+                        if (checked) selected.add(index) else selected.remove(index)
+                        syncing = true
+                        selectAll.isChecked = selected.size == rows.size
+                        syncing = false
+                    }
+                }
+            }
+            checks.add(check)
+            list.addView(check)
+        }
+        selectAll.setOnCheckedChangeListener { _, checked ->
+            if (!syncing) {
+                syncing = true
+                checks.forEachIndexed { index, check ->
+                    check.isChecked = checked
+                    if (checked) selected.add(index) else selected.remove(index)
+                }
+                syncing = false
+            }
+        }
+        box.addView(ScrollView(this).apply { addView(list) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(300)))
+        val dialog = AlertDialog.Builder(this).setTitle("Xem trước dữ liệu")
+            .setView(box).setNegativeButton("Hủy", null)
+            .setNeutralButton("Gộp", null).setPositiveButton("Thay thế", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một tên."); return@setOnClickListener }
+                val ok = Store.importRows(this, rows, false, selected.toSet())
+                toast(if (ok) "Đã nhập gộp dữ liệu." else "Không thể nhập tệp.")
+                dialog.dismiss()
+                refreshList()
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một tên."); return@setOnClickListener }
+                AlertDialog.Builder(this).setMessage("Thay thế danh sách tên hiện tại bằng dữ liệu đã chọn?")
+                    .setNegativeButton("Hủy", null)
+                    .setPositiveButton("Thay thế") { _, _ ->
+                        val ok = Store.importRows(this, rows, true, selected.toSet())
+                        toast(if (ok) "Đã thay thế danh sách." else "Không thể nhập tệp.")
+                        refreshList()
+                    }.show()
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
     }
 
     private fun exportTo(uri: Uri) {
@@ -857,7 +1497,8 @@ class MainActivity : Activity() {
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
     companion object {
-        private const val PAGE_LIST = "list"
+        private const val PAGE_DASHBOARD = "dashboard"
+    private const val PAGE_LIST = "list"
         private const val PAGE_GROUPS = "groups"
         private const val PAGE_HISTORY = "history"
         private const val PAGE_TRASH = "trash"
@@ -866,6 +1507,12 @@ class MainActivity : Activity() {
         private const val PAGE_GUIDE = "guide"
         private const val REQUEST_EXPORT = 71
         private const val REQUEST_IMPORT = 72
+        private const val REQUEST_EXPORT_TXT = 73
+        private const val REQUEST_IMPORT_TXT = 74
+        private const val REQUEST_EXPORT_XLSX = 75
+        private const val REQUEST_IMPORT_XLSX = 76
+        private const val REQUEST_EXPORT_HISTORY_TXT = 77
+        private const val REQUEST_EXPORT_HISTORY_XLSX = 78
     }
 }
 
