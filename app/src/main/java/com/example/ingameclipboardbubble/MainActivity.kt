@@ -39,6 +39,7 @@ class MainActivity : Activity() {
         buildScreen()
         requestNotificationPermissionIfNeeded()
         refreshList()
+        root.post { showFirstRunGuide() }
     }
 
     override fun onResume() {
@@ -71,7 +72,7 @@ class MainActivity : Activity() {
         searchBox = EditText(this).apply {
             hint = "Tìm tên ingame..."
             setSingleLine(true)
-            addTextChangedListener(SimpleTextWatcher { if (activePage == PAGE_LIST) refreshList() })
+            addTextChangedListener(SimpleTextWatcher { if (activePage == PAGE_LIST || activePage == PAGE_GUIDE) refreshList() })
         }
         root.addView(searchBox)
 
@@ -287,6 +288,156 @@ class MainActivity : Activity() {
 
 
 
+
+    private fun showTaskMenu() {
+        val items = arrayOf(
+            "Danh sách tên",
+            "Quản lý nhóm",
+            "Lịch sử hoạt động",
+            "Thùng rác",
+            "Hoàn tác",
+            "Làm lại",
+            "Nhập / Xuất JSON và sao lưu",
+            "Cài đặt bóng và nhóm nhận",
+            "Hướng dẫn sử dụng",
+            "Trạng thái và quyền"
+        )
+        AlertDialog.Builder(this).setTitle("☰ Tác vụ")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> showPage(PAGE_LIST)
+                    1 -> showPage(PAGE_GROUPS)
+                    2 -> showPage(PAGE_HISTORY)
+                    3 -> showPage(PAGE_TRASH)
+                    4 -> { toast(if (Store.undo(this)) "Đã hoàn tác." else "Không còn thao tác để hoàn tác."); refreshList() }
+                    5 -> { toast(if (Store.redo(this)) "Đã làm lại." else "Không còn thao tác để làm lại."); refreshList() }
+                    6 -> showPage(PAGE_BACKUP)
+                    7 -> showPage(PAGE_SETTINGS)
+                    8 -> showPage(PAGE_GUIDE)
+                    9 -> showPermissions()
+                }
+            }.show()
+    }
+
+    private fun showPermissions() {
+        val items = arrayOf(
+            if (Settings.canDrawOverlays(this)) "Quyền hiển thị trên ứng dụng khác: ĐÃ CẤP" else "Cấp quyền hiển thị trên ứng dụng khác",
+            "Bật bong bóng",
+            "Tắt bong bóng"
+        )
+        AlertDialog.Builder(this).setTitle("Trạng thái và quyền")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> if (!Settings.canDrawOverlays(this)) {
+                        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName)))
+                    } else toast("Quyền bong bóng đã được cấp.")
+                    1 -> startBubble()
+                    2 -> { stopService(Intent(this, BubbleService::class.java)); toast("Đã tắt bong bóng.") }
+                }
+            }.show()
+    }
+
+    private fun showFirstRunGuide() {
+        val prefs = getSharedPreferences("icb_guide_preferences", MODE_PRIVATE)
+        if (prefs.getBoolean("first_run_seen", false)) return
+        prefs.edit().putBoolean("first_run_seen", true).apply()
+        AlertDialog.Builder(this)
+            .setTitle("Chào mừng đến với ICB")
+            .setMessage("Bắt đầu rất đơn giản:\n1. Bật bong bóng và cấp quyền hiển thị nổi.\n2. Trong game, sao chép tên người chơi.\n3. Chạm bóng ICB để lưu tên.\n4. Mở ứng dụng để thấy tên mới cùng nhóm nhận.\n\nNhấn ☰ để mở nhóm, lịch sử, thùng rác, sao lưu và hướng dẫn đầy đủ.")
+            .setNegativeButton("Để sau", null)
+            .setPositiveButton("Xem hướng dẫn") { _, _ -> showPage(PAGE_GUIDE) }
+            .show()
+    }
+
+    private fun showEntryActions(entry: IcbName) {
+        val options = arrayOf(
+            "Sao chép tên",
+            "Chuyển sang nhóm khác",
+            "Thêm / sửa ghi chú",
+            if (entry.favorite) "Bỏ yêu thích" else "Đánh dấu yêu thích",
+            "Chọn để thao tác hàng loạt",
+            "Chuyển vào thùng rác"
+        )
+        AlertDialog.Builder(this).setTitle(entry.value)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> {
+                        val clip = android.content.ClipData.newPlainText("ICB name", entry.value)
+                        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clip)
+                        toast("Đã sao chép tên.")
+                    }
+                    1 -> {
+                        val groups = Store.getGroups(this)
+                        AlertDialog.Builder(this).setTitle("Chọn nhóm nhận")
+                            .setItems(groups.map { it.name }.toTypedArray()) { _, index ->
+                                Store.moveNames(this, setOf(entry.id), groups[index].id)
+                                toast("Đã chuyển nhóm.")
+                                refreshList()
+                            }.show()
+                    }
+                    2 -> promptNote(entry.id, entry.note)
+                    3 -> { Store.toggleFavorite(this, entry.id); refreshList() }
+                    4 -> { selectionMode = true; selectedIds.add(entry.id); refreshList() }
+                    5 -> AlertDialog.Builder(this).setMessage("Chuyển tên này vào thùng rác?")
+                        .setNegativeButton("Hủy", null)
+                        .setPositiveButton("Xóa") { _, _ ->
+                            Store.deleteNames(this, setOf(entry.id))
+                            toast("Đã chuyển vào thùng rác.")
+                            refreshList()
+                        }.show()
+                }
+            }.show()
+    }
+
+    private fun renderGuide() {
+        val lessons = listOf(
+            Pair("01 • Làm quen với bóng ICB", "CHẠM MỘT LẦN: ICB thử đọc nội dung clipboard hiện tại và lưu tên.\nNHẤN GIỮ: mở màn hình quản lý.\nKÉO BÓNG: đổi vị trí nếu chưa khóa.\nMàu xanh lá báo lưu thành công; vàng báo tên trùng; đỏ báo không đọc hoặc lưu được; xanh dương là trạng thái chờ."),
+            Pair("02 • Thu thập tên trong game", "1. Mở ZingSpeed Mobile.\n2. Sao chép chính xác tên người chơi.\n3. Chạm bóng ICB một lần.\n4. Quan sát màu phản hồi.\n5. Mở ICB: tên mới nằm ở đầu danh sách và thẻ Mới thu thập cho biết nhóm nhận.\nNếu Android không cho đọc clipboard, ICB mới mở màn hình dán thủ công. Dán tên rồi nhấn Lưu tên."),
+            Pair("03 • Nhóm và nhóm nhận mặc định", "Tên mới ban đầu được lưu vào Chưa phân nhóm. Vào ☰ > Cài đặt bóng và nhóm nhận > Nhóm nhận tên mới để đổi sang nhóm khác. Cài đặt này chỉ áp dụng cho tên thu thập về sau, không chuyển các tên cũ.\nVào ☰ > Quản lý nhóm để tạo hoặc đổi tên nhóm. Khi xóa nhóm tự tạo, các tên trong đó được chuyển về Chưa phân nhóm."),
+            Pair("04 • Xem và thao tác với một tên", "Chạm vào một dòng tên để mở các thao tác: Sao chép tên, Chuyển nhóm, Thêm/sửa ghi chú, Yêu thích, Chọn hàng loạt hoặc chuyển vào thùng rác. Chạm dòng không tự sao chép nữa, nhờ vậy bạn không vô tình thay clipboard khi đang quản lý."),
+            Pair("05 • Chọn nhiều tên", "Bấm Chọn trên màn hình danh sách. Đánh dấu từng dòng hoặc dùng Chọn tất cả. Khi có tên được chọn, thanh thao tác sẽ hiện Chuyển nhóm, Sao chép và Xóa. Bấm Bỏ chọn để kết thúc. Bộ lọc nhóm và tìm kiếm giúp thu hẹp danh sách trước khi chọn."),
+            Pair("06 • Tìm kiếm và sắp xếp", "Gõ một phần tên vào ô tìm kiếm. Dùng bộ lọc nhóm để chỉ xem một nhóm. Nút Yêu thích lọc các tên đã đánh dấu. Sắp xếp cho phép A–Z, mới thêm trước hoặc cũ thêm trước. Có thể nhấn giữ một dòng rồi thả lên dòng khác để đổi thứ tự."),
+            Pair("07 • Lịch sử, thùng rác, hoàn tác", "Lịch sử ghi lại các lần thu thập gần đây; nó không phải danh sách tên chính. Thùng rác giữ tên đã xóa để có thể khôi phục. Hoàn tác/Làm lại nằm trong menu ☰ và hỗ trợ nhiều bước đối với thay đổi dữ liệu."),
+            Pair("08 • Nhập và xuất JSON", "Vào ☰ > Nhập / Xuất JSON và sao lưu. Xuất JSON tạo tệp sao lưu. Khi nhập, ICB đọc và xem trước tên, cho phép chọn từng mục hoặc chọn tất cả. Gộp sẽ thêm tên chưa có vào dữ liệu hiện tại; Thay thế sẽ thay danh sách hiện tại bằng dữ liệu được chọn trong tệp. Hủy hoặc tệp lỗi không được phép làm thay đổi dữ liệu."),
+            Pair("09 • Sao lưu và khôi phục", "ICB tự tạo điểm sao lưu trước thay đổi dữ liệu quan trọng và giữ tối đa 10 điểm gần nhất. Bạn cũng có thể xuất JSON thủ công. Khi khôi phục, hãy đọc kỹ cảnh báo vì dữ liệu hiện tại sẽ được thay bằng bản sao đã chọn; trạng thái hiện tại được sao lưu trước khi khôi phục."),
+            Pair("10 • Cài đặt bóng và xử lý lỗi", "Trong Cài đặt, điều chỉnh kích thước, độ trong suốt, khóa vị trí và nhóm nhận tên mới. Nếu không thấy bóng, kiểm tra quyền Hiển thị trên ứng dụng khác và bật dịch vụ. Nếu tên không xuất hiện, kiểm tra bộ lọc nhóm, ô tìm kiếm, thẻ Mới thu thập và lịch sử. Android 10 trở lên có thể hạn chế đọc clipboard; ICB không thể đọc toàn bộ lịch sử clipboard của bàn phím."),
+            Pair("11 • Bảo vệ tên ingame", "ICB giữ nguyên chữ hoa/thường, Unicode, ký hiệu và khoảng trắng ở đầu/cuối. Không tự sửa tên. Tên trùng được nhận diện bằng so sánh chính xác; khác một ký tự vẫn là tên khác. Khi cập nhật APK, không gỡ ứng dụng và không xóa dữ liệu.")
+        )
+        val query = searchBox.text.toString()
+        val visible = lessons.filter { query.isEmpty() || (it.first + " " + it.second).contains(query, ignoreCase = true) }
+        listContainer.addView(TextView(this).apply {
+            text = "HƯỚNG DẪN CHI TIẾT"
+            textSize = 19f
+            setTextColor(0xFF182235.toInt())
+            setPadding(0, dp(8), 0, dp(8))
+        })
+        listContainer.addView(TextView(this).apply {
+            text = "Chọn một bài để xem từng bước. Có thể tìm kiếm theo tên chức năng hoặc lỗi."
+            textSize = 13f
+            setTextColor(0xFF667085.toInt())
+            setPadding(0, 0, 0, dp(8))
+        })
+        visible.forEach { lesson ->
+            val card = TextView(this).apply {
+                text = lesson.first + "\nMở bài hướng dẫn  ›"
+                textSize = 15f
+                setTextColor(0xFF182235.toInt())
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                setBackgroundColor(0xFFF0F3F8.toInt())
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle(lesson.first)
+                        .setMessage(lesson.second)
+                        .setPositiveButton("Đã hiểu", null)
+                        .show()
+                }
+            }
+            val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            params.bottomMargin = dp(7)
+            listContainer.addView(card, params)
+        }
+        if (visible.isEmpty()) listContainer.addView(TextView(this).apply { text = "Không tìm thấy bài hướng dẫn phù hợp." })
+    }
 
     private fun showSortOptions() {
         val options = arrayOf("A–Z", "Mới thêm trước", "Cũ thêm trước")
@@ -504,6 +655,18 @@ class MainActivity : Activity() {
             isChecked = lockedValue
         }
         listContainer.addView(locked)
+        val defaultGroupName = Store.getDefaultCaptureGroupName(this)
+        listContainer.addView(actionButton("Nhóm nhận tên mới: " + defaultGroupName) {
+            val groups = Store.getGroups(this)
+            val current = Store.getDefaultCaptureGroupId(this)
+            AlertDialog.Builder(this).setTitle("Chọn nhóm nhận mặc định")
+                .setItems(groups.map { it.name }.toTypedArray()) { _, which ->
+                    if (Store.setDefaultCaptureGroupId(this, groups[which].id)) {
+                        toast("Tên mới sẽ được lưu vào " + groups[which].name + ".")
+                    } else toast("Không thể đổi nhóm nhận.")
+                    refreshList()
+                }.show()
+        })
         listContainer.addView(actionButton("Áp dụng cài đặt") {
             settings.edit()
                 .putInt(BubbleService.KEY_BUBBLE_SIZE, sizeBar.progress + 42)
@@ -697,6 +860,7 @@ class MainActivity : Activity() {
         private const val PAGE_TRASH = "trash"
         private const val PAGE_BACKUP = "backup"
         private const val PAGE_SETTINGS = "settings"
+        private const val PAGE_GUIDE = "guide"
         private const val REQUEST_EXPORT = 71
         private const val REQUEST_IMPORT = 72
     }
