@@ -2,14 +2,17 @@ package com.example.ingameclipboardbubble
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -19,8 +22,15 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
 class MainActivity : Activity() {
+    private lateinit var root: LinearLayout
     private lateinit var listContainer: LinearLayout
     private lateinit var searchBox: EditText
+    private var activePage = PAGE_LIST
+    private var selectedIds = linkedSetOf<String>()
+    private var selectedGroup = "all"
+    private var selectionMode = false
+    private val density by lazy { resources.displayMetrics.density }
+    private fun dp(value: Int) = (value * density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,137 +45,403 @@ class MainActivity : Activity() {
     }
 
     private fun buildScreen() {
-        val density = resources.displayMetrics.density
-        fun dp(value: Int) = (value * density).toInt()
-
-        val root = LinearLayout(this).apply {
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(12))
+            setPadding(dp(12), dp(12), dp(12), dp(8))
         }
-        val title = TextView(this).apply {
+        root.addView(TextView(this).apply {
             text = "Ingame Clipboard Bubble"
             textSize = 22f
             setTextColor(0xFF182235.toInt())
-        }
-        root.addView(title)
+        })
+        root.addView(TextView(this).apply {
+            text = "Chạm bóng để thu thập • Nhấn giữ để quản lý"
+            textSize = 13f
+            setTextColor(0xFF667085.toInt())
+        })
 
-        val subtitle = TextView(this).apply {
-            text = "Copy tên trong game → chạm bong bóng ICB để lưu nguyên văn."
-            textSize = 14f
-        }
-        root.addView(subtitle)
+        val permissions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        permissions.addView(actionButton("Cấp quyền nổi") {
+            if (!Settings.canDrawOverlays(this@MainActivity)) {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")))
+            } else toast("Đã có quyền bong bóng nổi.")
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        permissions.addView(actionButton("Bật bóng") { startBubble() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        permissions.addView(actionButton("Tắt bóng") {
+            stopService(Intent(this, BubbleService::class.java))
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        root.addView(permissions)
 
-        val overlayButton = Button(this).apply {
-            text = "1. Cấp quyền hiển thị trên ứng dụng khác"
-            setOnClickListener {
-                if (!Settings.canDrawOverlays(this@MainActivity)) {
-                    val intent = Intent(
-                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:$packageName")
-                    )
-                    startActivity(intent)
-                } else {
-                    Toast.makeText(this@MainActivity, "Đã có quyền bong bóng nổi.", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-        root.addView(overlayButton)
-
-        val startButton = Button(this).apply {
-            text = "2. Bật bong bóng nổi"
-            setOnClickListener { startBubble() }
-        }
-        root.addView(startButton)
-
-        val stopButton = Button(this).apply {
-            text = "Tắt bong bóng nổi"
-            setOnClickListener { stopService(Intent(this@MainActivity, BubbleService::class.java)) }
-        }
-        root.addView(stopButton)
+        val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        nav.addView(actionButton("Danh sách") { showPage(PAGE_LIST) }, weightParams())
+        nav.addView(actionButton("Nhóm") { showPage(PAGE_GROUPS) }, weightParams())
+        nav.addView(actionButton("Lịch sử") { showPage(PAGE_HISTORY) }, weightParams())
+        nav.addView(actionButton("Thùng rác") { showPage(PAGE_TRASH) }, weightParams())
+        nav.addView(actionButton("Sao lưu") { showPage(PAGE_BACKUP) }, weightParams())
+        root.addView(nav)
 
         searchBox = EditText(this).apply {
-            hint = "Tìm tên (không phân biệt hoa/thường khi tìm)"
+            hint = "Tìm tên (không phân biệt hoa/thường)"
             setSingleLine(true)
-            addTextChangedListener(SimpleTextWatcher { refreshList() })
+            addTextChangedListener(SimpleTextWatcher { if (activePage == PAGE_LIST) refreshList() })
         }
         root.addView(searchBox)
 
-        val count = TextView(this).apply {
-            text = "Danh sách tên đã lưu"
-            textSize = 17f
-        }
-        root.addView(count)
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(actionButton("Chọn") {
+            selectionMode = !selectionMode
+            if (!selectionMode) selectedIds.clear()
+            refreshList()
+        }, weightParams())
+        actions.addView(actionButton("Chọn tất cả") {
+            selectedIds.clear()
+            Store.getEntries(this).forEach { selectedIds.add(it.id) }
+            selectionMode = true
+            refreshList()
+        }, weightParams())
+        actions.addView(actionButton("Bỏ chọn") {
+            selectedIds.clear(); selectionMode = false; refreshList()
+        }, weightParams())
+        actions.addView(actionButton("Hoàn tác ↶") {
+            if (Store.undo(this)) toast("Đã hoàn tác.") else toast("Không còn thao tác để hoàn tác.")
+            selectedIds.clear(); refreshList()
+        }, weightParams())
+        actions.addView(actionButton("Làm lại ↷") {
+            if (Store.redo(this)) toast("Đã làm lại.") else toast("Không còn thao tác để làm lại.")
+            selectedIds.clear(); refreshList()
+        }, weightParams())
+        root.addView(actions)
 
-        val scroll = ScrollView(this)
         listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this)
         scroll.addView(listContainer)
         root.addView(scroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
-
         setContentView(root)
     }
 
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 51)
-        }
+    private fun weightParams() = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+
+    private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
+        text = label
+        textSize = 11f
+        minHeight = dp(42)
+        setPadding(dp(3), 0, dp(3), 0)
+        setOnClickListener { action() }
     }
 
-    private fun startBubble() {
-        if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "Hãy cấp quyền hiển thị trên ứng dụng khác trước.", Toast.LENGTH_LONG).show()
-            return
-        }
-        try {
-            ContextCompat.startForegroundService(this, Intent(this, BubbleService::class.java))
-            Toast.makeText(this, "Bong bóng đã bật.", Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) {
-            Toast.makeText(this, "Không bật được dịch vụ: ${e.message}", Toast.LENGTH_LONG).show()
-        }
+    private fun showPage(page: String) {
+        activePage = page
+        selectedIds.clear()
+        selectionMode = false
+        searchBox.visibility = if (page == PAGE_LIST) View.VISIBLE else View.GONE
+        refreshList()
     }
 
     private fun refreshList() {
         if (!::listContainer.isInitialized) return
         listContainer.removeAllViews()
-        val all = Store.getNames(this)
-        val query = if (::searchBox.isInitialized) searchBox.text.toString() else ""
-        val filtered = all.withIndex().filter { (_, name) ->
-            query.isEmpty() || name.contains(query, ignoreCase = true)
+        when (activePage) {
+            PAGE_LIST -> renderNames()
+            PAGE_GROUPS -> renderGroups()
+            PAGE_HISTORY -> renderHistory()
+            PAGE_TRASH -> renderTrash()
+            PAGE_BACKUP -> renderBackup()
         }
-        val density = resources.displayMetrics.density
-        fun dp(value: Int) = (value * density).toInt()
+    }
+
+    private fun renderNames() {
+        val all = Store.getEntries(this)
+        val query = searchBox.text.toString()
+        val groups = Store.getGroups(this)
+        val filtered = all.filter { entry ->
+            (selectedGroup == "all" || entry.groupId == selectedGroup) &&
+                (query.isEmpty() || entry.value.contains(query, ignoreCase = true))
+        }
+        listContainer.addView(TextView(this).apply {
+            text = "Đã lưu: ${all.size} tên • Đang hiển thị: ${filtered.size}"
+            textSize = 13f
+            setPadding(0, dp(6), 0, dp(6))
+        })
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        controls.addView(actionButton("Lọc nhóm") {
+            val labels = mutableListOf("Tất cả nhóm")
+            labels.addAll(groups.map { it.name })
+            val ids = mutableListOf("all")
+            ids.addAll(groups.map { it.id })
+            AlertDialog.Builder(this@MainActivity)
+                .setTitle("Lọc danh sách theo nhóm")
+                .setItems(labels.toTypedArray()) { _, which ->
+                    selectedGroup = ids[which]; refreshList()
+                }.show()
+        }, weightParams())
+        controls.addView(actionButton("Chuyển nhóm") { moveSelected() }, weightParams())
+        controls.addView(actionButton("Xóa đã chọn") {
+            val count = Store.deleteNames(this, selectedIds)
+            selectedIds.clear(); selectionMode = false
+            toast("Đã chuyển $count tên vào thùng rác."); refreshList()
+        }, weightParams())
+        controls.addView(actionButton("Sao chép") { copySelected() }, weightParams())
+        listContainer.addView(controls)
 
         if (filtered.isEmpty()) {
             listContainer.addView(TextView(this).apply {
-                text = if (all.isEmpty()) "Chưa có tên nào. Hãy bật bong bóng và lưu tên đầu tiên." else "Không tìm thấy tên phù hợp."
+                text = if (all.isEmpty()) "Chưa có tên nào. Hãy bật bong bóng và lưu tên đầu tiên."
+                else "Không tìm thấy tên phù hợp."
                 setPadding(0, dp(12), 0, dp(12))
             })
         }
-        filtered.forEach { indexed ->
+        filtered.forEachIndexed { visibleIndex, entry ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(4), 0, dp(4))
+                setPadding(0, dp(3), 0, dp(3))
             }
-            val label = TextView(this).apply {
-                text = String.format("%03d  %s", indexed.index + 1, indexed.value)
-                textSize = 15f
+            if (selectionMode) {
+                row.addView(CheckBox(this).apply {
+                    isChecked = entry.id in selectedIds
+                    setOnCheckedChangeListener { _, checked ->
+                        if (checked) selectedIds.add(entry.id) else selectedIds.remove(entry.id)
+                    }
+                })
+            }
+            val groupName = groups.firstOrNull { it.id == entry.groupId }?.name ?: "Chưa phân nhóm"
+            row.addView(TextView(this).apply {
+                text = String.format("%03d  %s\n%s", visibleIndex + 1, entry.value, groupName)
+                textSize = 14f
                 setTextIsSelectable(true)
-            }
-            row.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            val delete = Button(this).apply {
-                text = "Xóa"
+                setPadding(dp(4), dp(6), dp(4), dp(6))
                 setOnClickListener {
-                    Store.deleteName(this@MainActivity, indexed.index)
-                    refreshList()
+                    if (selectionMode) {
+                        if (entry.id in selectedIds) selectedIds.remove(entry.id) else selectedIds.add(entry.id)
+                        refreshList()
+                    } else {
+                        val clip = android.content.ClipData.newPlainText("ICB name", entry.value)
+                        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clip)
+                        toast("Đã sao chép.")
+                    }
                 }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(actionButton("Nhóm") {
+                val options = groups.map { it.name }.toTypedArray()
+                AlertDialog.Builder(this).setTitle("Chuyển nhóm")
+                    .setItems(options) { _, which ->
+                        Store.moveNames(this, setOf(entry.id), groups[which].id); refreshList()
+                    }.show()
+            })
+            row.addView(actionButton("Xóa") {
+                Store.deleteNames(this, setOf(entry.id)); refreshList()
+            })
+            listContainer.addView(row)
+            if (visibleIndex < filtered.lastIndex) listContainer.addView(View(this).apply {
+                setBackgroundColor(0xFFE6EAF0.toInt())
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
+            })
+        }
+    }
+
+    private fun moveSelected() {
+        if (selectedIds.isEmpty()) { toast("Hãy chọn tên trước."); return }
+        val groups = Store.getGroups(this)
+        AlertDialog.Builder(this).setTitle("Chuyển các tên đã chọn")
+            .setItems(groups.map { it.name }.toTypedArray()) { _, which ->
+                val ok = Store.moveNames(this, selectedIds, groups[which].id)
+                selectedIds.clear(); selectionMode = false
+                toast(if (ok) "Đã chuyển nhóm." else "Không có thay đổi.")
+                refreshList()
+            }.show()
+    }
+
+    private fun copySelected() {
+        val selected = Store.getEntries(this).filter { it.id in selectedIds }
+        if (selected.isEmpty()) { toast("Hãy chọn tên trước."); return }
+        val text = selected.joinToString("\n") { it.value }
+        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+            .setPrimaryClip(android.content.ClipData.newPlainText("ICB names", text))
+        toast("Đã sao chép ${selected.size} tên.")
+    }
+
+    private fun renderGroups() {
+        val groups = Store.getGroups(this)
+        listContainer.addView(actionButton("+ Tạo nhóm mới") { promptGroupName() })
+        groups.forEach { group ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val count = Store.getEntries(this).count { it.groupId == group.id }
+            row.addView(TextView(this).apply {
+                text = "${group.name}  ($count)"
+                textSize = 16f
+                setPadding(dp(4), dp(12), dp(4), dp(12))
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (!group.isDefault) {
+                row.addView(actionButton("Đổi tên") { promptGroupName(group.id, group.name) })
+                row.addView(actionButton("Xóa nhóm") {
+                    AlertDialog.Builder(this).setMessage("Xóa nhóm này? Các tên bên trong sẽ chuyển về Chưa phân nhóm.")
+                        .setNegativeButton("Hủy", null)
+                        .setPositiveButton("Xóa") { _, _ -> Store.deleteGroup(this, group.id); refreshList() }
+                        .show()
+                })
             }
-            row.addView(delete)
             listContainer.addView(row)
         }
+    }
+
+    private fun promptGroupName(id: String? = null, old: String = "") {
+        val input = EditText(this).apply { setText(old); hint = "Tên nhóm" }
+        AlertDialog.Builder(this).setTitle(if (id == null) "Tạo nhóm" else "Đổi tên nhóm")
+            .setView(input).setNegativeButton("Hủy", null)
+            .setPositiveButton("Lưu") { _, _ ->
+                val value = input.text.toString()
+                val ok = if (id == null) Store.createGroup(this, value) else Store.renameGroup(this, id, value)
+                toast(if (ok) "Đã lưu nhóm." else "Tên nhóm không hợp lệ hoặc đã tồn tại.")
+                refreshList()
+            }.show()
+    }
+
+    private fun renderHistory() {
+        val recent = Store.getRecent(this).asReversed()
+        listContainer.addView(TextView(this).apply {
+            text = "100 hoạt động thu thập gần đây nhất"
+            textSize = 14f; setPadding(0, dp(8), 0, dp(8))
+        })
+        recent.forEach { item ->
+            listContainer.addView(TextView(this).apply {
+                text = "${item.value}\n${item.result} • ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.time))}"
+                textSize = 14f; setPadding(dp(4), dp(8), dp(4), dp(8))
+            })
+        }
+        if (recent.isEmpty()) listContainer.addView(TextView(this).apply { text = "Chưa có lịch sử." })
+    }
+
+    private fun renderTrash() {
+        val trash = Store.getTrash(this)
+        val selected = linkedSetOf<String>()
+        listContainer.addView(TextView(this).apply { text = "Tên đã xóa có thể khôi phục hoặc xóa vĩnh viễn." })
+        trash.forEach { item ->
+            listContainer.addView(CheckBox(this).apply {
+                text = item.value
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) selected.add(item.id) else selected.remove(item.id)
+                }
+            })
+        }
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(actionButton("Khôi phục đã chọn") {
+            val n = Store.restoreTrash(this, selected); toast("Đã khôi phục $n tên."); refreshList()
+        }, weightParams())
+        actions.addView(actionButton("Xóa vĩnh viễn") {
+            if (selected.isEmpty()) { toast("Hãy chọn tên."); return@actionButton }
+            AlertDialog.Builder(this).setMessage("Không thể hoàn tác việc xóa vĩnh viễn. Tiếp tục?")
+                .setNegativeButton("Hủy", null)
+                .setPositiveButton("Xóa") { _, _ ->
+                    val n = Store.permanentlyDeleteTrash(this, selected)
+                    toast("Đã xóa vĩnh viễn $n tên."); refreshList()
+                }.show()
+        }, weightParams())
+        listContainer.addView(actions)
+        if (trash.isEmpty()) listContainer.addView(TextView(this).apply { text = "Thùng rác đang trống." })
+    }
+
+    private fun renderBackup() {
+        listContainer.addView(TextView(this).apply {
+            text = "Sao lưu JSON • Xuất bản sao hoặc nhập dữ liệu có kiểm tra."
+            textSize = 15f; setPadding(0, dp(8), 0, dp(8))
+        })
+        listContainer.addView(actionButton("Xuất JSON") {
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE); type = "application/json"
+                putExtra(Intent.EXTRA_TITLE, "ICB-backup.json")
+            }, REQUEST_EXPORT)
+        })
+        listContainer.addView(actionButton("Nhập JSON") {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+            }, REQUEST_IMPORT)
+        })
+        listContainer.addView(TextView(this).apply {
+            text = "Khi nhập, ICB sẽ kiểm tra định dạng trước. Bạn được xem trước số lượng tên và chọn gộp hoặc thay thế."
+            textSize = 13f; setPadding(0, dp(8), 0, dp(8))
+        })
+    }
+
+    @Deprecated("Deprecated in Android API, kept for compatibility with minSdk 26")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        when (requestCode) {
+            REQUEST_EXPORT -> exportTo(uri)
+            REQUEST_IMPORT -> importFrom(uri)
+        }
+    }
+
+    private fun exportTo(uri: Uri) {
+        try {
+            contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                it.write(Store.exportJson(this))
+            } ?: throw IllegalStateException("Không mở được tệp đích")
+            toast("Đã xuất bản sao JSON.")
+        } catch (e: Exception) { toast("Xuất thất bại: ${e.message}") }
+    }
+
+    private fun importFrom(uri: Uri) {
+        val raw = try {
+            contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                ?: throw IllegalStateException("Không đọc được tệp")
+        } catch (e: Exception) { toast("Không đọc được JSON: ${e.message}"); return }
+        val preview = try { org.json.JSONObject(raw) } catch (_: Exception) {
+            toast("Tệp JSON không hợp lệ. Dữ liệu hiện tại không bị thay đổi."); return
+        }
+        val namesCount = preview.optJSONArray("names")?.length()
+            ?: preview.optJSONArray("names_json")?.length() ?: -1
+        if (namesCount < 0) {
+            toast("Không tìm thấy danh sách tên trong tệp."); return
+        }
+        AlertDialog.Builder(this).setTitle("Xem trước bản nhập")
+            .setMessage("Tệp có $namesCount tên. Chọn cách nhập dữ liệu.")
+            .setNegativeButton("Hủy", null)
+            .setNeutralButton("Gộp dữ liệu") { _, _ ->
+                if (Store.importJson(this, raw, false)) toast("Đã gộp dữ liệu.") else toast("Không thể nhập tệp này.")
+                refreshList()
+            }
+            .setPositiveButton("Thay thế") { _, _ ->
+                AlertDialog.Builder(this).setMessage("Thay thế sẽ thay dữ liệu hiện tại bằng dữ liệu trong tệp. Bạn đã sao lưu chưa?")
+                    .setNegativeButton("Hủy", null)
+                    .setPositiveButton("Tiếp tục") { _, _ ->
+                        if (Store.importJson(this, raw, true)) toast("Đã thay thế dữ liệu.") else toast("Không thể nhập tệp này.")
+                        refreshList()
+                    }.show()
+            }.show()
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 51)
+    }
+
+    private fun startBubble() {
+        if (!Settings.canDrawOverlays(this)) {
+            toast("Hãy cấp quyền hiển thị trên ứng dụng khác trước."); return
+        }
+        try {
+            ContextCompat.startForegroundService(this, Intent(this, BubbleService::class.java))
+            toast("Bong bóng đã bật.")
+        } catch (e: Exception) { toast("Không bật được dịch vụ: ${e.message}") }
+    }
+
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+
+    companion object {
+        private const val PAGE_LIST = "list"
+        private const val PAGE_GROUPS = "groups"
+        private const val PAGE_HISTORY = "history"
+        private const val PAGE_TRASH = "trash"
+        private const val PAGE_BACKUP = "backup"
+        private const val REQUEST_EXPORT = 71
+        private const val REQUEST_IMPORT = 72
     }
 }
 
