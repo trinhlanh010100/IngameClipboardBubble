@@ -181,20 +181,23 @@ class MainActivity : Activity() {
             setTextColor(0xFF667085.toInt())
             setPadding(0, dp(8), 0, dp(8))
         })
-        fun stat(label: String, value: Int) = TextView(this).apply {
+        fun stat(label: String, value: Int, action: () -> Unit) = TextView(this).apply {
             text = "$label\n$value"
             textSize = 16f
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(16), dp(8), dp(16))
             setBackgroundColor(0xFFF0F3F8.toInt())
+            setOnClickListener { action() }
         }
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(stat("Tổng số tên", entries.size), weightParams())
-        row1.addView(stat("Số nhóm", groups.size), weightParams())
+        row1.addView(stat("Tổng số tên", entries.size) { showPage(PAGE_LIST) }, weightParams())
+        row1.addView(stat("Số nhóm", groups.size) { showPage(PAGE_GROUPS) }, weightParams())
         listContainer.addView(row1)
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row2.addView(stat("Yêu thích", entries.count { it.favorite }), weightParams())
-        row2.addView(stat("Thùng rác", trash.size), weightParams())
+        row2.addView(stat("Yêu thích", entries.count { it.favorite }) {
+            selectedGroup = "all"; favoriteOnly = true; showPage(PAGE_LIST)
+        }, weightParams())
+        row2.addView(stat("Thùng rác", trash.size) { showPage(PAGE_TRASH) }, weightParams())
         listContainer.addView(row2)
         listContainer.addView(TextView(this).apply {
             text = "TRUY CẬP NHANH"
