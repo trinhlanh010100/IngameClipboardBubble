@@ -57,7 +57,13 @@ class ClipboardCaptureActivity : Activity() {
         val result = try {
             val clip = clipboard.primaryClip
             if (clip != null && clip.itemCount > 0) {
-                clip.getItemAt(0).coerceToText(this)?.toString()
+                // Some clipboard providers expose multi-select as multiple ClipData items.
+                // Read every item and combine them as separate lines for batch collection.
+                (0 until clip.itemCount)
+                    .mapNotNull { index -> clip.getItemAt(index).coerceToText(this)?.toString() }
+                    .filter { it.isNotEmpty() }
+                    .joinToString("\n")
+                    .takeIf { it.isNotEmpty() }
             } else null
         } catch (e: SecurityException) {
             Log.w(TAG, "Clipboard access denied while capture Activity was focused.", e)
