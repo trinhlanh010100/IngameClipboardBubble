@@ -9,6 +9,8 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -26,6 +28,7 @@ class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private lateinit var listContainer: LinearLayout
     private lateinit var searchBox: EditText
+    private lateinit var backButton: Button
     private var activePage = PAGE_DASHBOARD
     private val pageStack = java.util.ArrayDeque<String>()
     private var selectedIds = linkedSetOf<String>()
@@ -41,6 +44,12 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         buildScreen()
         searchBox.visibility = View.GONE
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                OnBackInvokedCallback { handleBack() }
+            )
+        }
         requestNotificationPermissionIfNeeded()
         refreshList()
         root.post { showFirstRunGuide() }
@@ -65,6 +74,11 @@ class MainActivity : Activity() {
             textSize = 21f
             setTextColor(0xFF182235.toInt())
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        backButton = actionButton("←") { handleBack() }.apply {
+            minWidth = dp(44)
+            visibility = if (activePage == PAGE_DASHBOARD) View.GONE else View.VISIBLE
+        }
+        header.addView(backButton)
         header.addView(actionButton("☰") { showTaskMenu() }.apply { textSize = 22f; minWidth = dp(48) })
         root.addView(header)
         root.addView(TextView(this).apply {
@@ -108,6 +122,7 @@ class MainActivity : Activity() {
         if (page == activePage) return
         pageStack.addLast(activePage)
         activePage = page
+        backButton.visibility = if (page == PAGE_DASHBOARD) View.GONE else View.VISIBLE
         selectedIds.clear()
         selectionMode = false
         if (page == PAGE_GUIDE) searchBox.setText("")
@@ -121,6 +136,10 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated by Android; retained for Back compatibility")
     override fun onBackPressed() {
+        handleBack()
+    }
+
+    private fun handleBack() {
         if (historySelectionMode) {
             historySelectionMode = false
             selectedRecentIds.clear()
@@ -135,17 +154,19 @@ class MainActivity : Activity() {
         }
         if (!pageStack.isEmpty()) {
             activePage = pageStack.removeLast()
+            backButton.visibility = if (activePage == PAGE_DASHBOARD) View.GONE else View.VISIBLE
             searchBox.visibility = if (activePage == PAGE_LIST || activePage == PAGE_GUIDE || activePage == PAGE_HISTORY) View.VISIBLE else View.GONE
             refreshList()
             return
         }
         if (activePage != PAGE_DASHBOARD) {
             activePage = PAGE_DASHBOARD
+            backButton.visibility = View.GONE
             searchBox.visibility = View.GONE
             refreshList()
             return
         }
-        super.onBackPressed()
+        if (!isFinishing) super.onBackPressed()
     }
 
     private fun renderDashboard() {
