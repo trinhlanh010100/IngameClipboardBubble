@@ -29,6 +29,8 @@ class MainActivity : Activity() {
     private var activePage = PAGE_DASHBOARD
     private val pageStack = java.util.ArrayDeque<String>()
     private var selectedIds = linkedSetOf<String>()
+    private val selectedRecentIds = linkedSetOf<String>()
+    private var historySelectionMode = false
     private var selectedGroup = "all"
     private var selectionMode = false
     private var favoriteOnly = false
@@ -74,7 +76,7 @@ class MainActivity : Activity() {
         searchBox = EditText(this).apply {
             hint = "Tìm tên ingame..."
             setSingleLine(true)
-            addTextChangedListener(SimpleTextWatcher { if (activePage == PAGE_LIST || activePage == PAGE_GUIDE) refreshList() })
+            addTextChangedListener(SimpleTextWatcher { if (activePage == PAGE_LIST || activePage == PAGE_GUIDE || activePage == PAGE_HISTORY) refreshList() })
         }
         root.addView(searchBox)
 
@@ -109,7 +111,7 @@ class MainActivity : Activity() {
         selectedIds.clear()
         selectionMode = false
         if (page == PAGE_GUIDE) searchBox.setText("")
-        searchBox.visibility = if (page == PAGE_LIST || page == PAGE_GUIDE) View.VISIBLE else View.GONE
+        searchBox.visibility = if (page == PAGE_LIST || page == PAGE_GUIDE || page == PAGE_HISTORY) View.VISIBLE else View.GONE
         refreshList()
     }
 
@@ -123,7 +125,7 @@ class MainActivity : Activity() {
         }
         if (!pageStack.isEmpty()) {
             activePage = pageStack.removeLast()
-            searchBox.visibility = if (activePage == PAGE_LIST || activePage == PAGE_GUIDE) View.VISIBLE else View.GONE
+            searchBox.visibility = if (activePage == PAGE_LIST || activePage == PAGE_GUIDE || activePage == PAGE_HISTORY) View.VISIBLE else View.GONE
             refreshList()
             return
         }
@@ -692,32 +694,118 @@ class MainActivity : Activity() {
     }
 
     private fun renderHistory() {
-        val recent = Store.getRecent(this).asReversed()
+        val allRecent = Store.getRecent(this).asReversed()
+        val query = searchBox.text.toString()
+        val recent = allRecent.filter { query.isEmpty() || it.value.contains(query, true) || it.result.contains(query, true) }
         val entries = Store.getEntries(this)
-        val groups = Store.getGroups(this)
-        val stats = buildString {
-            append("Tổng tên: ${entries.size} • Yêu thích: ${entries.count { it.favorite }}\n")
-            groups.forEach { group ->
-                append("${group.name}: ${entries.count { it.groupId == group.id }}  ")
-            }
-            append("\nGần đây: ${recent.count { it.result == "saved" }} đã lưu • ${recent.count { it.result == "duplicate" }} trùng")
+        listContainer.addView(TextView(this).apply {
+            text = "Lịch sử gần đây • \${allRecent.size}/100 bản ghi"
+            textSize = 14f
+            setPadding(0, dp(8), 0, dp(8))
+        })
+        val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        toolbar.addView(actionButton(if (historySelectionMode) "Đang chọn" else "Chọn") {
+            historySelectionMode = !historySelectionMode
+            selectedRecentIds.clear()
+            refreshList()
+        }, weightParams())
+        toolbar.addView(actionButton("Chọn tất cả") {
+            historySelectionMode = true
+            recent.forEach { selectedRecentIds.add(it.id) }
+            refreshList()
+        }, weightParams())
+        toolbar.addView(actionButton("Xóa nhật ký") {
+            AlertDialog.Builder(this).setMessage("Xóa toàn bộ nhật ký? Danh sách tên chính không bị ảnh hưởng.")
+                .setNegativeButton("Hủy", null)
+                .setPositiveButton("Xóa") { _, _ ->
+                    val n = Store.clearRecent(this)
+                    selectedRecentIds.clear()
+                    toast("Đã xóa $n bản ghi lịch sử.")
+                    refreshList()
+                }.show()
+        }, weightParams())
+        listContainer.addView(toolbar)
+        if (historySelectionMode && selectedRecentIds.isNotEmpty()) {
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            actions.addView(actionButton("Sao chép (\${selectedRecentIds.size})") { copySelectedHistory() }, weightParams())
+            actions.addView(actionButton("Xóa đã chọn") {
+                val n = Store.deleteRecent(this, selectedRecentIds)
+                selectedRecentIds.clear()
+                historySelectionMode = false
+                toast("Đã xóa $n bản ghi.")
+                refreshList()
+            }, weightParams())
+            listContainer.addView(actions)
         }
-        listContainer.addView(TextView(this).apply {
-            text = stats
-            textSize = 13f
-            setPadding(0, dp(6), 0, dp(8))
-        })
-        listContainer.addView(TextView(this).apply {
-            text = "100 hoạt động thu thập gần đây nhất"
-            textSize = 14f; setPadding(0, dp(8), 0, dp(8))
-        })
         recent.forEach { item ->
-            listContainer.addView(TextView(this).apply {
-                text = "${item.value}\n${item.result} • ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.time))}"
-                textSize = 14f; setPadding(dp(4), dp(8), dp(4), dp(8))
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+            }
+            if (historySelectionMode) {
+                row.addView(CheckBox(this).apply {
+                    isChecked = item.id in selectedRecentIds
+                    setOnCheckedChangeListener { _, checked ->
+                        if (checked) selectedRecentIds.add(item.id) else selectedRecentIds.remove(item.id)
+                        refreshList()
+                    }
+                })
+            }
+            val label = when (item.result) {
+                "saved" -> "Đã thu thập"
+                "duplicate" -> "Tên trùng"
+                "failed" -> "Thu thập thất bại"
+                "moved" -> "Đã chuyển nhóm"
+                "deleted" -> "Đã đưa vào thùng rác"
+                "restored" -> "Đã khôi phục"
+                "imported" -> "Đã nhập"
+                else -> item.result
+            }
+            row.addView(TextView(this).apply {
+                text = "\${item.value}\\n$label • \${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.time))}"
+                textSize = 14f
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+                setOnClickListener {
+                    if (historySelectionMode) {
+                        if (item.id in selectedRecentIds) selectedRecentIds.remove(item.id) else selectedRecentIds.add(item.id)
+                        refreshList()
+                    } else showHistoryActions(item.value)
+                }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            listContainer.addView(row)
+            listContainer.addView(View(this).apply {
+                setBackgroundColor(0xFFE6EAF0.toInt())
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
             })
         }
-        if (recent.isEmpty()) listContainer.addView(TextView(this).apply { text = "Chưa có lịch sử." })
+        if (recent.isEmpty()) listContainer.addView(TextView(this).apply { text = "Không có hoạt động phù hợp." })
+    }
+
+    private fun copySelectedHistory() {
+        val values = Store.getRecent(this).filter { it.id in selectedRecentIds }.map { it.value }.distinct()
+        if (values.isEmpty()) { toast("Chưa chọn bản ghi."); return }
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ICB history", values.joinToString("\\n")))
+        toast("Đã sao chép \${values.size} tên.")
+    }
+
+    private fun showHistoryActions(value: String) {
+        val entry = Store.getEntries(this).firstOrNull { it.value == value }
+        val options = mutableListOf("Sao chép tên")
+        if (entry != null) options.add("Mở trong danh sách")
+        options.add("Chọn bản ghi để thao tác")
+        AlertDialog.Builder(this).setTitle(value).setItems(options.toTypedArray()) { _, which ->
+            when (options[which]) {
+                "Sao chép tên" -> {
+                    val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ICB", value))
+                    toast("Đã sao chép tên.")
+                }
+                "Mở trong danh sách" -> showPage(PAGE_LIST)
+                "Chọn bản ghi để thao tác" -> { historySelectionMode = true; refreshList() }
+            }
+        }.show()
     }
 
     private fun renderTrash() {
