@@ -797,8 +797,10 @@ class MainActivity : Activity() {
         listContainer.addView(toolbar)
         if (historySelectionMode && selectedRecentIds.isNotEmpty()) {
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            actions.addView(actionButton("Sao chép (${selectedRecentIds.size})") { copySelectedHistory() }, weightParams())
-            actions.addView(actionButton("Xóa đã chọn") {
+            actions.addView(actionButton("Sao chép") { copySelectedHistory() }, weightParams())
+            actions.addView(actionButton("Chuyển nhóm") { moveSelectedHistory() }, weightParams())
+            actions.addView(actionButton("Khôi phục") { restoreSelectedHistory() }, weightParams())
+            actions.addView(actionButton("Xóa nhật ký") {
                 val n = Store.deleteRecent(this, selectedRecentIds)
                 selectedRecentIds.clear()
                 historySelectionMode = false
@@ -855,11 +857,37 @@ class MainActivity : Activity() {
         if (recent.isEmpty()) listContainer.addView(TextView(this).apply { text = "Không có hoạt động phù hợp." })
     }
 
+    private fun moveSelectedHistory() {
+        val values = Store.getRecent(this).filter { it.id in selectedRecentIds }.map { it.value }.toSet()
+        val entries = Store.getEntries(this).filter { it.value in values }
+        if (entries.isEmpty()) { toast("Không có tên nào trong danh sách chính để chuyển nhóm."); return }
+        val groups = Store.getGroups(this)
+        AlertDialog.Builder(this).setTitle("Chuyển \${entries.size} tên sang nhóm")
+            .setItems(groups.map { it.name }.toTypedArray()) { _, which ->
+                val ok = Store.moveNames(this, entries.map { it.id }.toSet(), groups[which].id)
+                toast(if (ok) "Đã chuyển tên sang \${groups[which].name}." else "Không có thay đổi.")
+                selectedRecentIds.clear()
+                historySelectionMode = false
+                refreshList()
+            }.show()
+    }
+
+    private fun restoreSelectedHistory() {
+        val values = Store.getRecent(this).filter { it.id in selectedRecentIds }.map { it.value }.toSet()
+        val trash = Store.getTrash(this).filter { it.value in values }
+        if (trash.isEmpty()) { toast("Không có tên đã xóa trong các bản ghi được chọn."); return }
+        val count = Store.restoreTrash(this, trash.map { it.id }.toSet())
+        toast("Đã khôi phục $count tên.")
+        selectedRecentIds.clear()
+        historySelectionMode = false
+        refreshList()
+    }
+
     private fun copySelectedHistory() {
         val values = Store.getRecent(this).filter { it.id in selectedRecentIds }.map { it.value }.distinct()
         if (values.isEmpty()) { toast("Chưa chọn bản ghi."); return }
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ICB history", values.joinToString("\\n")))
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ICB history", values.joinToString("\n")))
         toast("Đã sao chép ${values.size} tên.")
     }
 
