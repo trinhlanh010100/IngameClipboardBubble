@@ -129,12 +129,40 @@ class MainActivity : Activity() {
                 (query.isEmpty() || entry.value.contains(query, ignoreCase = true))
         }
         listContainer.addView(TextView(this).apply {
-            text = "Đã lưu: ${all.size} tên • Đang hiển thị: ${filtered.size}"
+            text = "Đã lưu: " + all.size + " tên • Đang hiển thị: " + filtered.size
             textSize = 13f
             setPadding(0, dp(6), 0, dp(6))
         })
+        val latestSaved = Store.getRecent(this).asReversed().firstOrNull { it.result == "saved" }
+        val latestEntry = latestSaved?.let { recent -> all.firstOrNull { it.value == recent.value } }
+        if (latestEntry != null) {
+            val latestGroup = groups.firstOrNull { it.id == latestEntry.groupId }?.name ?: "Chưa phân nhóm"
+            val latestCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setBackgroundColor(0xFFEAF7EF.toInt())
+            }
+            latestCard.addView(TextView(this).apply {
+                text = "MỚI THU THẬP"
+                textSize = 11f
+                setTextColor(0xFF18794E.toInt())
+            })
+            latestCard.addView(TextView(this).apply {
+                text = latestEntry.value
+                textSize = 16f
+                setTextColor(0xFF182235.toInt())
+            })
+            latestCard.addView(TextView(this).apply {
+                text = "Đã lưu vào: " + latestGroup
+                textSize = 12f
+                setTextColor(0xFF475467.toInt())
+            })
+            latestCard.setOnClickListener { showEntryActions(latestEntry) }
+            listContainer.addView(latestCard)
+        }
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        controls.addView(actionButton("Lọc nhóm") {
+        controls.addView(actionButton(if (selectedGroup == "all") "Tất cả nhóm" else
+            (groups.firstOrNull { it.id == selectedGroup }?.name ?: "Chọn nhóm")) {
             val labels = mutableListOf("Tất cả nhóm")
             labels.addAll(groups.map { it.name })
             val ids = mutableListOf("all")
@@ -145,20 +173,44 @@ class MainActivity : Activity() {
                     selectedGroup = ids[which]; refreshList()
                 }.show()
         }, weightParams())
-        controls.addView(actionButton("Chuyển nhóm") { moveSelected() }, weightParams())
-        controls.addView(actionButton("Xóa đã chọn") {
-            val count = Store.deleteNames(this, selectedIds)
-            selectedIds.clear(); selectionMode = false
-            toast("Đã chuyển $count tên vào thùng rác."); refreshList()
+        controls.addView(actionButton(if (selectionMode) "Đang chọn" else "Chọn") {
+            selectionMode = !selectionMode
+            if (!selectionMode) selectedIds.clear()
+            refreshList()
         }, weightParams())
-        controls.addView(actionButton("Sao chép") { copySelected() }, weightParams())
-        controls.addView(actionButton(if (favoriteOnly) "★ Đang lọc" else "☆ Yêu thích") {
+        controls.addView(actionButton(if (favoriteOnly) "★ Yêu thích" else "☆ Yêu thích") {
             favoriteOnly = !favoriteOnly
             refreshList()
         }, weightParams())
         controls.addView(actionButton("Sắp xếp") { showSortOptions() }, weightParams())
-        controls.addView(actionButton("Dán nhiều tên") { promptBulkAdd() }, weightParams())
         listContainer.addView(controls)
+        if (selectionMode) {
+            val selectionBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            selectionBar.addView(actionButton("Chọn tất cả") {
+                val queryText = searchBox.text.toString()
+                filtered.forEach { selectedIds.add(it.id) }
+                refreshList()
+            }, weightParams())
+            selectionBar.addView(actionButton("Bỏ chọn") {
+                selectedIds.clear(); selectionMode = false; refreshList()
+            }, weightParams())
+            if (selectedIds.isNotEmpty()) {
+                selectionBar.addView(actionButton("Chuyển nhóm") { moveSelected() }, weightParams())
+                selectionBar.addView(actionButton("Sao chép") { copySelected() }, weightParams())
+                selectionBar.addView(actionButton("Xóa (" + selectedIds.size + ")") {
+                    AlertDialog.Builder(this).setMessage("Chuyển " + selectedIds.size + " tên vào thùng rác?")
+                        .setNegativeButton("Hủy", null)
+                        .setPositiveButton("Xóa") { _, _ ->
+                            val count = Store.deleteNames(this, selectedIds)
+                            selectedIds.clear(); selectionMode = false
+                            toast("Đã chuyển " + count + " tên vào thùng rác.")
+                            refreshList()
+                        }.show()
+                }, weightParams())
+            }
+            listContainer.addView(selectionBar)
+        }
+        listContainer.addView(actionButton("+ Dán nhiều tên") { promptBulkAdd() })
 
         if (filtered.isEmpty()) {
             listContainer.addView(TextView(this).apply {
@@ -217,27 +269,13 @@ class MainActivity : Activity() {
                     if (selectionMode) {
                         if (entry.id in selectedIds) selectedIds.remove(entry.id) else selectedIds.add(entry.id)
                         refreshList()
-                    } else {
-                        val clip = android.content.ClipData.newPlainText("ICB name", entry.value)
-                        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clip)
-                        toast("Đã sao chép.")
-                    }
+                    } else showEntryActions(entry)
                 }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(actionButton(if (entry.favorite) "★" else "☆") {
-                Store.toggleFavorite(this, entry.id)
-                refreshList()
-            })
-            row.addView(actionButton("Ghi chú") { promptNote(entry.id, entry.note) })
-            row.addView(actionButton("Nhóm") {
-                val options = groups.map { it.name }.toTypedArray()
-                AlertDialog.Builder(this).setTitle("Chuyển nhóm")
-                    .setItems(options) { _, which ->
-                        Store.moveNames(this, setOf(entry.id), groups[which].id); refreshList()
-                    }.show()
-            })
-            row.addView(actionButton("Xóa") {
-                Store.deleteNames(this, setOf(entry.id)); refreshList()
+            row.addView(TextView(this).apply {
+                text = if (entry.favorite) "★" else ""
+                textSize = 16f
+                setPadding(dp(8), dp(4), dp(8), dp(4))
             })
             listContainer.addView(row)
             if (visibleIndex < filtered.lastIndex) listContainer.addView(View(this).apply {
