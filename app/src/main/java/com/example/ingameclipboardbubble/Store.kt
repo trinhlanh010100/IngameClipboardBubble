@@ -433,10 +433,24 @@ object Store {
                 current.recent.clear(); current.recent.addAll(incoming.recent)
                 current.trash.clear(); current.trash.addAll(incoming.trash)
             } else {
-                incoming.groups.filter { g -> current.groups.none { it.id == g.id || it.name == g.name } }
-                    .forEach(current.groups::add)
+                val groupIdMap = mutableMapOf<String, String>()
+                incoming.groups.forEach { incomingGroup ->
+                    val existing = current.groups.firstOrNull {
+                        it.id == incomingGroup.id || it.name == incomingGroup.name
+                    }
+                    if (existing != null) {
+                        groupIdMap[incomingGroup.id] = existing.id
+                    } else {
+                        current.groups.add(incomingGroup)
+                        groupIdMap[incomingGroup.id] = incomingGroup.id
+                    }
+                }
                 chosenNames.forEach { item ->
-                    if (current.names.none { it.value == item.value }) current.names.add(item)
+                    if (current.names.none { it.value == item.value }) {
+                        current.names.add(item.copy(
+                            groupId = groupIdMap[item.groupId] ?: UNCATEGORIZED
+                        ))
+                    }
                 }
                 incoming.recent.forEach(current.recent::add)
                 while (current.recent.size > RECENT_LIMIT) current.recent.removeAt(0)
