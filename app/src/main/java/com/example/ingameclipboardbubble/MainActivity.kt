@@ -608,7 +608,10 @@ class MainActivity : Activity() {
             .setMultiChoiceItems(labels, checked) { _, which, value ->
                 if (value) enabled.add(which) else enabled.remove(which)
             }
-            .setNeutralButton("Sắp xếp thứ tự") { _, _ -> showQuickActionOrder(enabled.toList()) }
+            .setNeutralButton("Sắp xếp thứ tự") { _, _ ->
+                prefs.edit().putString("enabled", enabled.sorted().joinToString(",")).apply()
+                showQuickActionOrder(enabled.toList())
+            }
             .setNegativeButton("Mặc định") { _, _ ->
                 prefs.edit().putString("enabled", "0,1,2,3,4,5").putString("order", "0,1,2,3,4,5").apply()
                 refreshList()
