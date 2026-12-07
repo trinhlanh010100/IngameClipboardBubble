@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private var selectedIds = linkedSetOf<String>()
     private var selectedGroup = "all"
     private var selectionMode = false
+    private var favoriteOnly = false
     private val density by lazy { resources.displayMetrics.density }
     private fun dp(value: Int) = (value * density).toInt()
 
@@ -167,6 +168,7 @@ class MainActivity : Activity() {
         val groups = Store.getGroups(this)
         val filtered = all.filter { entry ->
             (selectedGroup == "all" || entry.groupId == selectedGroup) &&
+                (!favoriteOnly || entry.favorite) &&
                 (query.isEmpty() || entry.value.contains(query, ignoreCase = true))
         }
         listContainer.addView(TextView(this).apply {
@@ -193,6 +195,10 @@ class MainActivity : Activity() {
             toast("Đã chuyển $count tên vào thùng rác."); refreshList()
         }, weightParams())
         controls.addView(actionButton("Sao chép") { copySelected() }, weightParams())
+        controls.addView(actionButton(if (favoriteOnly) "★ Đang lọc" else "☆ Yêu thích") {
+            favoriteOnly = !favoriteOnly
+            refreshList()
+        }, weightParams())
         controls.addView(actionButton("Dán nhiều tên") { promptBulkAdd() }, weightParams())
         listContainer.addView(controls)
 
@@ -260,6 +266,11 @@ class MainActivity : Activity() {
                     }
                 }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(actionButton(if (entry.favorite) "★" else "☆") {
+                Store.toggleFavorite(this, entry.id)
+                refreshList()
+            })
+            row.addView(actionButton("Ghi chú") { promptNote(entry.id, entry.note) })
             row.addView(actionButton("Nhóm") {
                 val options = groups.map { it.name }.toTypedArray()
                 AlertDialog.Builder(this).setTitle("Chuyển nhóm")
@@ -278,6 +289,27 @@ class MainActivity : Activity() {
         }
     }
 
+
+
+    private fun promptNote(id: String, currentNote: String) {
+        val input = EditText(this).apply {
+            setText(currentNote)
+            hint = "Ghi chú cho tên này"
+            minLines = 2
+            maxLines = 5
+            gravity = Gravity.TOP
+            setSingleLine(false)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        AlertDialog.Builder(this).setTitle("Ghi chú")
+            .setView(input)
+            .setNegativeButton("Hủy", null)
+            .setPositiveButton("Lưu") { _, _ ->
+                if (Store.updateNote(this, id, input.text.toString())) toast("Đã lưu ghi chú.")
+                refreshList()
+            }.show()
+    }
 
     private fun promptBulkAdd() {
         val input = EditText(this).apply {
@@ -360,6 +392,20 @@ class MainActivity : Activity() {
 
     private fun renderHistory() {
         val recent = Store.getRecent(this).asReversed()
+        val entries = Store.getEntries(this)
+        val groups = Store.getGroups(this)
+        val stats = buildString {
+            append("Tổng tên: ${entries.size} • Yêu thích: ${entries.count { it.favorite }}\\n")
+            groups.forEach { group ->
+                append("${group.name}: ${entries.count { it.groupId == group.id }}  ")
+            }
+            append("\\nGần đây: ${recent.count { it.result == "saved" }} đã lưu • ${recent.count { it.result == "duplicate" }} trùng")
+        }
+        listContainer.addView(TextView(this).apply {
+            text = stats
+            textSize = 13f
+            setPadding(0, dp(6), 0, dp(8))
+        })
         listContainer.addView(TextView(this).apply {
             text = "100 hoạt động thu thập gần đây nhất"
             textSize = 14f; setPadding(0, dp(8), 0, dp(8))
