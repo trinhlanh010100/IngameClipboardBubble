@@ -2,49 +2,354 @@ package com.example.ingameclipboardbubble
 
 import android.content.Context
 import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+data class IcbName(
+    val id: String,
+    val value: String,
+    val groupId: String,
+    val createdAt: Long
+)
+
+data class IcbGroup(val id: String, val name: String, val isDefault: Boolean)
+
+data class IcbRecent(
+    val value: String,
+    val time: Long,
+    val result: String
+)
 
 object Store {
     private const val PREFS = "ingame_clipboard_store"
-    private const val KEY_NAMES = "names_json"
+    private const val KEY_NAMES = "names_json" // V1 compatibility
+    private const val KEY_STATE = "state_json"
+    private const val KEY_UNDO = "undo_json"
+    private const val KEY_REDO = "redo_json"
+    private const val UNDO_LIMIT = 80
+    private const val RECENT_LIMIT = 100
+    private const val UNCATEGORIZED = "uncategorized"
 
-    @Synchronized
-    fun getNames(context: Context): List<String> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_NAMES, "[]") ?: "[]"
-        return try {
-            val array = JSONArray(raw)
-            List(array.length()) { index -> array.getString(index) }
-        } catch (_: Exception) {
-            emptyList()
+    private data class State(
+        val names: MutableList<IcbName> = mutableListOf(),
+        val groups: MutableList<IcbGroup> = defaultGroups(),
+        val recent: MutableList<IcbRecent> = mutableListOf(),
+        val trash: MutableList<IcbName> = mutableListOf()
+    )
+
+    private fun defaultGroups() = mutableListOf(
+        IcbGroup("friends", "Bạn bè", true),
+        IcbGroup("acc_cham", "Acc chăm", true),
+        IcbGroup("acc_trong", "Acc trồng", true),
+        IcbGroup(UNCATEGORIZED, "Chưa phân nhóm", true)
+    )
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun encode(state: State): String {
+        val root = JSONObject()
+        root.put("schemaVersion", 2)
+        root.put("names", JSONArray().apply {
+            state.names.forEach { put(JSONObject().apply {
+                put("id", it.id); put("value", it.value)
+                put("groupId", it.groupId); put("createdAt", it.createdAt)
+            }) }
+        })
+        root.put("groups", JSONArray().apply {
+            state.groups.forEach { put(JSONObject().apply {
+                put("id", it.id); put("name", it.name); put("isDefault", it.isDefault)
+            }) }
+        })
+        root.put("recent", JSONArray().apply {
+            state.recent.forEach { put(JSONObject().apply {
+                put("value", it.value); put("time", it.time); put("result", it.result)
+            }) }
+        })
+        root.put("trash", JSONArray().apply {
+            state.trash.forEach { put(JSONObject().apply {
+                put("id", it.id); put("value", it.value)
+                put("groupId", it.groupId); put("createdAt", it.createdAt)
+            }) }
+        })
+        return root.toString()
+    }
+
+    private fun decode(raw: String): State {
+        val root = JSONObject(raw)
+        val state = State()
+        state.names.clear()
+        state.groups.clear()
+        state.recent.clear()
+        state.trash.clear()
+        val names = root.optJSONArray("names") ?: JSONArray()
+        for (i in 0 until names.length()) {
+            val o = names.optJSONObject(i) ?: continue
+            state.names.add(IcbName(
+                o.optString("id", UUID.randomUUID().toString()),
+                o.optString("value", ""),
+                o.optString("groupId", UNCATEGORIZED),
+                o.optLong("createdAt", 0L)
+            ))
+        }
+        val groups = root.optJSONArray("groups") ?: JSONArray()
+        for (i in 0 until groups.length()) {
+            val o = groups.optJSONObject(i) ?: continue
+            state.groups.add(IcbGroup(
+                o.optString("id"), o.optString("name"),
+                o.optBoolean("isDefault", false)
+            ))
+        }
+        if (state.groups.none { it.id == UNCATEGORIZED }) {
+            state.groups.add(IcbGroup(UNCATEGORIZED, "Chưa phân nhóm", true))
+        }
+        val recent = root.optJSONArray("recent") ?: JSONArray()
+        for (i in 0 until recent.length()) {
+            val o = recent.optJSONObject(i) ?: continue
+            state.recent.add(IcbRecent(
+                o.optString("value"), o.optLong("time"), o.optString("result")
+            ))
+        }
+        val trash = root.optJSONArray("trash") ?: JSONArray()
+        for (i in 0 until trash.length()) {
+            val o = trash.optJSONObject(i) ?: continue
+            state.trash.add(IcbName(
+                o.optString("id", UUID.randomUUID().toString()),
+                o.optString("value", ""), o.optString("groupId", UNCATEGORIZED),
+                o.optLong("createdAt", 0L)
+            ))
+        }
+        return state
+    }
+
+    private fun read(context: Context): State {
+        val p = prefs(context)
+        val raw = p.getString(KEY_STATE, null)
+        if (raw != null) {
+            try { return decode(raw) } catch (_: Exception) { }
+        }
+        // One-time migration from the V1 string-array format. Original values/order are retained.
+        val migrated = State()
+        val legacy = p.getString(KEY_NAMES, "[]") ?: "[]"
+        try {
+            val array = JSONArray(legacy)
+            for (i in 0 until array.length()) {
+                val value = array.getString(i)
+                migrated.names.add(IcbName(
+                    UUID.randomUUID().toString(), value, UNCATEGORIZED,
+                    System.currentTimeMillis() + i
+                ))
+            }
+        } catch (_: Exception) { }
+        p.edit().putString(KEY_STATE, encode(migrated)).commit()
+        return migrated
+    }
+
+    private fun write(context: Context, state: State): Boolean =
+        prefs(context).edit().putString(KEY_STATE, encode(state)).commit()
+
+    private fun saveUndo(context: Context, before: String) {
+        val p = prefs(context)
+        val stack = try { JSONArray(p.getString(KEY_UNDO, "[]") ?: "[]") }
+            catch (_: Exception) { JSONArray() }
+        stack.put(before)
+        val trimmed = JSONArray()
+        val start = (stack.length() - UNDO_LIMIT).coerceAtLeast(0)
+        for (i in start until stack.length()) trimmed.put(stack.getString(i))
+        p.edit().putString(KEY_UNDO, trimmed.toString()).putString(KEY_REDO, "[]").commit()
+    }
+
+    private fun mutate(context: Context, change: (State) -> Boolean): Boolean {
+        val state = read(context)
+        val before = encode(state)
+        if (!change(state)) return false
+        if (!write(context, state)) return false
+        saveUndo(context, before)
+        return true
+    }
+
+    @Synchronized fun getNames(context: Context): List<String> =
+        read(context).names.map { it.value }
+
+    @Synchronized fun getEntries(context: Context): List<IcbName> =
+        read(context).names.toList()
+
+    @Synchronized fun getGroups(context: Context): List<IcbGroup> =
+        read(context).groups.toList()
+
+    @Synchronized fun getRecent(context: Context): List<IcbRecent> =
+        read(context).recent.toList()
+
+    @Synchronized fun getTrash(context: Context): List<IcbName> =
+        read(context).trash.toList()
+
+    @Synchronized fun addName(context: Context, value: String): Boolean {
+        if (value.isEmpty()) {
+            recordRecent(context, value, "failed")
+            return false
+        }
+        val state = read(context)
+        if (state.names.any { it.value == value }) {
+            recordRecent(context, value, "duplicate")
+            return false
+        }
+        val before = encode(state)
+        state.names.add(IcbName(UUID.randomUUID().toString(), value, UNCATEGORIZED, System.currentTimeMillis()))
+        state.recent.add(IcbRecent(value, System.currentTimeMillis(), "saved"))
+        while (state.recent.size > RECENT_LIMIT) state.recent.removeAt(0)
+        if (!write(context, state)) return false
+        saveUndo(context, before)
+        return true
+    }
+
+    @Synchronized fun recordRecent(context: Context, value: String, result: String) {
+        val state = read(context)
+        state.recent.add(IcbRecent(value, System.currentTimeMillis(), result))
+        while (state.recent.size > RECENT_LIMIT) state.recent.removeAt(0)
+        write(context, state)
+    }
+
+    @Synchronized fun deleteName(context: Context, index: Int) {
+        mutate(context) { s ->
+            if (index !in s.names.indices) false
+            else { s.trash.add(s.names.removeAt(index)); true }
         }
     }
 
-    /**
-     * Compares exact Kotlin strings. No trim(), case folding or Unicode normalization.
-     * Returns true only when a new, non-empty clipboard value was stored.
-     */
-    @Synchronized
-    fun addName(context: Context, value: String): Boolean {
-        if (value.isEmpty()) return false
-        val names = getNames(context)
-        if (names.any { it == value }) return false
-        val updated = JSONArray()
-        names.forEach { updated.put(it) }
-        updated.put(value)
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_NAMES, updated.toString())
-            .commit()
+    @Synchronized fun deleteNames(context: Context, ids: Set<String>): Int {
+        var count = 0
+        mutate(context) { s ->
+            val selected = s.names.filter { it.id in ids }
+            if (selected.isEmpty()) false else {
+                s.trash.addAll(selected)
+                s.names.removeAll { it.id in ids }
+                count = selected.size
+                true
+            }
+        }
+        return count
     }
 
-    @Synchronized
-    fun deleteName(context: Context, index: Int) {
-        val names = getNames(context).toMutableList()
-        if (index !in names.indices) return
-        names.removeAt(index)
-        val array = JSONArray()
-        names.forEach { array.put(it) }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY_NAMES, array.toString()).commit()
+    @Synchronized fun restoreTrash(context: Context, ids: Set<String>): Int {
+        var count = 0
+        mutate(context) { s ->
+            val selected = s.trash.filter { it.id in ids }
+            if (selected.isEmpty()) false else {
+                selected.forEach { item ->
+                    if (s.names.none { it.value == item.value }) s.names.add(item)
+                }
+                s.trash.removeAll { it.id in ids }
+                count = selected.size
+                true
+            }
+        }
+        return count
+    }
+
+    @Synchronized fun permanentlyDeleteTrash(context: Context, ids: Set<String>): Int {
+        var count = 0
+        mutate(context) { s ->
+            val before = s.trash.size
+            s.trash.removeAll { it.id in ids }
+            count = before - s.trash.size
+            count > 0
+        }
+        return count
+    }
+
+    @Synchronized fun createGroup(context: Context, name: String): Boolean {
+        if (name.isEmpty()) return false
+        return mutate(context) { s ->
+            if (s.groups.any { it.name == name }) false else {
+                s.groups.add(IcbGroup(UUID.randomUUID().toString(), name, false)); true
+            }
+        }
+    }
+
+    @Synchronized fun renameGroup(context: Context, id: String, name: String): Boolean {
+        if (name.isEmpty()) return false
+        return mutate(context) { s ->
+            val index = s.groups.indexOfFirst { it.id == id && !it.isDefault }
+            if (index < 0 || s.groups.any { it.name == name }) false
+            else { s.groups[index] = s.groups[index].copy(name = name); true }
+        }
+    }
+
+    @Synchronized fun deleteGroup(context: Context, id: String): Boolean = mutate(context) { s ->
+        val group = s.groups.firstOrNull { it.id == id && !it.isDefault } ?: return@mutate false
+        s.names.replaceAll { if (it.groupId == id) it.copy(groupId = UNCATEGORIZED) else it }
+        s.groups.remove(group)
+        true
+    }
+
+    @Synchronized fun moveNames(context: Context, ids: Set<String>, groupId: String): Boolean =
+        mutate(context) { s ->
+            if (s.groups.none { it.id == groupId }) false
+            else {
+                var changed = false
+                s.names.replaceAll { item ->
+                    if (item.id in ids && item.groupId != groupId) {
+                        changed = true; item.copy(groupId = groupId)
+                    } else item
+                }
+                changed
+            }
+        }
+
+    @Synchronized fun reorder(context: Context, orderedIds: List<String>): Boolean =
+        mutate(context) { s ->
+            if (orderedIds.size != s.names.size || orderedIds.toSet() != s.names.map { it.id }.toSet()) false
+            else {
+                val map = s.names.associateBy { it.id }
+                s.names.clear()
+                orderedIds.forEach { map[it]?.let(s.names::add) }
+                true
+            }
+        }
+
+    @Synchronized fun undo(context: Context): Boolean = moveHistory(context, KEY_UNDO, KEY_REDO)
+    @Synchronized fun redo(context: Context): Boolean = moveHistory(context, KEY_REDO, KEY_UNDO)
+
+    private fun moveHistory(context: Context, fromKey: String, toKey: String): Boolean {
+        val p = prefs(context)
+        val from = try { JSONArray(p.getString(fromKey, "[]") ?: "[]") }
+            catch (_: Exception) { JSONArray() }
+        if (from.length() == 0) return false
+        val current = p.getString(KEY_STATE, null) ?: encode(read(context))
+        val target = from.getString(from.length() - 1)
+        from.remove(from.length() - 1)
+        val to = try { JSONArray(p.getString(toKey, "[]") ?: "[]") }
+            catch (_: Exception) { JSONArray() }
+        to.put(current)
+        val ok = try { decode(target); p.edit()
+            .putString(KEY_STATE, target)
+            .putString(fromKey, from.toString())
+            .putString(toKey, to.toString()).commit()
+        } catch (_: Exception) { false }
+        return ok
+    }
+
+    @Synchronized fun exportJson(context: Context): String = encode(read(context))
+
+    @Synchronized fun importJson(context: Context, raw: String, replace: Boolean): Boolean {
+        val incoming = try { decode(raw) } catch (_: Exception) { return false }
+        if (incoming.groups.none { it.id == UNCATEGORIZED }) return false
+        return mutate(context) { current ->
+            if (replace) {
+                current.names.clear(); current.names.addAll(incoming.names)
+                current.groups.clear(); current.groups.addAll(incoming.groups)
+                current.recent.clear(); current.recent.addAll(incoming.recent)
+                current.trash.clear(); current.trash.addAll(incoming.trash)
+            } else {
+                incoming.groups.filter { g -> current.groups.none { it.id == g.id || it.name == g.name } }
+                    .forEach(current.groups::add)
+                incoming.names.forEach { item ->
+                    if (current.names.none { it.value == item.value }) current.names.add(item)
+                }
+                incoming.recent.forEach(current.recent::add)
+                while (current.recent.size > RECENT_LIMIT) current.recent.removeAt(0)
+            }
+            true
+        }
     }
 }
