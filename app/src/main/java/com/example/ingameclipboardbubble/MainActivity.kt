@@ -196,7 +196,7 @@ class MainActivity : Activity() {
         })
         recent.take(5).forEach { item ->
             listContainer.addView(TextView(this).apply {
-                text = "\${item.value}\n\${item.result} • \${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.time))}"
+                text = "${item.value}\n${item.result} • ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.time))}"
                 textSize = 14f
                 setPadding(dp(8), dp(10), dp(8), dp(10))
             })
@@ -322,8 +322,8 @@ class MainActivity : Activity() {
                 val actionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 actionRow.addView(actionButton("Chuyển nhóm") { moveSelected() }, weightParams())
                 actionRow.addView(actionButton("Sao chép") { copySelected() }, weightParams())
-                actionRow.addView(actionButton("Xóa (\${selectedIds.size})") {
-                    AlertDialog.Builder(this).setMessage("Chuyển \${selectedIds.size} tên vào thùng rác?")
+                actionRow.addView(actionButton("Xóa (${selectedIds.size})") {
+                    AlertDialog.Builder(this).setMessage("Chuyển ${selectedIds.size} tên vào thùng rác?")
                         .setNegativeButton("Hủy", null)
                         .setPositiveButton("Xóa") { _, _ ->
                             val count = Store.deleteNames(this, selectedIds)
@@ -388,8 +388,8 @@ class MainActivity : Activity() {
             }
             row.addView(TextView(this).apply {
                 text = String.format("%03d  %s\n%s", visibleIndex + 1, entry.value, groupName)
-                textSize = 14f
-                setPadding(dp(4), dp(6), dp(4), dp(6))
+                textSize = 15f
+                setPadding(dp(8), dp(12), dp(8), dp(12))
                 setOnClickListener {
                     if (selectionMode) {
                         if (entry.id in selectedIds) selectedIds.remove(entry.id) else selectedIds.add(entry.id)
@@ -416,13 +416,14 @@ class MainActivity : Activity() {
 
     private fun showTaskMenu() {
         val items = arrayOf(
+            "Trang tổng quan",
             "Danh sách tên",
             "Quản lý nhóm",
             "Lịch sử hoạt động",
             "Thùng rác",
             "Hoàn tác",
             "Làm lại",
-            "Nhập / Xuất JSON và sao lưu",
+            "Nhập / Xuất dữ liệu",
             "Cài đặt bóng và nhóm nhận",
             "Hướng dẫn sử dụng",
             "Trạng thái và quyền"
@@ -430,16 +431,17 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle("☰ Tác vụ")
             .setItems(items) { _, which ->
                 when (which) {
-                    0 -> showPage(PAGE_LIST)
-                    1 -> showPage(PAGE_GROUPS)
-                    2 -> showPage(PAGE_HISTORY)
-                    3 -> showPage(PAGE_TRASH)
-                    4 -> { toast(if (Store.undo(this)) "Đã hoàn tác." else "Không còn thao tác để hoàn tác."); refreshList() }
-                    5 -> { toast(if (Store.redo(this)) "Đã làm lại." else "Không còn thao tác để làm lại."); refreshList() }
-                    6 -> showPage(PAGE_BACKUP)
-                    7 -> showPage(PAGE_SETTINGS)
-                    8 -> showPage(PAGE_GUIDE)
-                    9 -> showPermissions()
+                    0 -> showPage(PAGE_DASHBOARD)
+                    1 -> showPage(PAGE_LIST)
+                    2 -> showPage(PAGE_GROUPS)
+                    3 -> showPage(PAGE_HISTORY)
+                    4 -> showPage(PAGE_TRASH)
+                    5 -> { toast(if (Store.undo(this)) "Đã hoàn tác." else "Không còn thao tác để hoàn tác."); refreshList() }
+                    6 -> { toast(if (Store.redo(this)) "Đã làm lại." else "Không còn thao tác để làm lại."); refreshList() }
+                    7 -> showPage(PAGE_BACKUP)
+                    8 -> showPage(PAGE_SETTINGS)
+                    9 -> showPage(PAGE_GUIDE)
+                    10 -> showPermissions()
                 }
             }.show()
     }
@@ -705,7 +707,7 @@ class MainActivity : Activity() {
         val recent = allRecent.filter { query.isEmpty() || it.value.contains(query, true) || it.result.contains(query, true) }
         val entries = Store.getEntries(this)
         listContainer.addView(TextView(this).apply {
-            text = "Lịch sử gần đây • \${allRecent.size}/100 bản ghi"
+            text = "Lịch sử gần đây • ${allRecent.size}/100 bản ghi"
             textSize = 14f
             setPadding(0, dp(8), 0, dp(8))
         })
@@ -733,7 +735,7 @@ class MainActivity : Activity() {
         listContainer.addView(toolbar)
         if (historySelectionMode && selectedRecentIds.isNotEmpty()) {
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            actions.addView(actionButton("Sao chép (\${selectedRecentIds.size})") { copySelectedHistory() }, weightParams())
+            actions.addView(actionButton("Sao chép (${selectedRecentIds.size})") { copySelectedHistory() }, weightParams())
             actions.addView(actionButton("Xóa đã chọn") {
                 val n = Store.deleteRecent(this, selectedRecentIds)
                 selectedRecentIds.clear()
@@ -769,7 +771,7 @@ class MainActivity : Activity() {
                 else -> item.result
             }
             row.addView(TextView(this).apply {
-                text = "\${item.value}\\n$label • \${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.time))}"
+                text = "${item.value}\\n$label • ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.time))}"
                 textSize = 14f
                 setPadding(dp(6), dp(6), dp(6), dp(6))
                 setOnClickListener {
@@ -793,7 +795,7 @@ class MainActivity : Activity() {
         if (values.isEmpty()) { toast("Chưa chọn bản ghi."); return }
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ICB history", values.joinToString("\\n")))
-        toast("Đã sao chép \${values.size} tên.")
+        toast("Đã sao chép ${values.size} tên.")
     }
 
     private fun showHistoryActions(value: String) {
@@ -1002,7 +1004,7 @@ class MainActivity : Activity() {
                 ?: throw IllegalStateException("Không mở được tệp đích")
             toast(if (requestCode == REQUEST_EXPORT_TXT) "Đã xuất TXT." else "Đã xuất Excel.")
         } catch (e: Exception) {
-            toast("Xuất tệp thất bại: \${e.message}")
+            toast("Xuất tệp thất bại: ${e.message}")
         }
     }
 
@@ -1011,14 +1013,14 @@ class MainActivity : Activity() {
             contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 ?: throw IllegalStateException("Không đọc được tệp")
         } catch (e: Exception) {
-            toast("Không đọc được tệp: \${e.message}")
+            toast("Không đọc được tệp: ${e.message}")
             return
         }
         val rows = try {
             if (requestCode == REQUEST_IMPORT_TXT) DataTransfer.importTxt(bytes)
             else DataTransfer.importXlsx(bytes)
         } catch (e: Exception) {
-            toast("Tệp không hợp lệ: \${e.message}")
+            toast("Tệp không hợp lệ: ${e.message}")
             return
         }
         if (rows.isEmpty()) {
@@ -1037,7 +1039,7 @@ class MainActivity : Activity() {
         val existing = Store.getEntries(this).map { it.value }.toSet()
         val duplicateCount = rows.count { it.value in existing }
         box.addView(TextView(this).apply {
-            text = "Tệp có \${rows.size} dòng • $duplicateCount tên đã tồn tại.\nBỏ chọn mục không muốn nhập."
+            text = "Tệp có ${rows.size} dòng • $duplicateCount tên đã tồn tại.\nBỏ chọn mục không muốn nhập."
             textSize = 14f
         })
         var syncing = false
@@ -1047,7 +1049,7 @@ class MainActivity : Activity() {
         val checks = mutableListOf<CheckBox>()
         rows.forEachIndexed { index, item ->
             val check = CheckBox(this).apply {
-                text = if (item.groupName == "Chưa phân nhóm") item.value else "\${item.value}  •  \${item.groupName}"
+                text = if (item.groupName == "Chưa phân nhóm") item.value else "${item.value}  •  ${item.groupName}"
                 isChecked = true
                 setOnCheckedChangeListener { _, checked ->
                     if (!syncing) {
