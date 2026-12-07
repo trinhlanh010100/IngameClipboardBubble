@@ -824,6 +824,7 @@ class MainActivity : Activity() {
                 }.show()
         }, weightParams())
         listContainer.addView(toolbar)
+        listContainer.addView(actionButton("Xuất lịch sử hoạt động") { launchHistoryExport() })
         if (historySelectionMode && selectedRecentIds.isNotEmpty()) {
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             actions.addView(actionButton("Sao chép") { copySelectedHistory() }, weightParams())
@@ -910,6 +911,18 @@ class MainActivity : Activity() {
         selectedRecentIds.clear()
         historySelectionMode = false
         refreshList()
+    }
+
+    private fun launchHistoryExport() {
+        AlertDialog.Builder(this).setTitle("Xuất lịch sử")
+            .setItems(arrayOf("TXT", "Excel")) { _, which ->
+                if (which == 0) {
+                    launchExport("text/plain", "ICB-history.txt", REQUEST_EXPORT_HISTORY_TXT)
+                } else {
+                    launchExport("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        "ICB-history.xlsx", REQUEST_EXPORT_HISTORY_XLSX)
+                }
+            }.show()
     }
 
     private fun copySelectedHistory() {
@@ -1111,7 +1124,7 @@ class MainActivity : Activity() {
         when (requestCode) {
             REQUEST_EXPORT -> exportTo(uri)
             REQUEST_IMPORT -> importFrom(uri)
-            REQUEST_EXPORT_TXT, REQUEST_EXPORT_XLSX -> exportExternalTo(uri, requestCode)
+            REQUEST_EXPORT_TXT, REQUEST_EXPORT_XLSX, REQUEST_EXPORT_HISTORY_TXT, REQUEST_EXPORT_HISTORY_XLSX -> exportExternalTo(uri, requestCode)
             REQUEST_IMPORT_TXT, REQUEST_IMPORT_XLSX -> importExternalFrom(uri, requestCode)
         }
     }
@@ -1134,14 +1147,32 @@ class MainActivity : Activity() {
 
     private fun exportExternalTo(uri: Uri, requestCode: Int) {
         try {
-            val bytes = if (requestCode == REQUEST_EXPORT_TXT) {
-                DataTransfer.exportTxt(Store.getEntries(this))
-            } else {
-                DataTransfer.exportXlsx(Store.getEntries(this), Store.getGroups(this))
+            val bytes = when (requestCode) {
+                REQUEST_EXPORT_TXT -> DataTransfer.exportTxt(Store.getEntries(this))
+                REQUEST_EXPORT_XLSX -> DataTransfer.exportXlsx(Store.getEntries(this), Store.getGroups(this))
+                REQUEST_EXPORT_HISTORY_TXT, REQUEST_EXPORT_HISTORY_XLSX -> {
+                    val history = Store.getRecent(this).asReversed()
+                    val date = java.text.DateFormat.getDateTimeInstance()
+                    val rows = history.mapIndexed { index, item ->
+                        IcbName("history-$index", item.value, "history", item.time, false,
+                            item.result + " • " + date.format(java.util.Date(item.time)) + if (item.detail.isEmpty()) "" else " • " + item.detail)
+                    }
+                    if (requestCode == REQUEST_EXPORT_HISTORY_TXT) {
+                        rows.joinToString("\n") { it.value + "\t" + it.note }.toByteArray(Charsets.UTF_8)
+                    } else {
+                        DataTransfer.exportXlsx(rows, listOf(IcbGroup("history", "Hoạt động", true)))
+                    }
+                }
+                else -> throw IllegalArgumentException("Định dạng xuất không hợp lệ.")
             }
             contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                 ?: throw IllegalStateException("Không mở được tệp đích")
-            toast(if (requestCode == REQUEST_EXPORT_TXT) "Đã xuất TXT." else "Đã xuất Excel.")
+            toast(when (requestCode) {
+                REQUEST_EXPORT_TXT -> "Đã xuất TXT."
+                REQUEST_EXPORT_HISTORY_TXT -> "Đã xuất lịch sử TXT."
+                REQUEST_EXPORT_HISTORY_XLSX -> "Đã xuất lịch sử Excel."
+                else -> "Đã xuất Excel."
+            })
         } catch (e: Exception) {
             toast("Xuất tệp thất bại: ${e.message}")
         }
@@ -1368,6 +1399,8 @@ class MainActivity : Activity() {
         private const val REQUEST_IMPORT_TXT = 74
         private const val REQUEST_EXPORT_XLSX = 75
         private const val REQUEST_IMPORT_XLSX = 76
+        private const val REQUEST_EXPORT_HISTORY_TXT = 77
+        private const val REQUEST_EXPORT_HISTORY_XLSX = 78
     }
 }
 
