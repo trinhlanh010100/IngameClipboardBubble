@@ -557,11 +557,11 @@ class MainActivity : Activity() {
         val entries = Store.getEntries(this)
         val groups = Store.getGroups(this)
         val stats = buildString {
-            append("Tổng tên: ${entries.size} • Yêu thích: ${entries.count { it.favorite }}\\n")
+            append("Tổng tên: ${entries.size} • Yêu thích: ${entries.count { it.favorite }}\n")
             groups.forEach { group ->
                 append("${group.name}: ${entries.count { it.groupId == group.id }}  ")
             }
-            append("\\nGần đây: ${recent.count { it.result == "saved" }} đã lưu • ${recent.count { it.result == "duplicate" }} trùng")
+            append("\nGần đây: ${recent.count { it.result == "saved" }} đã lưu • ${recent.count { it.result == "duplicate" }} trùng")
         }
         listContainer.addView(TextView(this).apply {
             text = stats
@@ -677,7 +677,7 @@ class MainActivity : Activity() {
         })
         listContainer.addView(actionButton("Hướng dẫn nhanh") {
             AlertDialog.Builder(this).setTitle("Hướng dẫn ICB")
-                .setMessage("• Chạm bong bóng: thu thập clipboard hiện tại.\n• Nhấn giữ bong bóng: mở trình quản lý.\n• Chạm tên: sao chép; bật Chọn để thao tác nhiều tên.\n• Kéo giữ một dòng rồi thả lên dòng khác để đổi thứ tự.\n• Nhóm mặc định và nhóm tự tạo dùng chung danh sách.\n• Hoàn tác/Làm lại hỗ trợ nhiều bước.\n• Lịch sử giữ 100 hoạt động gần đây.\n• Sao lưu có xuất/nhập JSON và tối đa 10 điểm khôi phục tự động.\n• Không gỡ ứng dụng hoặc xóa dữ liệu khi cập nhật APK.")
+                .setMessage("• Chạm bong bóng: thu thập clipboard hiện tại.\n• Nhấn giữ bong bóng: mở trình quản lý.\n• Chạm tên trong danh sách: mở các thao tác quản lý; chọn Sao chép tên nếu muốn sao chép.\n• Bật Chọn để thao tác nhiều tên.\n• Kéo giữ một dòng rồi thả lên dòng khác để đổi thứ tự.\n• Nhóm nhận mặc định ban đầu là Chưa phân nhóm; có thể đổi trong cài đặt.\n• Hoàn tác/Làm lại hỗ trợ nhiều bước.\n• Lịch sử giữ 100 hoạt động gần đây.\n• Sao lưu có xuất/nhập JSON và tối đa 10 điểm khôi phục tự động.\n• Không gỡ ứng dụng hoặc xóa dữ liệu khi cập nhật APK.")
                 .setPositiveButton("Đã hiểu", null).show()
         })
         listContainer.addView(actionButton("Đặt lại vị trí mặc định") {
