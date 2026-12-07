@@ -30,10 +30,14 @@ class BubbleService : Service() {
     private var layoutParams: WindowManager.LayoutParams? = null
     private val touchSlop by lazy { (12 * resources.displayMetrics.density).toInt() }
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val resetStatus = Runnable { setBubbleColor(COLOR_IDLE) }
+    private val resetStatus = Runnable { setBubbleColor(COLOR_IDLE); updateBubbleLabel() }
 
     private val captureResultReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == ACTION_BATCH_CHANGED) {
+                updateBubbleLabel()
+                return
+            }
             val status = intent?.getStringExtra(EXTRA_CAPTURE_STATUS) ?: return
             val color = when (status) {
                 STATUS_SAVED -> COLOR_SAVED
@@ -41,6 +45,8 @@ class BubbleService : Service() {
                 else -> COLOR_FAILED
             }
             setBubbleColor(color)
+            val added = intent.getIntExtra(EXTRA_ADDED_COUNT, 0)
+            if (status == STATUS_SAVED && added > 0) bubble?.text = "+$added" else updateBubbleLabel()
             mainHandler.removeCallbacks(resetStatus)
             mainHandler.postDelayed(resetStatus, STATUS_DISPLAY_MS)
         }
@@ -51,7 +57,7 @@ class BubbleService : Service() {
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        val filter = IntentFilter(ACTION_CAPTURE_RESULT)
+        val filter = IntentFilter(ACTION_CAPTURE_RESULT).apply { addAction(ACTION_BATCH_CHANGED) }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(captureResultReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -96,12 +102,22 @@ class BubbleService : Service() {
         bubble?.background = bubbleBackground(color)
     }
 
+    private fun updateBubbleLabel() {
+        val batch = Store.getDisplayBatch(this)
+        bubble?.text = if (batch == null) "ICB" else "${batch.names.size}/${batch.target}"
+        bubble?.contentDescription = if (batch == null) {
+            "Ingame Clipboard Bubble – chưa có đợt thu thập"
+        } else {
+            "Đợt thu thập: ${batch.names.size} trên ${batch.target}"
+        }
+    }
+
     private fun showBubble() {
         if (bubble != null) return
         val density = resources.displayMetrics.density
         val view = TextView(this).apply {
             text = "ICB"
-            textSize = 13f
+            textSize = 10.5f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             background = bubbleBackground(COLOR_IDLE)
@@ -161,7 +177,7 @@ class BubbleService : Service() {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     handler.removeCallbacks(longPress)
                     if (event.action == MotionEvent.ACTION_UP && !moved && !longPressed) {
-                        openCapture()
+                        if (Store.getActiveBatch(this) == null) openManager() else openCapture()
                     }
                     true
                 }
@@ -171,6 +187,7 @@ class BubbleService : Service() {
 
         bubble = view
         layoutParams = params
+        updateBubbleLabel()
         try {
             windowManager.addView(view, params)
         } catch (_: Exception) {
@@ -228,7 +245,12 @@ class BubbleService : Service() {
         const val NOTIFICATION_ID = 4102
 
         const val ACTION_CAPTURE_RESULT = "com.example.ingameclipboardbubble.CAPTURE_RESULT"
+        const val ACTION_BATCH_CHANGED = "com.example.ingameclipboardbubble.BATCH_CHANGED"
         const val EXTRA_CAPTURE_STATUS = "capture_status"
+        const val EXTRA_ADDED_COUNT = "added_count"
+        const val EXTRA_BATCH_COUNT = "batch_count"
+        const val EXTRA_BATCH_TARGET = "batch_target"
+        const val EXTRA_BATCH_COMPLETE = "batch_complete"
         const val STATUS_SAVED = "saved"
         const val STATUS_DUPLICATE = "duplicate"
         const val STATUS_FAILED = "failed"
