@@ -34,6 +34,10 @@ class BubbleService : Service() {
 
     private val captureResultReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == ACTION_SETTINGS_CHANGED) {
+                applyBubbleSettings()
+                return
+            }
             val status = intent?.getStringExtra(EXTRA_CAPTURE_STATUS) ?: return
             val color = when (status) {
                 STATUS_SAVED -> COLOR_SAVED
@@ -51,7 +55,10 @@ class BubbleService : Service() {
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        val filter = IntentFilter(ACTION_CAPTURE_RESULT)
+        val filter = IntentFilter().apply {
+            addAction(ACTION_CAPTURE_RESULT)
+            addAction(ACTION_SETTINGS_CHANGED)
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(captureResultReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -99,6 +106,9 @@ class BubbleService : Service() {
     private fun showBubble() {
         if (bubble != null) return
         val density = resources.displayMetrics.density
+        val settings = getSharedPreferences(BUBBLE_PREFS, Context.MODE_PRIVATE)
+        val bubbleSize = settings.getInt(KEY_BUBBLE_SIZE, 54).coerceIn(42, 80)
+        val bubbleOpacity = settings.getInt(KEY_BUBBLE_OPACITY, 100).coerceIn(30, 100) / 100f
         val view = TextView(this).apply {
             text = "ICB"
             textSize = 13f
@@ -106,20 +116,21 @@ class BubbleService : Service() {
             gravity = Gravity.CENTER
             background = bubbleBackground(COLOR_IDLE)
             elevation = 12f * density
+            alpha = bubbleOpacity
             contentDescription = "Ingame Clipboard Bubble"
         }
 
         val params = WindowManager.LayoutParams(
-            (54 * density).toInt(),
-            (54 * density).toInt(),
+            (bubbleSize * density).toInt(),
+            (bubbleSize * density).toInt(),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (resources.displayMetrics.widthPixels - width - 12 * density).toInt()
-            y = (resources.displayMetrics.heightPixels * 0.35f).toInt()
+            x = settings.getInt(KEY_BUBBLE_X, (resources.displayMetrics.widthPixels - width - 12 * density).toInt())
+            y = settings.getInt(KEY_BUBBLE_Y, (resources.displayMetrics.heightPixels * 0.35f).toInt())
         }
 
         var downX = 0f
@@ -147,6 +158,7 @@ class BubbleService : Service() {
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    if (isBubbleLocked()) return@setOnTouchListener true
                     val dx = (event.rawX - downX).toInt()
                     val dy = (event.rawY - downY).toInt()
                     if (abs(dx) > touchSlop || abs(dy) > touchSlop) {
@@ -160,6 +172,7 @@ class BubbleService : Service() {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     handler.removeCallbacks(longPress)
+                    if (event.action == MotionEvent.ACTION_UP && moved) saveBubblePosition(params)
                     if (event.action == MotionEvent.ACTION_UP && !moved && !longPressed) {
                         openCapture()
                     }
@@ -176,6 +189,30 @@ class BubbleService : Service() {
         } catch (_: Exception) {
             bubble = null
             stopSelf()
+        }
+    }
+
+
+    private fun isBubbleLocked(): Boolean =
+        getSharedPreferences(BUBBLE_PREFS, Context.MODE_PRIVATE).getBoolean(KEY_BUBBLE_LOCKED, false)
+
+    private fun saveBubblePosition(params: WindowManager.LayoutParams) {
+        getSharedPreferences(BUBBLE_PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_BUBBLE_X, params.x).putInt(KEY_BUBBLE_Y, params.y).apply()
+    }
+
+    private fun applyBubbleSettings() {
+        val settings = getSharedPreferences(BUBBLE_PREFS, Context.MODE_PRIVATE)
+        val density = resources.displayMetrics.density
+        val size = settings.getInt(KEY_BUBBLE_SIZE, 54).coerceIn(42, 80)
+        bubble?.alpha = settings.getInt(KEY_BUBBLE_OPACITY, 100).coerceIn(30, 100) / 100f
+        layoutParams?.let { params ->
+            params.width = (size * density).toInt()
+            params.height = (size * density).toInt()
+            if (!settings.contains(KEY_BUBBLE_X)) {
+                params.x = (resources.displayMetrics.widthPixels - params.width - 12 * density).toInt()
+            }
+            try { bubble?.let { windowManager.updateViewLayout(it, params) } } catch (_: Exception) {}
         }
     }
 
@@ -228,6 +265,13 @@ class BubbleService : Service() {
         const val NOTIFICATION_ID = 4102
 
         const val ACTION_CAPTURE_RESULT = "com.example.ingameclipboardbubble.CAPTURE_RESULT"
+        const val ACTION_SETTINGS_CHANGED = "com.example.ingameclipboardbubble.SETTINGS_CHANGED"
+        const val BUBBLE_PREFS = "icb_bubble_settings"
+        const val KEY_BUBBLE_SIZE = "bubble_size_dp"
+        const val KEY_BUBBLE_OPACITY = "bubble_opacity"
+        const val KEY_BUBBLE_LOCKED = "bubble_locked"
+        const val KEY_BUBBLE_X = "bubble_x"
+        const val KEY_BUBBLE_Y = "bubble_y"
         const val EXTRA_CAPTURE_STATUS = "capture_status"
         const val STATUS_SAVED = "saved"
         const val STATUS_DUPLICATE = "duplicate"
