@@ -51,76 +51,31 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(12), dp(12), dp(8))
         }
-        root.addView(TextView(this).apply {
-            text = "Ingame Clipboard Bubble"
-            textSize = 22f
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(TextView(this).apply {
+            text = "Ingame Clipboard"
+            textSize = 21f
             setTextColor(0xFF182235.toInt())
-        })
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(actionButton("☰") { showTaskMenu() })
+        root.addView(header)
         root.addView(TextView(this).apply {
             text = "Chạm bóng để thu thập • Nhấn giữ để quản lý"
-            textSize = 13f
+            textSize = 12f
             setTextColor(0xFF667085.toInt())
         })
 
-        val permissions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        permissions.addView(actionButton("Cấp quyền nổi") {
-            if (!Settings.canDrawOverlays(this@MainActivity)) {
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:$packageName")))
-            } else toast("Đã có quyền bong bóng nổi.")
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        permissions.addView(actionButton("Bật bóng") { startBubble() },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        permissions.addView(actionButton("Tắt bóng") {
-            stopService(Intent(this, BubbleService::class.java))
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        root.addView(permissions)
-
-        val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        nav.addView(actionButton("Danh sách") { showPage(PAGE_LIST) }, weightParams())
-        nav.addView(actionButton("Nhóm") { showPage(PAGE_GROUPS) }, weightParams())
-        nav.addView(actionButton("Lịch sử") { showPage(PAGE_HISTORY) }, weightParams())
-        nav.addView(actionButton("Thùng rác") { showPage(PAGE_TRASH) }, weightParams())
-        nav.addView(actionButton("Sao lưu") { showPage(PAGE_BACKUP) }, weightParams())
-        nav.addView(actionButton("Bóng") { showPage(PAGE_SETTINGS) }, weightParams())
-        root.addView(nav)
-
         searchBox = EditText(this).apply {
-            hint = "Tìm tên (không phân biệt hoa/thường)"
+            hint = "Tìm tên ingame..."
             setSingleLine(true)
             addTextChangedListener(SimpleTextWatcher { if (activePage == PAGE_LIST) refreshList() })
         }
         root.addView(searchBox)
 
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(actionButton("Chọn") {
-            selectionMode = !selectionMode
-            if (!selectionMode) selectedIds.clear()
-            refreshList()
-        }, weightParams())
-        actions.addView(actionButton("Chọn tất cả") {
-            selectedIds.clear()
-            val query = searchBox.text.toString()
-            Store.getEntries(this).filter {
-                (selectedGroup == "all" || it.groupId == selectedGroup) &&
-                    (!favoriteOnly || it.favorite) &&
-                    (query.isEmpty() || it.value.contains(query, ignoreCase = true))
-            }.forEach { selectedIds.add(it.id) }
-            selectionMode = true
-            refreshList()
-        }, weightParams())
-        actions.addView(actionButton("Bỏ chọn") {
-            selectedIds.clear(); selectionMode = false; refreshList()
-        }, weightParams())
-        actions.addView(actionButton("Hoàn tác ↶") {
-            if (Store.undo(this)) toast("Đã hoàn tác.") else toast("Không còn thao tác để hoàn tác.")
-            selectedIds.clear(); refreshList()
-        }, weightParams())
-        actions.addView(actionButton("Làm lại ↷") {
-            if (Store.redo(this)) toast("Đã làm lại.") else toast("Không còn thao tác để làm lại.")
-            selectedIds.clear(); refreshList()
-        }, weightParams())
-        root.addView(actions)
+
 
         listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this)
@@ -146,7 +101,7 @@ class MainActivity : Activity() {
         activePage = page
         selectedIds.clear()
         selectionMode = false
-        searchBox.visibility = if (page == PAGE_LIST) View.VISIBLE else View.GONE
+        searchBox.visibility = if (page == PAGE_LIST || page == PAGE_GUIDE) View.VISIBLE else View.GONE
         refreshList()
     }
 
@@ -160,6 +115,7 @@ class MainActivity : Activity() {
             PAGE_TRASH -> renderTrash()
             PAGE_BACKUP -> renderBackup()
             PAGE_SETTINGS -> renderBubbleSettings()
+            PAGE_GUIDE -> renderGuide()
         }
     }
 
