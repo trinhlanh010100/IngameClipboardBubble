@@ -24,6 +24,7 @@ class MainActivity : Activity() {
     private lateinit var content: LinearLayout
     private lateinit var mainNamesContainer: LinearLayout
     private lateinit var customTarget: EditText
+    private var mainSearchQuery = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -179,7 +180,7 @@ class MainActivity : Activity() {
                     else toast("Hãy tạm dừng đợt đang chạy trước.")
                 })
             }
-            if (batch.status != Store.BATCH_IMPORTED && batch.names.isNotEmpty()) {
+            if (batch.status != Store.BATCH_IMPORTED && batch.status != Store.BATCH_COLLECTING && batch.names.isNotEmpty()) {
                 actions.addView(smallButton("Nhập danh sách chính") {
                     val added = Store.importBatch(this@MainActivity, batch.id)
                     toast("Đã nhập $added tên mới vào danh sách chính.")
@@ -208,24 +209,47 @@ class MainActivity : Activity() {
         sectionTitle("3. DANH SÁCH CHÍNH")
         val names = Store.getNames(this)
         content.addView(infoText("Đã có ${names.size} tên trong danh sách chính. Tên chỉ được chuyển vào đây khi bạn xác nhận nhập nhóm."))
-        names.forEachIndexed { index, name ->
+        content.addView(EditText(this).apply {
+            hint = "Tìm tên (không phân biệt hoa/thường khi tìm)"
+            setSingleLine(true)
+            setText(mainSearchQuery)
+            addTextChangedListener(SimpleTextWatcher { value ->
+                mainSearchQuery = value
+                refreshMainNames()
+            })
+        })
+        mainNamesContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(mainNamesContainer)
+        refreshMainNames()
+    }
+
+    private fun refreshMainNames() {
+        if (!::mainNamesContainer.isInitialized) return
+        mainNamesContainer.removeAllViews()
+        val names = Store.getNames(this)
+        val filtered = names.withIndex().filter { (_, name) ->
+            mainSearchQuery.isEmpty() || name.contains(mainSearchQuery, ignoreCase = true)
+        }
+        filtered.forEach { indexed ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
             row.addView(TextView(this).apply {
-                text = "${index + 1}. $name"
+                text = "${indexed.index + 1}. ${indexed.value}"
                 textSize = 14f
                 setTextIsSelectable(true)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(smallButton("Xóa") {
-                Store.deleteName(this@MainActivity, index)
+                Store.deleteName(this@MainActivity, indexed.index)
                 refreshScreen()
             })
-            content.addView(row)
+            mainNamesContainer.addView(row)
+        }
+        if (filtered.isEmpty()) {
+            mainNamesContainer.addView(infoText(if (names.isEmpty()) "Danh sách chính chưa có tên." else "Không tìm thấy tên phù hợp."))
         }
     }
-
     private fun sectionTitle(value: String) {
         content.addView(TextView(this).apply {
             text = value
