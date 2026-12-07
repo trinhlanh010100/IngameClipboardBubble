@@ -336,7 +336,10 @@ object Store {
             val selected = s.trash.filter { it.id in ids }
             if (selected.isEmpty()) false else {
                 selected.forEach { item ->
-                    if (s.names.none { it.value == item.value }) s.names.add(item)
+                    if (s.names.none { it.value == item.value }) {
+                        val safeGroupId = if (s.groups.any { it.id == item.groupId }) item.groupId else UNCATEGORIZED
+                        s.names.add(item.copy(groupId = safeGroupId))
+                    }
                 }
                 s.trash.removeAll { it.id in ids }
                 count = selected.size
