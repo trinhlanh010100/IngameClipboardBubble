@@ -29,6 +29,7 @@ object Store {
     private const val KEY_UNDO = "undo_json"
     private const val KEY_REDO = "redo_json"
     private const val KEY_AUTO_BACKUPS = "automatic_backups_json"
+    private const val KEY_DEFAULT_CAPTURE_GROUP = "default_capture_group_id"
     private const val UNDO_LIMIT = 80
     private const val RECENT_LIMIT = 100
     private const val UNCATEGORIZED = "uncategorized"
@@ -230,6 +231,22 @@ object Store {
         return true
     }
 
+    @Synchronized fun getDefaultCaptureGroupId(context: Context): String {
+        val groups = read(context).groups
+        val saved = prefs(context).getString(KEY_DEFAULT_CAPTURE_GROUP, UNCATEGORIZED) ?: UNCATEGORIZED
+        return if (groups.any { it.id == saved }) saved else UNCATEGORIZED
+    }
+
+    @Synchronized fun setDefaultCaptureGroupId(context: Context, groupId: String): Boolean {
+        if (read(context).groups.none { it.id == groupId }) return false
+        return prefs(context).edit().putString(KEY_DEFAULT_CAPTURE_GROUP, groupId).commit()
+    }
+
+    @Synchronized fun getDefaultCaptureGroupName(context: Context): String {
+        val id = getDefaultCaptureGroupId(context)
+        return read(context).groups.firstOrNull { it.id == id }?.name ?: "Chưa phân nhóm"
+    }
+
     @Synchronized fun getNames(context: Context): List<String> =
         read(context).names.map { it.value }
 
@@ -245,7 +262,7 @@ object Store {
     @Synchronized fun getTrash(context: Context): List<IcbName> =
         read(context).trash.toList()
 
-    @Synchronized fun addName(context: Context, value: String): Boolean {
+    @Synchronized fun addName(context: Context, value: String, targetGroupId: String = getDefaultCaptureGroupId(context)): Boolean {
         if (value.isEmpty()) {
             recordRecent(context, value, "failed")
             return false
@@ -256,7 +273,8 @@ object Store {
             return false
         }
         val before = encode(state)
-        state.names.add(IcbName(UUID.randomUUID().toString(), value, UNCATEGORIZED, System.currentTimeMillis()))
+        val safeGroupId = state.groups.firstOrNull { it.id == targetGroupId }?.id ?: UNCATEGORIZED
+        state.names.add(0, IcbName(UUID.randomUUID().toString(), value, safeGroupId, System.currentTimeMillis()))
         state.recent.add(IcbRecent(value, System.currentTimeMillis(), "saved"))
         while (state.recent.size > RECENT_LIMIT) state.recent.removeAt(0)
         addAutomaticBackup(context, before)
@@ -265,12 +283,13 @@ object Store {
         return true
     }
 
-    @Synchronized fun addNames(context: Context, values: List<String>): Int {
+    @Synchronized fun addNames(context: Context, values: List<String>, targetGroupId: String = getDefaultCaptureGroupId(context)): Int {
         var added = 0
         mutate(context) { state ->
-            values.forEach { value ->
+            val safeGroupId = state.groups.firstOrNull { it.id == targetGroupId }?.id ?: UNCATEGORIZED
+            values.asReversed().forEach { value ->
                 if (value.isNotEmpty() && state.names.none { it.value == value }) {
-                    state.names.add(IcbName(UUID.randomUUID().toString(), value, UNCATEGORIZED, System.currentTimeMillis()))
+                    state.names.add(0, IcbName(UUID.randomUUID().toString(), value, safeGroupId, System.currentTimeMillis()))
                     state.recent.add(IcbRecent(value, System.currentTimeMillis(), "saved"))
                     added++
                 } else if (value.isNotEmpty()) {
@@ -436,7 +455,15 @@ object Store {
     @Synchronized fun exportJson(context: Context): String = encode(read(context))
 
     @Synchronized fun previewImportNames(raw: String): List<String>? {
-        return try { decode(raw).names.map { it.value } } catch (_: Exception) { null }
+        return try {
+            val trimmed = raw.trimStart()
+            if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return null
+            val root = if (trimmed.startsWith("{")) JSONObject(raw) else null
+            if (root != null && root.optJSONArray("names") == null &&
+                root.optJSONArray("names_json") == null && root.optString("names_json", "").isEmpty()
+            ) return null
+            decode(raw).names.map { it.value }
+        } catch (_: Exception) { null }
     }
 
     @Synchronized fun importJson(context: Context, raw: String, replace: Boolean): Boolean =
