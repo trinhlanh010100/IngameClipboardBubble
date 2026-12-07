@@ -209,8 +209,12 @@ class BubbleService : Service() {
         layoutParams?.let { params ->
             params.width = (size * density).toInt()
             params.height = (size * density).toInt()
-            if (!settings.contains(KEY_BUBBLE_X)) {
+            if (!settings.contains(KEY_BUBBLE_X) || !settings.contains(KEY_BUBBLE_Y)) {
                 params.x = (resources.displayMetrics.widthPixels - params.width - 12 * density).toInt()
+                params.y = (resources.displayMetrics.heightPixels * 0.35f).toInt()
+            } else {
+                params.x = settings.getInt(KEY_BUBBLE_X, params.x)
+                params.y = settings.getInt(KEY_BUBBLE_Y, params.y)
             }
             try { bubble?.let { windowManager.updateViewLayout(it, params) } } catch (_: Exception) {}
         }
