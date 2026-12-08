@@ -69,6 +69,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refreshList()
+        if (::statusSummary.isInitialized && ::statusDetails.isInitialized) refreshStatusPanel()
     }
 
     private fun buildScreen() {
@@ -767,8 +768,10 @@ class MainActivity : Activity() {
             root.postDelayed({ refreshStatusPanel() }, 500)
         }, weightParams())
         statusDetails.addView(actions)
-        if (Build.VERSION.SDK_INT >= 33 && !notificationGranted) {
-            statusDetails.addView(actionButton("Cấp quyền thông báo") { requestNotificationPermissionIfNeeded() })
+        if (Build.VERSION.SDK_INT >= 33) {
+            statusDetails.addView(actionButton("Quản lý quyền thông báo") {
+                openNotificationSettings()
+            })
         }
     }
 
@@ -1681,6 +1684,20 @@ class MainActivity : Activity() {
             }
         }
         dialog.show()
+    }
+
+    private fun openNotificationSettings() {
+        if (Build.VERSION.SDK_INT < 33) {
+            toast("Android phiên bản này không yêu cầu quyền thông báo riêng.")
+            return
+        }
+        try {
+            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            })
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
     }
 
     private fun requestNotificationPermissionIfNeeded() {
