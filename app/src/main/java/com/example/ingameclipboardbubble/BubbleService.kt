@@ -457,6 +457,8 @@ class BubbleService : Service() {
         const val KEY_BUBBLE_HAPTIC = "bubble_haptic"
         const val KEY_QUICK_PANEL_AUTO_HIDE = "quick_panel_auto_hide"
         const val KEY_QUICK_PANEL_AUTO_HIDE_SECONDS = "quick_panel_auto_hide_seconds"
+        const val KEY_QUICK_PANEL_X = "quick_panel_x"
+        const val KEY_QUICK_PANEL_Y = "quick_panel_y"
         const val LONG_PRESS_MANAGER = "manager"
         const val LONG_PRESS_QUICK = "quick"
         const val EXTRA_OPEN_QUICK_PANEL = "open_quick_panel"
