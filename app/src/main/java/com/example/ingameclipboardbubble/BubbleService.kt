@@ -212,8 +212,8 @@ class BubbleService : Service() {
                     container.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 }
                 captureClipboardWithoutFocus()
-                if (isCollapsed) expandBubble()
             }
+            if (isCollapsed) expandBubble()
         }
 
         container.setOnTouchListener { _, event ->
@@ -257,6 +257,8 @@ class BubbleService : Service() {
                             saveBubblePosition(params)
                             if (!isCollapsed) scheduleAutomaticVisualTimers()
                         }
+                    } else if (event.action == MotionEvent.ACTION_CANCEL) {
+                        hideDismissTarget()
                     }
                     if (event.action == MotionEvent.ACTION_UP && !moved) {
                         mainHandler.removeCallbacks(autoCollapse)
@@ -279,7 +281,7 @@ class BubbleService : Service() {
         try {
             windowManager.addView(container, params)
             if (getMode() == MODE_EDGE) collapseBubble()
-            else scheduleAutomaticVisualTimers()
+            scheduleAutomaticVisualTimers()
         } catch (_: Exception) {
             bubble = null
             stopSelf()
@@ -309,7 +311,7 @@ class BubbleService : Service() {
         mainHandler.removeCallbacks(autoDim)
         mainHandler.removeCallbacks(autoHideBubble)
         bubble?.alpha = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).getInt(KEY_BUBBLE_OPACITY, 100).coerceIn(30, 100) / 100f
-        bubble?.visibility = View.VISIBLE
+        bubble?.visibility = if (getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).getBoolean(KEY_BUBBLE_HIDDEN, false)) View.GONE else View.VISIBLE
     }
 
     private fun scheduleAutomaticVisualTimers() {
