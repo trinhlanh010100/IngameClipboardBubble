@@ -1,0 +1,319 @@
+package com.example.ingameclipboardbubble
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+
+/**
+ * Non-focusable-by-default quick panel. It stays above the game without
+ * taking input focus; focus is requested only after the user taps Search.
+ */
+class QuickPanelOverlay(
+    private val context: Context,
+    private val windowManager: WindowManager,
+    private val onDismiss: () -> Unit
+) {
+    private val density = context.resources.displayMetrics.density
+    private fun dp(value: Int) = (value * density).toInt()
+    private val prefs by lazy { context.getSharedPreferences(BubbleService.VISUAL_PREFS, Context.MODE_PRIVATE) }
+    private var root: LinearLayout? = null
+    private var params: WindowManager.LayoutParams? = null
+    private var searchInput: EditText? = null
+    private var expanded = false
+    private var filter = FILTER_ALL
+    private var query = ""
+    private var searchFocused = false
+
+    private val dark: Boolean
+        get() = when (prefs.getString(BubbleService.KEY_APP_THEME, BubbleService.THEME_LIGHT)) {
+            BubbleService.THEME_DARK -> true
+            BubbleService.THEME_SYSTEM -> (context.resources.configuration.uiMode and 0x30) == 0x20
+            else -> false
+        }
+    private val surface get() = if (dark) 0xFF182333.toInt() else Color.WHITE
+    private val secondarySurface get() = if (dark) 0xFF243247.toInt() else 0xFFF1F4F8.toInt()
+    private val primary get() = if (dark) 0xFFF4F7FB.toInt() else 0xFF182235.toInt()
+    private val secondary get() = if (dark) 0xFFB0BDCC.toInt() else 0xFF667085.toInt()
+    private val accent = 0xFF356AE6.toInt()
+
+    fun show() {
+        if (root != null) return
+        expanded = false
+        render()
+    }
+
+    fun dismiss() {
+        hideKeyboard()
+        root?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        root = null
+        params = null
+        onDismiss()
+    }
+
+    fun collapseOrDismiss() {
+        if (expanded) {
+            hideKeyboard()
+            expanded = false
+            render()
+        } else dismiss()
+    }
+
+    private fun render() {
+        val panel = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(12))
+            background = rounded(surface, dp(18))
+            elevation = dp(16).toFloat()
+        }
+        root?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        root = panel
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val title = TextView(context).apply {
+            text = if (expanded) "ICB · Tác vụ nhanh" else "ICB Quick"
+            textSize = 16f
+            setTextColor(primary)
+            setTypeface(null, Typeface.BOLD)
+        }
+        header.addView(title, LinearLayout.LayoutParams(0, dp(42), 1f))
+        header.addView(actionText(if (expanded) "Thu nhỏ" else "Mở rộng") {
+            if (expanded) {
+                hideKeyboard()
+                expanded = false
+                render()
+            } else {
+                expanded = true
+                render()
+            }
+        })
+        header.addView(actionText("×") { collapseOrDismiss() })
+        panel.addView(header)
+
+        if (!expanded) {
+            val hint = TextView(context).apply {
+                text = "Chọn chức năng · Không rời game"
+                textSize = 12f
+                setTextColor(secondary)
+                setPadding(0, 0, 0, dp(10))
+            }
+            panel.addView(hint)
+            val actions = listOf(
+                "Tìm tên" to FILTER_ALL,
+                "Yêu thích" to FILTER_FAVORITES,
+                "Danh sách" to FILTER_ALL,
+                "Gần đây" to FILTER_RECENT
+            )
+            actions.chunked(2).forEach { rowItems ->
+                val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+                rowItems.forEach { (label, selectedFilter) ->
+                    val item = actionText(label) {
+                        filter = selectedFilter
+                        expanded = true
+                        render()
+                        if (label == "Tìm tên") focusSearch()
+                    }
+                    row.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                        marginEnd = dp(5)
+                    })
+                }
+                panel.addView(row)
+            }
+        } else {
+            val search = EditText(context).apply {
+                hint = "Tìm tên hoặc ghi chú..."
+                textSize = 14f
+                setTextColor(primary)
+                setHintTextColor(secondary)
+                singleLine = true
+                imeOptions = EditorInfo.IME_ACTION_SEARCH
+                isFocusable = false
+                isFocusableInTouchMode = false
+                setPadding(dp(10), 0, dp(10), 0)
+                background = rounded(secondarySurface, dp(10))
+                setText(query)
+                setOnClickListener { focusSearch() }
+                setOnEditorActionListener { _, actionId, _ ->
+                    if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                        query = text?.toString().orEmpty()
+                        hideKeyboard()
+                        render()
+                        true
+                    } else false
+                }
+            }
+            searchInput = search
+            panel.addView(search, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(8) })
+
+            val filters = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            listOf("Tất cả" to FILTER_ALL, "Yêu thích" to FILTER_FAVORITES, "Gần đây" to FILTER_RECENT)
+                .forEach { (label, value) ->
+                    filters.addView(actionText(label) {
+                        filter = value
+                        render()
+                    }, LinearLayout.LayoutParams(0, dp(38), 1f))
+                }
+            panel.addView(filters)
+
+            val scroll = ScrollView(context)
+            val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            val entries = Store.getEntries(context)
+            val recentValues = Store.getRecent(context).asReversed().map { it.value }.distinct()
+            val filtered = when (filter) {
+                FILTER_FAVORITES -> entries.filter { it.favorite }
+                FILTER_RECENT -> entries.filter { it.value in recentValues }.sortedBy { recentValues.indexOf(it.value) }
+                else -> entries
+            }.filter { it.value.contains(query, ignoreCase = true) || it.note.contains(query, ignoreCase = true) }
+
+            if (filtered.isEmpty()) {
+                list.addView(TextView(context).apply {
+                    text = if (query.isEmpty()) "Chưa có tên trong mục này." else "Không tìm thấy tên phù hợp."
+                    setTextColor(secondary)
+                    textSize = 13f
+                    setPadding(dp(8), dp(18), dp(8), dp(18))
+                })
+            } else {
+                filtered.take(80).forEach { entry ->
+                    val row = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(8), dp(5), dp(4), dp(5))
+                        background = rounded(secondarySurface, dp(10))
+                    }
+                    val nameColumn = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+                    nameColumn.addView(TextView(context).apply {
+                        text = entry.value
+                        textSize = 14f
+                        setTextColor(primary)
+                        maxLines = 1
+                    })
+                    if (entry.note.isNotEmpty()) nameColumn.addView(TextView(context).apply {
+                        text = entry.note
+                        textSize = 11f
+                        setTextColor(secondary)
+                        maxLines = 1
+                    })
+                    row.addView(nameColumn, LinearLayout.LayoutParams(0, -2, 1f))
+                    row.addView(actionText(if (entry.favorite) "★" else "☆") {
+                        Store.toggleFavorite(context, entry.id)
+                        render()
+                    })
+                    row.addView(actionText("Sao chép") { copyName(entry.value) })
+                    list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
+                }
+            }
+            scroll.addView(list)
+            panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(270)))
+            panel.addView(TextView(context).apply {
+                text = "${filtered.size} tên · Chạm Sao chép để đưa tên vào clipboard"
+                textSize = 11f
+                setTextColor(secondary)
+                setPadding(dp(2), dp(7), dp(2), 0)
+            })
+        }
+
+        val width = if (expanded) (context.resources.displayMetrics.widthPixels - dp(28)).coerceAtMost(dp(420)) else dp(292)
+        val height = if (expanded) dp(440) else WindowManager.LayoutParams.WRAP_CONTENT
+        val lp = params ?: WindowManager.LayoutParams(
+            width, height,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = dp(72)
+        }
+        lp.width = width
+        lp.height = height
+        params = lp
+        try {
+            if (panel.parent == null) windowManager.addView(panel, lp)
+        } catch (_: Exception) {
+            root = null
+            Toast.makeText(context, "Không thể hiển thị cửa sổ ICB. Hãy kiểm tra quyền hiển thị trên ứng dụng khác.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun focusSearch() {
+        val input = searchInput ?: return
+        val lp = params ?: return
+        lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+        try { root?.let { windowManager.updateViewLayout(it, lp) } } catch (_: Exception) {}
+        input.isFocusableInTouchMode = true
+        input.isFocusable = true
+        input.requestFocus()
+        searchFocused = true
+        input.post {
+            (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+                .showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+
+    private fun hideKeyboard() {
+        if (!searchFocused) return
+        val input = searchInput
+        try {
+            input?.let {
+                (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+                    .hideSoftInputFromWindow(it.windowToken, 0)
+            }
+        } catch (_: Exception) {}
+        searchFocused = false
+        params?.let { lp ->
+            lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            try { root?.let { windowManager.updateViewLayout(it, lp) } } catch (_: Exception) {}
+        }
+    }
+
+    private fun copyName(value: String) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("ICB", value))
+        Toast.makeText(context, "Đã sao chép tên", Toast.LENGTH_SHORT).show()
+        context.sendBroadcast(
+            android.content.Intent(BubbleService.ACTION_CAPTURE_RESULT)
+                .setPackage(context.packageName)
+                .putExtra(BubbleService.EXTRA_CAPTURE_STATUS, BubbleService.STATUS_COPIED)
+        )
+    }
+
+    private fun actionText(label: String, action: () -> Unit): TextView =
+        TextView(context).apply {
+            text = label
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(primary)
+            setPadding(dp(7), dp(6), dp(7), dp(6))
+            background = rounded(secondarySurface, dp(10))
+            isClickable = true
+            isFocusable = false
+            setOnClickListener { action() }
+        }
+
+    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = radius.toFloat()
+    }
+
+    companion object {
+        private const val FILTER_ALL = "all"
+        private const val FILTER_FAVORITES = "favorites"
+        private const val FILTER_RECENT = "recent"
+    }
+}
