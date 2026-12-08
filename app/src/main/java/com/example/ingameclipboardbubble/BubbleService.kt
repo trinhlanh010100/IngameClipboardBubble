@@ -33,7 +33,7 @@ class BubbleService : Service() {
     private var bubbleLabel: TextView? = null
     private var statusLed: View? = null
     private var layoutParams: WindowManager.LayoutParams? = null
-    private val touchSlop by lazy { (12 * resources.displayMetrics.density).toInt() }
+    private val touchSlop by lazy { (8 * resources.displayMetrics.density).toInt() }
     private val mainHandler = Handler(Looper.getMainLooper())
     private var isCollapsed = false
     private var expandedWidth = 0
@@ -244,15 +244,15 @@ class BubbleService : Service() {
                     val dy = (event.rawY - downY).toInt()
                     if (abs(dx) > touchSlop || abs(dy) > touchSlop) {
                         moved = true
+                        longPressed = true
+                        handler.removeCallbacks(longPress)
                         handler.removeCallbacks(singleTap)
                         singleTapPending = false
-                        if (longPressed) {
-                            val screenWidth = resources.displayMetrics.widthPixels
-                            val screenHeight = resources.displayMetrics.heightPixels
-                            params.x = (startX + dx).coerceIn(0, (screenWidth - params.width).coerceAtLeast(0))
-                            params.y = (startY + dy).coerceIn(0, (screenHeight - params.height).coerceAtLeast(0))
-                            try { windowManager.updateViewLayout(container, params) } catch (_: Exception) {}
-                        }
+                        val screenWidth = resources.displayMetrics.widthPixels
+                        val screenHeight = resources.displayMetrics.heightPixels
+                        params.x = (startX + dx).coerceIn(0, (screenWidth - params.width).coerceAtLeast(0))
+                        params.y = (startY + dy).coerceIn(0, (screenHeight - params.height).coerceAtLeast(0))
+                        try { windowManager.updateViewLayout(container, params) } catch (_: Exception) {}
                     }
                     true
                 }
@@ -320,8 +320,8 @@ class BubbleService : Service() {
     private fun scheduleAutoCollapse() {
         mainHandler.removeCallbacks(autoCollapse)
         if (getMode() != MODE_SMART && getMode() != MODE_EDGE) return
-        val seconds = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).getInt(KEY_SMART_DELAY_SECONDS, 10).coerceIn(2, 10)
-        mainHandler.postDelayed(autoCollapse, seconds * 1000L)
+        val seconds = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).getInt(KEY_SMART_DELAY_SECONDS, 10).coerceIn(0, 60)
+        if (seconds > 0) mainHandler.postDelayed(autoCollapse, seconds * 1000L)
     }
 
     private fun collapseBubble() {
@@ -334,19 +334,34 @@ class BubbleService : Service() {
         saveBubblePosition(params)
         isCollapsed = true
         mainHandler.removeCallbacks(autoCollapse)
-        params.width = dp(30)
-        params.height = dp(58)
+        val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
+        val compact = prefs.getBoolean(KEY_EDGE_HIDE_ENABLED, false)
+        params.width = dp(if (compact) 14 else 30)
+        params.height = dp(if (compact) 52 else 58)
         val screenWidth = resources.displayMetrics.widthPixels
-        params.x = if (params.x + expandedWidth / 2 < screenWidth / 2) 0 else (screenWidth - params.width).coerceAtLeast(0)
-        bubbleLabel?.text = if (params.x == 0) "›" else "‹"
+        val preferredSide = prefs.getString(KEY_COLLAPSE_EDGE, EDGE_AUTO) ?: EDGE_AUTO
+        val goLeft = when (preferredSide) {
+            EDGE_LEFT -> true
+            EDGE_RIGHT -> false
+            else -> params.x + expandedWidth / 2 < screenWidth / 2
+        }
+        params.x = if (goLeft) 0 else (screenWidth - params.width).coerceAtLeast(0)
+        bubbleLabel?.text = if (compact) "" else if (goLeft) "›" else "‹"
         try { windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
     }
 
     private fun snapCollapsedToEdge() {
         val params = layoutParams ?: return
         val screenWidth = resources.displayMetrics.widthPixels
-        params.x = if (params.x + params.width / 2 < screenWidth / 2) 0 else (screenWidth - params.width).coerceAtLeast(0)
-        bubbleLabel?.text = if (params.x == 0) "›" else "‹"
+        val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
+        val preferredSide = prefs.getString(KEY_COLLAPSE_EDGE, EDGE_AUTO) ?: EDGE_AUTO
+        val goLeft = when (preferredSide) {
+            EDGE_LEFT -> true
+            EDGE_RIGHT -> false
+            else -> params.x + params.width / 2 < screenWidth / 2
+        }
+        params.x = if (goLeft) 0 else (screenWidth - params.width).coerceAtLeast(0)
+        bubbleLabel?.text = if (prefs.getBoolean(KEY_EDGE_HIDE_ENABLED, false)) "" else if (goLeft) "›" else "‹"
         try { bubble?.let { windowManager.updateViewLayout(it, params) } } catch (_: Exception) {}
     }
 
@@ -377,7 +392,11 @@ class BubbleService : Service() {
         } else settings.getString(KEY_BUBBLE_ICON, "▣") ?: "▣"
         statusLed?.visibility = if (settings.getBoolean(KEY_LED_ENABLED, true)) View.VISIBLE else View.GONE
         if (isCollapsed) {
-            layoutParams?.let { it.width = dp(30); it.height = dp(58) }
+            layoutParams?.let {
+                val compact = settings.getBoolean(KEY_EDGE_HIDE_ENABLED, false)
+                it.width = dp(if (compact) 14 else 30)
+                it.height = dp(if (compact) 52 else 58)
+            }
         } else {
             layoutParams?.let { it.width = expandedWidth; it.height = expandedHeight }
         }
@@ -467,6 +486,11 @@ class BubbleService : Service() {
         const val KEY_BUBBLE_RUNNING = "bubble_running"
         const val KEY_BUBBLE_MODE = "bubble_mode"
         const val KEY_SMART_DELAY_SECONDS = "smart_delay_seconds"
+        const val KEY_EDGE_HIDE_ENABLED = "edge_hide_enabled"
+        const val KEY_COLLAPSE_EDGE = "collapse_edge"
+        const val EDGE_AUTO = "auto"
+        const val EDGE_LEFT = "left"
+        const val EDGE_RIGHT = "right"
         const val KEY_BUBBLE_SHAPE = "bubble_shape"
         const val KEY_BUBBLE_COLOR = "bubble_color"
         const val KEY_BUBBLE_ICON = "bubble_icon"
