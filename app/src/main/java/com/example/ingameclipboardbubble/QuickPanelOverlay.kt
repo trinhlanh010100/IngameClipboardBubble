@@ -85,7 +85,55 @@ class QuickPanelOverlay(
     }
 
     private fun render() {
-        val panel = LinearLayout(context).apply {
+        val panel = object : LinearLayout(context) {
+            private var edgeStartX = 0f
+            private var edgeStartY = 0f
+            private var trackingEdgeSwipe = false
+            private var completedEdgeSwipe = false
+
+            override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        edgeStartX = event.x
+                        edgeStartY = event.y
+                        trackingEdgeSwipe = event.x <= dp(28)
+                        completedEdgeSwipe = false
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (trackingEdgeSwipe && !completedEdgeSwipe) {
+                            val dx = event.x - edgeStartX
+                            val dy = event.y - edgeStartY
+                            if (dx >= dp(48) && dx > kotlin.math.abs(dy) * 1.25f) {
+                                completedEdgeSwipe = true
+                                return true
+                            }
+                            if (kotlin.math.abs(dy) >= dp(18) && kotlin.math.abs(dy) > dx) {
+                                trackingEdgeSwipe = false
+                            }
+                        }
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (!completedEdgeSwipe) trackingEdgeSwipe = false
+                    }
+                }
+                return super.onInterceptTouchEvent(event)
+            }
+
+            override fun onTouchEvent(event: MotionEvent): Boolean {
+                if (completedEdgeSwipe) {
+                    if (event.actionMasked == MotionEvent.ACTION_UP) {
+                        completedEdgeSwipe = false
+                        trackingEdgeSwipe = false
+                        collapseOrDismiss()
+                    } else if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                        completedEdgeSwipe = false
+                        trackingEdgeSwipe = false
+                    }
+                    return true
+                }
+                return super.onTouchEvent(event)
+            }
+        }.apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(12))
             background = rounded(surface, dp(18))
