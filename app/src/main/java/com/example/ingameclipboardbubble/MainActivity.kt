@@ -109,6 +109,7 @@ class MainActivity : Activity() {
 
     private fun buildScreen() {
         root = LinearLayout(this).apply {
+            setBackgroundColor(themeColor(0xFFFFFFFF.toInt()))
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(10), dp(16), dp(8))
         }
@@ -245,6 +246,8 @@ class MainActivity : Activity() {
         gravity = Gravity.CENTER
         maxLines = 2
         setPadding(dp(6), dp(4), dp(6), dp(4))
+        backgroundTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()))
+        setTextColor(android.graphics.Color.WHITE)
         setOnClickListener { action() }
     }
 
