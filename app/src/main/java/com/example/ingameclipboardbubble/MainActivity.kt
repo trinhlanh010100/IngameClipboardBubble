@@ -1533,14 +1533,14 @@ class MainActivity : Activity() {
                             .setNegativeButton("Hủy", null)
                             .setPositiveButton("Lưu") { _, _ ->
                                 val seconds = input.text.toString().toLongOrNull()
-                                if (seconds == null || seconds < 0 || seconds > Int.MAX_VALUE.toLong()) toast("Nhập từ 0 đến 2147483647 giây.")
+                                if (seconds == null || seconds < 0 || seconds > Int.MAX_VALUE.toLong()) toast("Nhập số giây từ 0 trở lên, hoặc dùng Không giới hạn.")
                                 else saveSmartDelay(seconds.toInt())
                             }.show()
                     } else saveSmartDelay(values[which])
                     dialog.dismiss()
                 }.setNegativeButton("Hủy", null).show()
         })
-        info("Thời gian tự thu gọn không còn giới hạn 10 giây: có thể chọn nhiều phút/giờ, tự nhập tối đa 7 ngày hoặc chọn Không giới hạn. Thời gian này độc lập với tự làm mờ và tự ẩn.")
+        info("Thời gian tự thu gọn không còn giới hạn 10 giây: có thể chọn nhiều phút/giờ, tự nhập thời gian dài hoặc chọn Không giới hạn. Thời gian này độc lập với tự làm mờ và tự ẩn.")
 
         section("KIỂU DÁNG BONG BÓNG")
         listContainer.addView(actionButton("Hình dạng: " + when (shape) {
@@ -1595,7 +1595,7 @@ class MainActivity : Activity() {
             isChecked = settings.getBoolean(BubbleService.KEY_AUTO_DIM_ENABLED, false)
         }
         listContainer.addView(autoDim)
-        listContainer.addView(actionButton("Thời gian làm mờ: ${settings.getInt(BubbleService.KEY_AUTO_DIM_SECONDS, 30)} giây") {
+        listContainer.addView(actionButton("Thời gian làm mờ: " + formatDuration(settings.getInt(BubbleService.KEY_AUTO_DIM_SECONDS, 30))) {
             chooseSeconds("Chọn thời gian tự làm mờ", settings.getInt(BubbleService.KEY_AUTO_DIM_SECONDS, 30)) {
                 settings.edit().putInt(BubbleService.KEY_AUTO_DIM_SECONDS, it).apply()
                 sendSettingsChanged()
@@ -1608,7 +1608,7 @@ class MainActivity : Activity() {
             isChecked = settings.getBoolean(BubbleService.KEY_AUTO_HIDE_BUBBLE_ENABLED, false)
         }
         listContainer.addView(autoHide)
-        listContainer.addView(actionButton("Thời gian tự ẩn: ${settings.getInt(BubbleService.KEY_AUTO_HIDE_BUBBLE_SECONDS, 300)} giây") {
+        listContainer.addView(actionButton("Thời gian tự ẩn: " + formatDuration(settings.getInt(BubbleService.KEY_AUTO_HIDE_BUBBLE_SECONDS, 300))) {
             chooseSeconds("Chọn thời gian tự ẩn", settings.getInt(BubbleService.KEY_AUTO_HIDE_BUBBLE_SECONDS, 300)) {
                 settings.edit().putInt(BubbleService.KEY_AUTO_HIDE_BUBBLE_SECONDS, it).apply()
                 sendSettingsChanged()
