@@ -375,9 +375,12 @@ class MainActivity : Activity() {
             val row = quickRows.getChildAt(quickRows.childCount - 1) as LinearLayout
             quickActions.getOrNull(index)?.let { row.addView(actionButton(it.first, it.second), weightParams()) }
         }
-        if (quickRows.childCount == 0) quickRows.addView(LinearLayout(this))
-        val lastQuickRow = quickRows.getChildAt(quickRows.childCount - 1) as LinearLayout
-        while (lastQuickRow.childCount < 3) lastQuickRow.addView(View(this), weightParams())
+        if (quickOrder.isNotEmpty()) {
+            val lastQuickRow = quickRows.getChildAt(quickRows.childCount - 1) as LinearLayout
+            while (lastQuickRow.childCount < 3) lastQuickRow.addView(View(this), weightParams())
+        } else {
+            quickRows.visibility = View.GONE
+        }
         val customizeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         customizeRow.addView(actionButton("⚙ Tùy chỉnh thao tác nhanh") { customizeQuickActions() }, weightParams())
         customizeRow.addView(View(this), weightParams())
@@ -719,14 +722,14 @@ class MainActivity : Activity() {
             }
             .setNeutralButton("Sắp xếp thứ tự") { _, _ ->
                 prefs.edit().putString("enabled", enabled.sorted().joinToString(",")).apply()
-                showQuickActionOrder(enabled.toList())
+                showQuickActionOrder(enabled.sorted())
             }
             .setNegativeButton("Mặc định") { _, _ ->
                 prefs.edit().putString("enabled", "0,1,2").putString("order", "0,1,2").apply()
                 refreshList()
             }
             .setPositiveButton("Lưu") { _, _ ->
-                val previous = (prefs.getString("order", "0,1,2,3,4") ?: "0,1,2,3,4")
+                val previous = (prefs.getString("order", "0,1,2") ?: "0,1,2")
                     .split(",").mapNotNull { it.toIntOrNull() }
                 val order = (previous.filter { it in enabled } + enabled.filter { it !in previous }.sorted())
                 prefs.edit().putString("enabled", enabled.sorted().joinToString(","))
