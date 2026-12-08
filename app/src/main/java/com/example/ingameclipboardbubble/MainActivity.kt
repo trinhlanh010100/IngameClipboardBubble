@@ -1534,6 +1534,23 @@ class MainActivity : Activity() {
                     dialog.dismiss()
                 }.setNegativeButton("Hủy", null).show()
         })
+        val iconValues = arrayOf("▣", "ICB", "✦", "●")
+        val iconLabels = arrayOf("Clipboard", "Chữ ICB", "Ngôi sao", "Chấm tròn")
+        val currentIcon = settings.getString(BubbleService.KEY_BUBBLE_ICON, "▣") ?: "▣"
+        listContainer.addView(actionButton("Biểu tượng: " + (iconLabels.getOrNull(iconValues.indexOf(currentIcon)) ?: "Clipboard")) {
+            AlertDialog.Builder(this).setTitle("Chọn biểu tượng bong bóng")
+                .setSingleChoiceItems(iconLabels, iconValues.indexOf(currentIcon).coerceAtLeast(0)) { dialog, which ->
+                    settings.edit().putString(BubbleService.KEY_BUBBLE_ICON, iconValues[which]).apply()
+                    sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
+                    dialog.dismiss()
+                    refreshList()
+                }.setNegativeButton("Hủy", null).show()
+        })
+        val ledEnabled = CheckBox(this).apply {
+            text = "Hiển thị đèn LED trạng thái độc lập"
+            isChecked = settings.getBoolean(BubbleService.KEY_LED_ENABLED, true)
+        }
+        listContainer.addView(ledEnabled)
         info("Đèn LED trạng thái độc lập với màu nền: xanh lá = đã lưu, vàng = trùng, đỏ = thất bại, xanh dương = chờ/sẵn sàng.")
 
         section("HỒ SƠ SỬ DỤNG NHANH")
@@ -1643,6 +1660,7 @@ class MainActivity : Activity() {
                 .putBoolean(BubbleService.KEY_TOUCH_GUARD, touchGuard.isChecked)
                 .putBoolean(BubbleService.KEY_ONE_HAND, oneHand.isChecked)
                 .putBoolean(BubbleService.KEY_BUBBLE_HAPTIC, haptic.isChecked)
+                .putBoolean(BubbleService.KEY_LED_ENABLED, ledEnabled.isChecked)
                 .apply()
             sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
             toast("Đã áp dụng cài đặt bong bóng.")
