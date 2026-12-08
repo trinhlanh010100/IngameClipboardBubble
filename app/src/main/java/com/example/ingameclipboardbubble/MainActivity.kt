@@ -1495,7 +1495,7 @@ class MainActivity : Activity() {
                     refreshList()
                 }.setNegativeButton("Hủy", null).show()
         })
-        info("Thao tác mới: chạm 1 lần để thu thập clipboard; chạm nhanh 2 lần để mở bảng tác vụ nổi mà không vào ứng dụng; nhấn giữ để mở ứng dụng chính. Bảng tác vụ có dạng nhỏ và có thể mở rộng. Chế độ Thủ công: chạm đèn LED nhỏ để thu gọn bong bóng.")
+        info("Thao tác mới: chạm 1 lần để thu thập clipboard; chạm nhanh 2 lần để mở bảng tác vụ nổi mà không vào ứng dụng; nhấn giữ để mở ứng dụng chính. Bảng tác vụ có dạng nhỏ và có thể mở rộng.")
 
         section("KIỂU DÁNG BONG BÓNG")
         listContainer.addView(actionButton("Hình dạng: " + when (shape) {
