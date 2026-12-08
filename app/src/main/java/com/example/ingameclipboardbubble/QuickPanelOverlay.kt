@@ -141,7 +141,7 @@ class QuickPanelOverlay(
                 textSize = 14f
                 setTextColor(primary)
                 setHintTextColor(secondary)
-                singleLine = true
+                setSingleLine(true)
                 imeOptions = EditorInfo.IME_ACTION_SEARCH
                 isFocusable = false
                 isFocusableInTouchMode = false
