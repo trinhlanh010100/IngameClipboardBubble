@@ -1648,10 +1648,12 @@ class MainActivity : Activity() {
         listContainer.addView(actionButton("Cạnh thu gọn: " + when (settings.getString(BubbleService.KEY_COLLAPSE_EDGE, BubbleService.EDGE_AUTO)) {
             BubbleService.EDGE_LEFT -> "Trái"
             BubbleService.EDGE_RIGHT -> "Phải"
+            BubbleService.EDGE_TOP -> "Trên"
+            BubbleService.EDGE_BOTTOM -> "Dưới"
             else -> "Tự động theo vị trí"
         }) {
-            val labels = arrayOf("Tự động theo vị trí", "Cạnh trái", "Cạnh phải")
-            val values = arrayOf(BubbleService.EDGE_AUTO, BubbleService.EDGE_LEFT, BubbleService.EDGE_RIGHT)
+            val labels = arrayOf("Tự động theo vị trí", "Cạnh trái", "Cạnh phải", "Cạnh trên", "Cạnh dưới")
+            val values = arrayOf(BubbleService.EDGE_AUTO, BubbleService.EDGE_LEFT, BubbleService.EDGE_RIGHT, BubbleService.EDGE_TOP, BubbleService.EDGE_BOTTOM)
             AlertDialog.Builder(this).setTitle("Chọn cạnh thu gọn")
                 .setSingleChoiceItems(labels, values.indexOf(settings.getString(BubbleService.KEY_COLLAPSE_EDGE, BubbleService.EDGE_AUTO)).coerceAtLeast(0)) { dialog, which ->
                     settings.edit().putString(BubbleService.KEY_COLLAPSE_EDGE, values[which]).apply()
