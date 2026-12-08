@@ -316,8 +316,14 @@ class BubbleService : Service() {
         cancelAutomaticVisualTimers()
         val p = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
         if (getMode() == MODE_SMART || getMode() == MODE_EDGE) scheduleAutoCollapse()
-        if (p.getBoolean(KEY_AUTO_DIM_ENABLED, false)) mainHandler.postDelayed(autoDim, p.getInt(KEY_AUTO_DIM_SECONDS, 30).coerceAtLeast(1) * 1000L)
-        if (p.getBoolean(KEY_AUTO_HIDE_BUBBLE_ENABLED, false)) mainHandler.postDelayed(autoHideBubble, p.getInt(KEY_AUTO_HIDE_BUBBLE_SECONDS, 300).coerceAtLeast(1) * 1000L)
+        if (p.getBoolean(KEY_AUTO_DIM_ENABLED, false)) {
+            val seconds = p.getInt(KEY_AUTO_DIM_SECONDS, 30).coerceAtLeast(0)
+            if (seconds > 0) mainHandler.postDelayed(autoDim, seconds * 1000L)
+        }
+        if (p.getBoolean(KEY_AUTO_HIDE_BUBBLE_ENABLED, false)) {
+            val seconds = p.getInt(KEY_AUTO_HIDE_BUBBLE_SECONDS, 300).coerceAtLeast(0)
+            if (seconds > 0) mainHandler.postDelayed(autoHideBubble, seconds * 1000L)
+        }
     }
 
     private fun showDismissTarget() {
@@ -339,9 +345,9 @@ class BubbleService : Service() {
     }
     private fun hideBubbleTemporarily() {
         hideDismissTarget()
+        cancelAutomaticVisualTimers()
         getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).edit().putBoolean(KEY_BUBBLE_HIDDEN, true).apply()
         bubble?.visibility = View.GONE
-        cancelAutomaticVisualTimers()
     }
 
     private fun collapseBubble() {
@@ -413,8 +419,9 @@ class BubbleService : Service() {
             MODE_EDGE -> if (!isCollapsed) collapseBubble()
             MODE_NORMAL -> { isCollapsed = false; layoutParams?.let { it.width = expandedWidth; it.height = expandedHeight }; bubbleLabel?.text = settings.getString(KEY_BUBBLE_ICON, "▣") ?: "▣" }
             MODE_MANUAL -> mainHandler.removeCallbacks(autoCollapse)
-            MODE_SMART -> if (!isCollapsed) scheduleAutomaticVisualTimers()
+            MODE_SMART -> Unit
         }
+        scheduleAutomaticVisualTimers()
         setBubbleColor(lastStatusColor)
     }
 
