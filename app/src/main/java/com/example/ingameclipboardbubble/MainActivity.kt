@@ -882,7 +882,7 @@ class MainActivity : Activity() {
         prefs.edit().putBoolean("first_run_seen", true).apply()
         AlertDialog.Builder(this)
             .setTitle("Chào mừng đến với ICB")
-            .setMessage("Bắt đầu rất đơn giản:\n1. Bật bong bóng và cấp quyền hiển thị nổi.\n2. Trong game, sao chép tên người chơi.\n3. Chạm bóng ICB để lưu tên.\n4. Mở ứng dụng để thấy tên mới cùng nhóm nhận.\n\nNhấn ☰ để mở nhóm, lịch sử, thùng rác, sao lưu và hướng dẫn đầy đủ.")
+            .setMessage("Bắt đầu rất đơn giản:\n1. Bật bong bóng và cấp quyền hiển thị nổi.\n2. Trong game, sao chép tên người chơi.\n3. Chạm ICB 1 lần để thu thập clipboard.\n4. Chạm nhanh 2 lần để mở bảng tác vụ nổi; nhấn giữ để mở ứng dụng chính.\n\nBảng tác vụ có dạng nhỏ, có thể mở rộng và sao chép tên ngay trên game.")
             .setNegativeButton("Để sau", null)
             .setPositiveButton("Xem hướng dẫn") { _, _ -> showPage(PAGE_GUIDE) }
             .show()
