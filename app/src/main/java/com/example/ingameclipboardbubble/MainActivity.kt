@@ -105,11 +105,17 @@ class MainActivity : Activity() {
                 setStroke(dp(1), 0xFFDCE4EF.toInt())
             }
         }
+        statusPanel.addView(TextView(this).apply {
+            text = "TRẠNG THÁI & QUYỀN"
+            textSize = 11f
+            setTextColor(0xFF667085.toInt())
+            setPadding(dp(4), dp(2), dp(4), dp(2))
+        })
         statusSummary = TextView(this).apply {
             textSize = 13f
             setTextColor(0xFF182235.toInt())
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(8), dp(4), dp(8))
+            setPadding(dp(4), dp(7), dp(4), dp(7))
             setOnClickListener {
                 statusExpanded = !statusExpanded
                 statusDetails.visibility = if (statusExpanded) View.VISIBLE else View.GONE
