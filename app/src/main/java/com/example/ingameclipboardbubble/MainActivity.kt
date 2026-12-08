@@ -33,7 +33,8 @@ class MainActivity : Activity() {
     private lateinit var listScroll: ScrollView
     private lateinit var selectionActionContainer: LinearLayout
     private lateinit var searchBox: EditText
-    private lateinit var backButton: Button
+    private lateinit var clearSearchButton: TextView
+    private lateinit var backButton
     private lateinit var statusPanel: LinearLayout
     private lateinit var statusSummary: TextView
     private lateinit var statusDetails: LinearLayout
@@ -131,12 +132,34 @@ class MainActivity : Activity() {
             visibility = View.GONE
         }
         statusPanel.addView(statusDetails)
-        searchBox = EditText(this).apply {
-            hint = "Tìm tên ingame..."
-            setSingleLine(true)
-            addTextChangedListener(SimpleTextWatcher { if (activePage == PAGE_LIST || activePage == PAGE_GUIDE || activePage == PAGE_HISTORY) refreshList() })
+        val searchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        root.addView(searchBox)
+        searchBox = EditText(this).apply {
+            hint = "Tìm tên ingame hoặc ghi chú..."
+            setSingleLine(true)
+            addTextChangedListener(SimpleTextWatcher {
+                clearSearchButton.visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
+                if (activePage == PAGE_LIST || activePage == PAGE_GUIDE || activePage == PAGE_HISTORY) refreshList()
+            })
+        }
+        searchRow.addView(searchBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        clearSearchButton = TextView(this).apply {
+            text = "✕"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            contentDescription = "Xóa nội dung tìm kiếm"
+            minWidth = dp(44)
+            minHeight = dp(48)
+            visibility = View.GONE
+            setOnClickListener {
+                searchBox.text?.clear()
+                searchBox.requestFocus()
+            }
+        }
+        searchRow.addView(clearSearchButton, LinearLayout.LayoutParams(dp(44), dp(48)))
+        root.addView(searchRow)
 
         listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         listScroll = ScrollView(this).apply {
@@ -401,7 +424,8 @@ class MainActivity : Activity() {
         val filtered = all.filter { entry ->
             (selectedGroup == "all" || entry.groupId == selectedGroup) &&
                 (!favoriteOnly || entry.favorite) &&
-                (query.isEmpty() || entry.value.contains(query, ignoreCase = true))
+                (query.isEmpty() || entry.value.contains(query, ignoreCase = true) ||
+                    entry.note.contains(query, ignoreCase = true))
         }
         listContainer.addView(TextView(this).apply {
             text = "Đã lưu: " + all.size + " tên • Đang hiển thị: " + filtered.size
@@ -567,10 +591,15 @@ class MainActivity : Activity() {
                     else -> true
                 }
             }
-            row.addView(TextView(this).apply {
+            val entryTextColumn = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(8), dp(7), dp(4), dp(7))
+            }
+            entryTextColumn.addView(TextView(this).apply {
                 text = String.format("%03d  %s\n%s", visibleIndex + 1, entry.value, groupName)
                 textSize = 15f
-                setPadding(dp(8), dp(12), dp(8), dp(12))
+                setTextColor(0xFF182235.toInt())
+                setPadding(0, dp(3), 0, dp(3))
                 setOnClickListener {
                     if (selectionMode) {
                         if (entry.id in selectedIds) selectedIds.remove(entry.id) else selectedIds.add(entry.id)
@@ -583,11 +612,36 @@ class MainActivity : Activity() {
                     refreshList()
                     true
                 }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            })
+            if (entry.note.isNotEmpty()) {
+                entryTextColumn.addView(TextView(this).apply {
+                    text = "📝 " + entry.note
+                    textSize = 12f
+                    setTextColor(0xFF667085.toInt())
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(0, dp(2), 0, dp(2))
+                    setOnClickListener { promptNote(entry.id, entry.note) }
+                })
+            }
+            row.addView(entryTextColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(TextView(this).apply {
-                text = if (entry.favorite) "★" else ""
-                textSize = 16f
-                setPadding(dp(8), dp(4), dp(8), dp(4))
+                text = if (entry.favorite) "★" else "☆"
+                textSize = 21f
+                gravity = Gravity.CENTER
+                minWidth = dp(44)
+                minHeight = dp(44)
+                setTextColor(if (entry.favorite) 0xFFE0A000.toInt() else 0xFF98A2B3.toInt())
+                contentDescription = if (entry.favorite) "Bỏ yêu thích" else "Thêm yêu thích"
+                isEnabled = !selectionMode
+                alpha = if (selectionMode) 0.4f else 1f
+                setOnClickListener {
+                    if (!selectionMode) {
+                        val changed = Store.toggleFavorite(this@MainActivity, entry.id)
+                        if (changed) toast(if (entry.favorite) "Đã bỏ yêu thích." else "Đã thêm yêu thích.")
+                        refreshList()
+                    }
+                }
             })
             row.addView(TextView(this).apply {
                 text = "⠿"
