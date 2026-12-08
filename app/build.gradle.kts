@@ -15,6 +15,15 @@ android {
         versionName = "3.5.0"
     }
 
+    // Debug APKs are Preview builds so they can be installed alongside the
+    // stable app without replacing its package or touching its private data.
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+        }
+    }
+
     buildFeatures {
         buildConfig = true
     }
