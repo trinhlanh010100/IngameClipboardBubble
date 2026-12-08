@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, 'develop/icb-v1-foundation', 'develop/icb-v2-update', 'feature/icb-3.5-floating-panel', 'feature/icb-3.5.1-clipboard-gestures', 'feature/icb-3.5.2-no-focus-clipboard']
   pull_request:
-    branches: [main, 'archive/icb-v2-build54']
+    branches: [main, 'archive/icb-v2-build54', 'feature/icb-3.5.2-no-focus-clipboard']
   workflow_dispatch:
 
 jobs:
