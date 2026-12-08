@@ -381,16 +381,20 @@ object Store {
         mutate(context) { s ->
             val selected = s.trash.filter { it.id in ids }
             if (selected.isEmpty()) false else {
+                val restoredIds = mutableSetOf<String>()
                 selected.forEach { item ->
                     if (s.names.none { it.value == item.value }) {
                         val safeGroupId = if (s.groups.any { it.id == item.groupId }) item.groupId else UNCATEGORIZED
                         s.names.add(item.copy(groupId = safeGroupId))
                         s.recent.add(IcbRecent(item.value, System.currentTimeMillis(), "restored"))
+                        restoredIds.add(item.id)
+                        count++
                     }
                 }
+                if (restoredIds.isEmpty()) return@mutate false
                 while (s.recent.size > RECENT_LIMIT) s.recent.removeAt(0)
-                s.trash.removeAll { it.id in ids }
-                count = selected.size
+                // Keep duplicate entries in Trash so a restore conflict never destroys data.
+                s.trash.removeAll { it.id in restoredIds }
                 true
             }
         }
@@ -533,8 +537,8 @@ object Store {
     ): Boolean {
         val incoming = try { decode(raw) } catch (_: Exception) { return false }
         if (incoming.groups.none { it.id == UNCATEGORIZED }) return false
-        val chosenNames = incoming.names.filterIndexed { index, _ ->
-            selectedIndexes == null || index in selectedIndexes
+        val chosenNames = incoming.names.filterIndexed { index, item ->
+            (selectedIndexes == null || index in selectedIndexes) && item.value.isNotEmpty()
         }
         if (chosenNames.isEmpty()) return false
         return mutate(context) { current ->
@@ -587,7 +591,9 @@ object Store {
         replace: Boolean,
         selectedIndexes: Set<Int>? = null
     ): Boolean {
-        val chosen = rows.filterIndexed { index, _ -> selectedIndexes == null || index in selectedIndexes }
+        val chosen = rows.filterIndexed { index, row ->
+            (selectedIndexes == null || index in selectedIndexes) && row.value.isNotEmpty()
+        }
         if (chosen.isEmpty()) return false
         return mutate(context) { state ->
             if (replace) state.names.clear()
