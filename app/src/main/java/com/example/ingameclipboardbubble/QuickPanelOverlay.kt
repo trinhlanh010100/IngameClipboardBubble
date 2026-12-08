@@ -12,9 +12,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.HorizontalScrollView
@@ -22,12 +19,10 @@ import android.widget.TextView
 import android.widget.Toast
 import android.os.Handler
 import android.os.Looper
-import android.text.Editable
-import android.text.TextWatcher
 
 /**
- * Non-focusable-by-default quick panel. It stays above the game without
- * taking input focus; focus is requested only after the user taps Search.
+ * Permanently non-focusable quick panel. Text entry and keyboard search are
+ * delegated to MainActivity so the overlay never steals focus from the game.
  */
 class QuickPanelOverlay(
     private val context: Context,
@@ -39,16 +34,11 @@ class QuickPanelOverlay(
     private val prefs by lazy { context.getSharedPreferences(BubbleService.VISUAL_PREFS, Context.MODE_PRIVATE) }
     private var root: LinearLayout? = null
     private var params: WindowManager.LayoutParams? = null
-    private var searchInput: EditText? = null
     private var expanded = false
     private var filter = FILTER_ALL
     private var selectedGroupId: String? = null
-    private var query = ""
-    private var searchFocused = false
     private val panelHandler = Handler(Looper.getMainLooper())
-    private val autoHideRunnable = Runnable {
-        if (!searchFocused) dismiss()
-    }
+    private val autoHideRunnable = Runnable { dismiss() }
 
     private val dark: Boolean
         get() = when (prefs.getString(BubbleService.KEY_APP_THEME, BubbleService.THEME_LIGHT)) {
@@ -70,7 +60,6 @@ class QuickPanelOverlay(
 
     fun dismiss() {
         panelHandler.removeCallbacks(autoHideRunnable)
-        hideKeyboard()
         root?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         root = null
         params = null
@@ -79,7 +68,6 @@ class QuickPanelOverlay(
 
     fun collapseOrDismiss() {
         if (expanded) {
-            hideKeyboard()
             expanded = false
             render()
         } else dismiss()
@@ -189,7 +177,6 @@ class QuickPanelOverlay(
         header.addView(actionText("←") { collapseOrDismiss() })
         header.addView(actionText(if (expanded) "Thu nhỏ" else "Mở rộng") {
             if (expanded) {
-                hideKeyboard()
                 expanded = false
                 render()
             } else {
@@ -209,7 +196,7 @@ class QuickPanelOverlay(
             }
             panel.addView(hint)
             val actions = listOf(
-                "Tìm nội dung" to FILTER_ALL,
+                "Tìm kiếm" to "open_manager",
                 "Yêu thích" to FILTER_FAVORITES,
                 "Danh sách" to FILTER_ALL,
                 "Gần đây" to FILTER_RECENT,
@@ -227,7 +214,6 @@ class QuickPanelOverlay(
                             filter = selectedFilter
                             expanded = true
                             render()
-                            if (label == "Tìm kiếm") focusSearch()
                         }
                     }
                     row.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
@@ -237,35 +223,15 @@ class QuickPanelOverlay(
                 panel.addView(row)
             }
         } else {
-            val search = EditText(context).apply {
-                hint = "Tìm nội dung hoặc ghi chú..."
-                textSize = 14f
-                setTextColor(primary)
-                setHintTextColor(secondary)
-                setSingleLine(true)
-                imeOptions = EditorInfo.IME_ACTION_SEARCH
-                isFocusable = false
-                isFocusableInTouchMode = false
-                setPadding(dp(10), 0, dp(10), 0)
-                background = rounded(secondarySurface, dp(10))
-                setText(query)
-                setOnClickListener { noteInteraction(); focusSearch() }
-                addTextChangedListener(object : TextWatcher {
-                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { noteInteraction() }
-                    override fun afterTextChanged(s: Editable?) {}
-                })
-                setOnEditorActionListener { _, actionId, _ ->
-                    if (actionId == EditorInfo.IME_ACTION_SEARCH) {
-                        query = text?.toString().orEmpty()
-                        hideKeyboard()
-                        render()
-                        true
-                    } else false
-                }
-            }
-            searchInput = search
-            panel.addView(search, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(8) })
+            panel.addView(TextView(context).apply {
+                text = "Để không làm mất focus game, tìm kiếm bằng bàn phím được thực hiện trong ứng dụng chính."
+                textSize = 12f
+                setTextColor(secondary)
+                setPadding(dp(4), dp(4), dp(4), dp(8))
+            })
+            panel.addView(actionText("Tìm kiếm trong ứng dụng chính") {
+                openMainActivity()
+            }, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(8) })
 
             val filterStrip = HorizontalScrollView(context).apply {
                 isHorizontalScrollBarEnabled = false
@@ -303,11 +269,11 @@ class QuickPanelOverlay(
                 FILTER_RECENT -> entries.filter { it.value in recentValues }.sortedBy { recentValues.indexOf(it.value) }
                 FILTER_GROUP -> entries.filter { it.groupId == selectedGroupId }
                 else -> entries
-            }.filter { it.value.contains(query, ignoreCase = true) || it.note.contains(query, ignoreCase = true) }
+            }
 
             if (filtered.isEmpty()) {
                 list.addView(TextView(context).apply {
-                    text = if (query.isEmpty()) "Chưa có nội dung trong mục này." else "Không tìm thấy nội dung phù hợp."
+                    text = "Chưa có nội dung trong mục này."
                     setTextColor(secondary)
                     textSize = 13f
                     setPadding(dp(8), dp(18), dp(8), dp(18))
@@ -414,42 +380,21 @@ class QuickPanelOverlay(
     private fun scheduleAutoHide() {
         panelHandler.removeCallbacks(autoHideRunnable)
         val settings = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
-        if (!settings.getBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, false) || searchFocused) return
+        if (!settings.getBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, false)) return
         val seconds = settings.getInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, 30).coerceIn(10, 120)
         panelHandler.postDelayed(autoHideRunnable, seconds * 1000L)
     }
 
-    private fun focusSearch() {
-        val input = searchInput ?: return
-        val lp = params ?: return
-        lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
-        try { root?.let { windowManager.updateViewLayout(it, lp) } } catch (_: Exception) {}
-        input.isFocusableInTouchMode = true
-        input.isFocusable = true
-        input.requestFocus()
-        searchFocused = true
-        input.post {
-            (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
-                .showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
-        }
-    }
-
-    private fun hideKeyboard() {
-        if (!searchFocused) return
-        val input = searchInput
-        query = input?.text?.toString().orEmpty()
+    private fun openMainActivity() {
+        dismiss()
         try {
-            input?.let {
-                (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
-                    .hideSoftInputFromWindow(it.windowToken, 0)
-            }
-        } catch (_: Exception) {}
-        searchFocused = false
-        params?.let { lp ->
-            lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-            try { root?.let { windowManager.updateViewLayout(it, lp) } } catch (_: Exception) {}
+            context.startActivity(
+                Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            )
+        } catch (_: Exception) {
+            Toast.makeText(context, "Không thể mở ứng dụng chính.", Toast.LENGTH_SHORT).show()
         }
-        scheduleAutoHide()
     }
 
     private fun copyName(value: String) {
