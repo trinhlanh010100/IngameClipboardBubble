@@ -2,7 +2,7 @@ name: Build Ingame Clipboard Bubble APK
 
 on:
   push:
-    branches: [main, 'develop/icb-v1-foundation', 'develop/icb-v2-update', 'feature/icb-3.5-floating-panel']
+    branches: [main, 'develop/icb-v1-foundation', 'develop/icb-v2-update', 'feature/icb-3.5-floating-panel', 'feature/icb-3.5.1-clipboard-gestures']
   pull_request:
     branches: [main, 'archive/icb-v2-build54']
   workflow_dispatch:
