@@ -149,7 +149,7 @@ class MainActivity : Activity() {
         })
         root.addView(header)
         root.addView(TextView(this).apply {
-            text = "Chạm bóng để thu thập • Nhấn giữ để quản lý"
+            text = "Chạm 1 lần: lưu • Chạm 2 lần: tác vụ nhanh • Giữ: mở app"
             textSize = 12f
             setTextColor(themeColor(0xFF667085.toInt()))
             setPadding(0, dp(2), 0, dp(6))
