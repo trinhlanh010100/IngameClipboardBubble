@@ -529,7 +529,9 @@ object Store {
         if (chosenNames.isEmpty()) return false
         return mutate(context) { current ->
             if (replace) {
-                current.names.clear(); current.names.addAll(chosenNames)
+                current.names.clear()
+                // Exact-name duplicates in the incoming backup must not create duplicate rows.
+                current.names.addAll(chosenNames.distinctBy { it.value })
                 current.groups.clear(); current.groups.addAll(incoming.groups)
                 current.recent.clear(); current.recent.addAll(incoming.recent)
                 current.trash.clear(); current.trash.addAll(incoming.trash)
