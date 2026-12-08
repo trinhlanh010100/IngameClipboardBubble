@@ -589,6 +589,13 @@ class MainActivity : Activity() {
                 textSize = 16f
                 setPadding(dp(8), dp(4), dp(8), dp(4))
             })
+            row.addView(TextView(this).apply {
+                text = "⠿"
+                textSize = 20f
+                contentDescription = "Giữ để kéo đổi thứ tự"
+                setPadding(dp(8), dp(8), dp(4), dp(8))
+                setOnLongClickListener { row.performLongClick() }
+            })
             listContainer.addView(row)
             if (visibleIndex < filtered.lastIndex) listContainer.addView(View(this).apply {
                 setBackgroundColor(0xFFE6EAF0.toInt())
