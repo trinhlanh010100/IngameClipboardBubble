@@ -246,7 +246,7 @@ class MainActivity : Activity() {
             setOnClickListener { action() }
         }
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(stat("Tổng số tên", entries.size) { showPage(PAGE_LIST) }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginEnd = dp(4) })
+        row1.addView(stat("Tổng số tên", entries.size) { selectedGroup = "all"; favoriteOnly = false; showPage(PAGE_LIST) }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginEnd = dp(4) })
         row1.addView(stat("Số nhóm", groups.size) { showPage(PAGE_GROUPS) }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginStart = dp(4) })
         listContainer.addView(row1)
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
