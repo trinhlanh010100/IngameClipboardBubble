@@ -529,12 +529,16 @@ object Store {
         if (chosenNames.isEmpty()) return false
         return mutate(context) { current ->
             if (replace) {
+                val replacementNames = chosenNames.distinctBy { it.value }
                 current.names.clear()
                 // Exact-name duplicates in the incoming backup must not create duplicate rows.
-                current.names.addAll(chosenNames.distinctBy { it.value })
+                current.names.addAll(replacementNames)
                 current.groups.clear(); current.groups.addAll(incoming.groups)
                 current.recent.clear(); current.recent.addAll(incoming.recent)
                 current.trash.clear(); current.trash.addAll(incoming.trash)
+                replacementNames.forEach { item ->
+                    current.recent.add(IcbRecent(item.value, System.currentTimeMillis(), "imported"))
+                }
             } else {
                 val groupIdMap = mutableMapOf<String, String>()
                 incoming.groups.forEach { incomingGroup ->
@@ -548,16 +552,20 @@ object Store {
                         groupIdMap[incomingGroup.id] = incomingGroup.id
                     }
                 }
+                val newlyAdded = mutableListOf<IcbName>()
                 chosenNames.forEach { item ->
                     if (current.names.none { it.value == item.value }) {
-                        current.names.add(item.copy(
-                            groupId = groupIdMap[item.groupId] ?: UNCATEGORIZED
-                        ))
+                        val added = item.copy(groupId = groupIdMap[item.groupId] ?: UNCATEGORIZED)
+                        current.names.add(added)
+                        newlyAdded.add(added)
                     }
                 }
                 incoming.recent.forEach(current.recent::add)
-                while (current.recent.size > RECENT_LIMIT) current.recent.removeAt(0)
+                newlyAdded.forEach { item ->
+                    current.recent.add(IcbRecent(item.value, System.currentTimeMillis(), "imported"))
+                }
             }
+            while (current.recent.size > RECENT_LIMIT) current.recent.removeAt(0)
             true
         }
     }
