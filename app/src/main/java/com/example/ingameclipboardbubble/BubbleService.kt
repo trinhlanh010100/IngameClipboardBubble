@@ -189,7 +189,10 @@ class BubbleService : Service() {
         val longPress = Runnable {
             if (!isCollapsed) {
                 longPressed = true
-                openManager()
+                val action = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
+                    .getString(KEY_LONG_PRESS_ACTION, LONG_PRESS_MANAGER)
+                if (action == LONG_PRESS_QUICK) openQuickActions()
+                else openManager()
             }
         }
 
@@ -355,6 +358,18 @@ class BubbleService : Service() {
         }
     }
 
+    private fun openQuickActions() {
+        val intent = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(EXTRA_OPEN_QUICK_PANEL, true)
+        val pending = PendingIntent.getActivity(
+            this, 13, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        try { pending.send() } catch (e: Exception) {
+            android.util.Log.w("ICBBubbleService", "Unable to open quick actions", e)
+        }
+    }
+
     private fun openManager() {
         val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pending = PendingIntent.getActivity(
@@ -396,6 +411,10 @@ class BubbleService : Service() {
         const val KEY_BUBBLE_COLOR = "bubble_color"
         const val KEY_BUBBLE_ICON = "bubble_icon"
         const val KEY_LED_ENABLED = "led_enabled"
+        const val KEY_LONG_PRESS_ACTION = "bubble_long_press_action"
+        const val LONG_PRESS_MANAGER = "manager"
+        const val LONG_PRESS_QUICK = "quick"
+        const val EXTRA_OPEN_QUICK_PANEL = "open_quick_panel"
         const val KEY_APP_THEME = "app_theme"
         const val MODE_SMART = "smart"
         const val MODE_EDGE = "edge"
