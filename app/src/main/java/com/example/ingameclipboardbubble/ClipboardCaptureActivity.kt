@@ -29,6 +29,7 @@ class ClipboardCaptureActivity : Activity() {
     private lateinit var nameInput: EditText
     private var automaticAttemptStarted = false
     private var manualScreenShown = false
+    private var failureRecorded = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -88,6 +89,10 @@ class ClipboardCaptureActivity : Activity() {
     private fun showManualScreen(message: String, textToPrefill: String? = null) {
         if (isFinishing) return
         reportBubbleStatus(BubbleService.STATUS_FAILED)
+        if (!failureRecorded) {
+            failureRecorded = true
+            Store.recordRecent(this, textToPrefill.orEmpty(), "failed", message)
+        }
         if (!manualScreenShown) {
             manualScreenShown = true
             buildManualScreen()
