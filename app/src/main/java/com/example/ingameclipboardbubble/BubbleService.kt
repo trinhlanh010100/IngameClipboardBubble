@@ -46,7 +46,7 @@ class BubbleService : Service() {
     private val autoHideBubble = Runnable { bubble?.visibility = View.GONE }
     private val resetStatus = Runnable {
         setBubbleColor(COLOR_IDLE)
-        scheduleAutoCollapse()
+        scheduleAutomaticVisualTimers()
     }
     private val autoCollapse = Runnable { collapseBubble() }
 
@@ -197,7 +197,6 @@ class BubbleService : Service() {
         var startX = 0
         var startY = 0
         var moved = false
-        var dragging = false
         var secondTapCandidate = false
         var singleTapPending = false
         var downAt = 0L
@@ -225,7 +224,6 @@ class BubbleService : Service() {
                     startX = params.x
                     startY = params.y
                     moved = false
-                    dragging = false
                     cancelAutomaticVisualTimers()
                     secondTapCandidate = singleTapPending
                     if (secondTapCandidate) {
@@ -243,7 +241,6 @@ class BubbleService : Service() {
                         moved = true
                         handler.removeCallbacks(singleTap)
                         singleTapPending = false
-                        dragging = true
                         showDismissTarget()
                         val screenWidth = resources.displayMetrics.widthPixels
                         val screenHeight = resources.displayMetrics.heightPixels
@@ -384,7 +381,7 @@ class BubbleService : Service() {
         params.y = prefs.getInt(KEY_BUBBLE_Y, params.y)
         bubbleLabel?.text = prefs.getString(KEY_BUBBLE_ICON, "▣") ?: "▣"
         try { windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
-        scheduleAutoCollapse()
+        scheduleAutomaticVisualTimers()
     }
 
     private fun applyBubbleSettings() {
