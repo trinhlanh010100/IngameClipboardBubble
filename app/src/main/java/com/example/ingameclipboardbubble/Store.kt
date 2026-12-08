@@ -449,6 +449,25 @@ object Store {
             }
         }
 
+    @Synchronized fun setFavorites(context: Context, ids: Set<String>, favorite: Boolean): Int {
+        var changedCount = 0
+        mutate(context) { state ->
+            state.names.replaceAll { item ->
+                if (item.id in ids && item.favorite != favorite) {
+                    changedCount++
+                    state.recent.add(IcbRecent(
+                        item.value, System.currentTimeMillis(),
+                        if (favorite) "favorited" else "unfavorited"
+                    ))
+                    item.copy(favorite = favorite)
+                } else item
+            }
+            while (state.recent.size > RECENT_LIMIT) state.recent.removeAt(0)
+            changedCount > 0
+        }
+        return changedCount
+    }
+
     @Synchronized fun updateNote(context: Context, id: String, note: String): Boolean =
         mutate(context) { state ->
             val index = state.names.indexOfFirst { it.id == id }
