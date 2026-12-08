@@ -432,7 +432,7 @@ class MainActivity : Activity() {
             .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabledQuick }.distinct()
         val quickActions = listOf< Pair<String, () -> Unit> >(
             "Chọn nhiều" to { selectionMode = true; refreshList() },
-            "Yêu thích" to { favoriteOnly = !favoriteOnly; refreshList() },
+            (if (favoriteOnly) "Bỏ lọc yêu thích" else "Lọc yêu thích") to { favoriteOnly = !favoriteOnly; refreshList() },
             "Sắp xếp" to { showSortOptions() }
         )
         val quickRows = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -1444,9 +1444,9 @@ class MainActivity : Activity() {
                     .setPositiveButton("Thay thế") { _, _ ->
                         val ok = Store.importRows(this, rows, true, selected.toSet())
                         toast(if (ok) "Đã thay thế danh sách." else "Không thể nhập tệp.")
+                        dialog.dismiss()
                         refreshList()
                     }.show()
-                dialog.dismiss()
             }
         }
         dialog.show()
@@ -1542,9 +1542,9 @@ class MainActivity : Activity() {
                     .setPositiveButton("Thay thế") { _, _ ->
                         val ok = Store.importJsonSelected(this, raw, true, selected.toSet())
                         toast(if (ok) "Đã thay thế dữ liệu." else "Không thể nhập tệp này.")
+                        dialog.dismiss()
                         refreshList()
                     }.show()
-                dialog.dismiss()
             }
         }
         dialog.show()
