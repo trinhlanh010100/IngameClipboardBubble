@@ -96,8 +96,12 @@ class MainActivity : Activity() {
 
         statusPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(5), dp(10), dp(5))
-            setBackgroundColor(0xFFF0F3F8.toInt())
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFF3F6FB.toInt())
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), 0xFFDCE4EF.toInt())
+            }
         }
         statusSummary = TextView(this).apply {
             textSize = 13f
@@ -116,10 +120,6 @@ class MainActivity : Activity() {
             visibility = View.GONE
         }
         statusPanel.addView(statusDetails)
-        root.addView(statusPanel, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(6) })
-
         searchBox = EditText(this).apply {
             hint = "Tìm tên ingame..."
             setSingleLine(true)
@@ -253,24 +253,14 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginEnd = dp(4) })
         row2.addView(stat("Thùng rác", trash.size) { showPage(PAGE_TRASH) }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginStart = dp(4) })
         listContainer.addView(row2)
-        listContainer.addView(TextView(this).apply {
-            text = "TRUY CẬP NHANH"
-            textSize = 12f
-            setTextColor(0xFF667085.toInt())
-            setPadding(0, dp(18), 0, dp(8))
+        // The status panel lives on the dashboard only; the menu remains the single
+        // navigation entry point for full screens, avoiding duplicate destinations.
+        listContainer.addView(statusPanel, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = dp(14)
+            bottomMargin = dp(8)
         })
-        val shortcuts = listOf(
-            "Danh sách tên" to PAGE_LIST,
-            "Quản lý nhóm" to PAGE_GROUPS,
-            "Lịch sử hoạt động" to PAGE_HISTORY,
-            "Nhập / Xuất dữ liệu" to PAGE_BACKUP
-        )
-        shortcuts.chunked(2).forEach { pair ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            pair.forEach { (label, page) -> row.addView(actionButton(label) { showPage(page) }, weightParams()) }
-            if (pair.size == 1) row.addView(View(this), weightParams())
-            listContainer.addView(row)
-        }
         listContainer.addView(TextView(this).apply {
             text = "HOẠT ĐỘNG GẦN ĐÂY"
             textSize = 12f
@@ -360,29 +350,19 @@ class MainActivity : Activity() {
                 .setItems(labels.toTypedArray()) { _, which ->
                     selectedGroup = ids[which]; refreshList()
                 }.show()
-        }, weightParams())
-        filterRow.addView(actionButton(if (selectionMode) "Đang chọn" else "Chọn") {
-            selectionMode = !selectionMode
-            if (!selectionMode) selectedIds.clear()
-            refreshList()
-        }, weightParams())
-        filterRow.addView(actionButton(if (favoriteOnly) "★ Yêu thích" else "☆ Yêu thích") {
-            favoriteOnly = !favoriteOnly
-            refreshList()
-        }, weightParams())
-        filterRow.addView(actionButton("Sắp xếp") { showSortOptions() }, weightParams())
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
         controls.addView(filterRow)
+        // Quick actions are shortcuts only. Selection-dependent actions stay in the
+        // contextual selection bar and are deliberately not configurable here.
         val quickPrefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
-        val enabledQuick = (quickPrefs.getString("enabled", "0,1,2,3,4") ?: "0,1,2,3,4")
-            .split(",").mapNotNull { it.toIntOrNull() }.filter { it in 0..4 }.toSet()
-        val quickOrder = (quickPrefs.getString("order", "0,1,2,3,4") ?: "0,1,2,3,4")
-            .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabledQuick }
+        val enabledQuick = (quickPrefs.getString("enabled", "0,1,2") ?: "0,1,2")
+            .split(",").mapNotNull { it.toIntOrNull() }.filter { it in 0..2 }.toSet()
+        val quickOrder = (quickPrefs.getString("order", "0,1,2") ?: "0,1,2")
+            .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabledQuick }.distinct()
         val quickActions = listOf< Pair<String, () -> Unit> >(
             "Chọn nhiều" to { selectionMode = true; refreshList() },
             "Yêu thích" to { favoriteOnly = !favoriteOnly; refreshList() },
-            "Sắp xếp" to { showSortOptions() },
-            "Chuyển nhóm" to { if (selectedIds.isNotEmpty()) moveSelected() else { selectionMode = true; refreshList() } },
-            "Sao chép" to { if (selectedIds.isNotEmpty()) copySelected() else { selectionMode = true; refreshList() } }
+            "Sắp xếp" to { showSortOptions() }
         )
         val quickRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         quickOrder.forEachIndexed { position, index ->
@@ -520,8 +500,7 @@ class MainActivity : Activity() {
             "Làm lại",
             "Nhập / Xuất dữ liệu",
             "Cài đặt bóng và nhóm nhận",
-            "Hướng dẫn sử dụng",
-            "Trạng thái và quyền"
+            "Hướng dẫn sử dụng"
         )
         AlertDialog.Builder(this).setTitle("☰ Tác vụ")
             .setItems(items) { _, which ->
@@ -536,7 +515,6 @@ class MainActivity : Activity() {
                     7 -> showPage(PAGE_BACKUP)
                     8 -> showPage(PAGE_SETTINGS)
                     9 -> showPage(PAGE_GUIDE)
-                    10 -> showPermissions()
                 }
             }.show()
     }
@@ -548,27 +526,53 @@ class MainActivity : Activity() {
         return services.any { it.service.className == BubbleService::class.java.name }
     }
 
+    private fun addStatusIndicator(title: String, detail: String, color: Int) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(7), dp(4), dp(7))
+        }
+        row.addView(TextView(this).apply {
+            text = "●"
+            textSize = 19f
+            setTextColor(color)
+            setShadowLayer(dp(5).toFloat(), 0f, 0f, color)
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(dp(30), ViewGroup.LayoutParams.WRAP_CONTENT))
+        row.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(this@MainActivity).apply {
+                text = title
+                textSize = 14f
+                setTextColor(0xFF182235.toInt())
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = detail
+                textSize = 11f
+                setTextColor(0xFF667085.toInt())
+            })
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        statusDetails.addView(row)
+    }
+
     private fun refreshStatusPanel() {
         if (!::statusSummary.isInitialized || !::statusDetails.isInitialized) return
         val running = isBubbleRunning()
         val overlayGranted = Settings.canDrawOverlays(this)
-        statusSummary.text = "ICB: " + (if (running) "ĐANG BẬT" else "ĐANG TẮT") +
-            "   •   Quyền nổi: " + (if (overlayGranted) "Đã cấp" else "Chưa cấp") +
-            (if (statusExpanded) "   ▴" else "   ▾")
-        statusDetails.visibility = if (statusExpanded) View.VISIBLE else View.GONE
-        statusDetails.removeAllViews()
-        statusDetails.addView(TextView(this).apply {
-            text = "Hiển thị trên ứng dụng khác: " + if (overlayGranted) "Đã cấp" else "Chưa cấp"
-            textSize = 13f
-            setPadding(0, dp(4), 0, dp(4))
-        })
         val notificationGranted = Build.VERSION.SDK_INT < 33 ||
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        statusDetails.addView(TextView(this).apply {
-            text = "Quyền thông báo: " + if (notificationGranted) "Đã cấp / không cần" else "Chưa cấp"
-            textSize = 13f
-            setPadding(0, dp(2), 0, dp(4))
-        })
+        statusSummary.text = "TRẠNG THÁI & QUYỀN  " + (if (statusExpanded) "▴" else "▾")
+        statusDetails.visibility = if (statusExpanded) View.VISIBLE else View.GONE
+        statusDetails.removeAllViews()
+        addStatusIndicator("Bóng nổi ICB", if (running) "Đang hoạt động" else "Đang tắt",
+            if (running) 0xFF22C55E.toInt() else 0xFFEF4444.toInt())
+        addStatusIndicator("Quyền hiển thị trên ứng dụng khác",
+            if (overlayGranted) "Đã cấp quyền" else "Chưa cấp quyền",
+            if (overlayGranted) 0xFF22C55E.toInt() else 0xFFEF4444.toInt())
+        addStatusIndicator("Quyền thông báo",
+            if (Build.VERSION.SDK_INT < 33) "Không yêu cầu trên phiên bản Android này"
+            else if (notificationGranted) "Đã cấp quyền" else "Chưa cấp quyền (không bắt buộc để đọc clipboard)",
+            if (notificationGranted) 0xFF22C55E.toInt() else 0xFFF4B740.toInt())
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(actionButton(if (overlayGranted) "Quản lý quyền nổi" else "Cấp quyền nổi") {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
@@ -578,30 +582,12 @@ class MainActivity : Activity() {
                 stopService(Intent(this, BubbleService::class.java))
                 toast("Đã tắt bong bóng ICB.")
             } else startBubble()
-            root.postDelayed({ refreshStatusPanel() }, 250)
+            root.postDelayed({ refreshStatusPanel() }, 500)
         }, weightParams())
         statusDetails.addView(actions)
         if (Build.VERSION.SDK_INT >= 33 && !notificationGranted) {
             statusDetails.addView(actionButton("Cấp quyền thông báo") { requestNotificationPermissionIfNeeded() })
         }
-    }
-
-    private fun showPermissions() {
-        val items = arrayOf(
-            if (Settings.canDrawOverlays(this)) "Quyền hiển thị trên ứng dụng khác: ĐÃ CẤP" else "Cấp quyền hiển thị trên ứng dụng khác",
-            "Bật bong bóng",
-            "Tắt bong bóng"
-        )
-        AlertDialog.Builder(this).setTitle("Trạng thái và quyền")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> if (!Settings.canDrawOverlays(this)) {
-                        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName)))
-                    } else toast("Quyền bong bóng đã được cấp.")
-                    1 -> startBubble()
-                    2 -> { stopService(Intent(this, BubbleService::class.java)); toast("Đã tắt bong bóng.") }
-                }
-            }.show()
     }
 
     private fun showFirstRunGuide() {
@@ -708,9 +694,9 @@ class MainActivity : Activity() {
     }
 
     private fun customizeQuickActions() {
-        val labels = arrayOf("Chọn nhiều", "Yêu thích", "Sắp xếp", "Chuyển nhóm", "Sao chép")
+        val labels = arrayOf("Chọn nhiều", "Yêu thích", "Sắp xếp")
         val prefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
-        val saved = prefs.getString("enabled", "0,1,2,3,4") ?: "0,1,2,3,4"
+        val saved = prefs.getString("enabled", "0,1,2") ?: "0,1,2"
         val enabled = saved.split(",").mapNotNull { it.toIntOrNull() }.filter { it in labels.indices }.toMutableSet()
         val checked = BooleanArray(labels.size) { it in enabled }
         AlertDialog.Builder(this).setTitle("Tùy chỉnh thao tác nhanh")
@@ -722,7 +708,7 @@ class MainActivity : Activity() {
                 showQuickActionOrder(enabled.toList())
             }
             .setNegativeButton("Mặc định") { _, _ ->
-                prefs.edit().putString("enabled", "0,1,2,3,4").putString("order", "0,1,2,3,4").apply()
+                prefs.edit().putString("enabled", "0,1,2").putString("order", "0,1,2").apply()
                 refreshList()
             }
             .setPositiveButton("Lưu") { _, _ ->
@@ -737,8 +723,8 @@ class MainActivity : Activity() {
 
     private fun showQuickActionOrder(enabled: List<Int>) {
         val prefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
-        val labels = listOf("Chọn nhiều", "Yêu thích", "Sắp xếp", "Chuyển nhóm", "Sao chép")
-        val savedOrder = (prefs.getString("order", "0,1,2,3,4") ?: "0,1,2,3,4")
+        val labels = listOf("Chọn nhiều", "Yêu thích", "Sắp xếp")
+        val savedOrder = (prefs.getString("order", "0,1,2") ?: "0,1,2")
             .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabled }
         val order = (savedOrder + enabled.filter { it !in savedOrder }).toMutableList()
         val panel = LinearLayout(this).apply {
