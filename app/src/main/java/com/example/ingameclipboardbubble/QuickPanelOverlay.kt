@@ -92,6 +92,7 @@ class QuickPanelOverlay(
             setTypeface(null, Typeface.BOLD)
         }
         header.addView(title, LinearLayout.LayoutParams(0, dp(42), 1f))
+        header.addView(actionText("←") { collapseOrDismiss() })
         header.addView(actionText(if (expanded) "Thu nhỏ" else "Mở rộng") {
             if (expanded) {
                 hideKeyboard()
@@ -102,7 +103,7 @@ class QuickPanelOverlay(
                 render()
             }
         })
-        header.addView(actionText("×") { collapseOrDismiss() })
+        header.addView(actionText("×") { dismiss() })
         panel.addView(header)
 
         if (!expanded) {
