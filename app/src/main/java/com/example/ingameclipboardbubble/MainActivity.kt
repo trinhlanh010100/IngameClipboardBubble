@@ -354,6 +354,17 @@ class MainActivity : Activity() {
         }, weightParams())
         primaryDestinations.addView(actionButton("▦ Quản lý nhóm") { showPage(PAGE_GROUPS) }, weightParams())
         listContainer.addView(primaryDestinations)
+
+        val quickActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        quickActions.addView(actionButton("Tìm tên") {
+            selectedGroup = "all"; favoriteOnly = false; showPage(PAGE_LIST); searchBox.requestFocus()
+        }, weightParams())
+        quickActions.addView(actionButton("Yêu thích") {
+            selectedGroup = "all"; favoriteOnly = true; showPage(PAGE_LIST)
+        }, weightParams())
+        quickActions.addView(actionButton("Sao lưu") { showPage(PAGE_BACKUP) }, weightParams())
+        quickActions.addView(actionButton("Cài đặt") { showPage(PAGE_SETTINGS) }, weightParams())
+        listContainer.addView(quickActions)
         // The status panel lives on the dashboard only; the menu remains the single
         // navigation entry point for full screens, avoiding duplicate destinations.
         listContainer.addView(statusPanel, LinearLayout.LayoutParams(
@@ -368,6 +379,25 @@ class MainActivity : Activity() {
             setTextColor(themeColor(0xFF667085.toInt()))
             setPadding(0, dp(18), 0, dp(8))
         })
+        val latestNames = recent.asSequence()
+            .filter { it.result == "saved" && it.value.isNotEmpty() }
+            .distinctBy { it.value }
+            .take(3).toList()
+        if (latestNames.isNotEmpty()) {
+            listContainer.addView(TextView(this).apply {
+                text = "TÊN VỪA THU THẬP • Chạm để sao chép"
+                textSize = 11f
+                setTextColor(themeColor(0xFF667085.toInt()))
+                setPadding(0, dp(8), 0, dp(5))
+            })
+            latestNames.forEach { item ->
+                listContainer.addView(actionButton(item.value) {
+                    val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ICB", item.value))
+                    toast("Đã sao chép tên.")
+                })
+            }
+        }
         recent.take(5).forEach { item ->
             val label = when (item.result) {
                 "saved" -> "Đã thu thập"
@@ -1462,6 +1492,43 @@ class MainActivity : Activity() {
         })
         info("Đèn LED trạng thái độc lập với màu nền: xanh lá = đã lưu, vàng = trùng, đỏ = thất bại, xanh dương = chờ/sẵn sàng.")
 
+        section("HỒ SƠ SỬ DỤNG NHANH")
+        listContainer.addView(actionButton("Áp dụng hồ sơ: Chơi game / Quản lý / Ban đêm") {
+            val labels = arrayOf("Chơi game – gọn, trong suốt", "Quản lý – dễ nhìn, thao tác", "Ban đêm – tối, dịu mắt")
+            AlertDialog.Builder(this).setTitle("Chọn hồ sơ")
+                .setItems(labels) { _, which ->
+                    val bubbleEdit = settings.edit()
+                    val visualEdit = visual.edit()
+                    when (which) {
+                        0 -> {
+                            bubbleEdit.putString(BubbleService.KEY_BUBBLE_MODE, BubbleService.MODE_SMART)
+                                .putInt(BubbleService.KEY_SMART_DELAY_SECONDS, 10)
+                                .putInt(BubbleService.KEY_BUBBLE_SIZE, 48)
+                                .putInt(BubbleService.KEY_BUBBLE_OPACITY, 72)
+                            visualEdit.putString(BubbleService.KEY_APP_THEME, BubbleService.THEME_SYSTEM)
+                        }
+                        1 -> {
+                            bubbleEdit.putString(BubbleService.KEY_BUBBLE_MODE, BubbleService.MODE_MANUAL)
+                                .putInt(BubbleService.KEY_BUBBLE_SIZE, 64)
+                                .putInt(BubbleService.KEY_BUBBLE_OPACITY, 100)
+                            visualEdit.putString(BubbleService.KEY_APP_THEME, BubbleService.THEME_LIGHT)
+                        }
+                        else -> {
+                            bubbleEdit.putString(BubbleService.KEY_BUBBLE_MODE, BubbleService.MODE_SMART)
+                                .putInt(BubbleService.KEY_SMART_DELAY_SECONDS, 10)
+                                .putInt(BubbleService.KEY_BUBBLE_SIZE, 46)
+                                .putInt(BubbleService.KEY_BUBBLE_OPACITY, 65)
+                            visualEdit.putString(BubbleService.KEY_APP_THEME, BubbleService.THEME_DARK)
+                        }
+                    }
+                    bubbleEdit.apply()
+                    visualEdit.apply()
+                    sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
+                    recreate()
+                }.show()
+        })
+        info("Hồ sơ chỉ thay đổi giao diện và cách hiển thị bong bóng; không đụng tới danh sách tên hay dữ liệu đã lưu.")
+
         section("KÍCH THƯỚC & ĐỘ TRONG SUỐT")
         val sizeLabel = TextView(this).apply { text = "Kích thước: $sizeValue dp"; setTextColor(themeColor(themeColor(0xFF182235.toInt()))) }
         listContainer.addView(sizeLabel)
@@ -1528,6 +1595,25 @@ class MainActivity : Activity() {
 
     private fun renderBackup() {
         val backupLabels = Store.getAutomaticBackupLabels(this)
+        val entryCount = Store.getEntries(this).size
+        val groupCount = Store.getGroups(this).size
+        listContainer.addView(TextView(this).apply {
+            text = "TRUNG TÂM BẢO VỆ DỮ LIỆU\\n$entryCount tên • $groupCount nhóm • ${backupLabels.size} điểm khôi phục\\nBản sao gần nhất: ${backupLabels.firstOrNull() ?: "Chưa có bản sao tự động"}"
+            textSize = 13f
+            setTextColor(themeColor(0xFF182235.toInt()))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(themeColor(0xFFF3F6FB.toInt()))
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), themeColor(0xFFDCE4EF.toInt()))
+            }
+        })
+        listContainer.addView(actionButton("Kiểm tra an toàn dữ liệu") {
+            AlertDialog.Builder(this)
+                .setTitle("Tình trạng dữ liệu")
+                .setMessage("Hiện có $entryCount tên, $groupCount nhóm và ${Store.getRecent(this).size} hoạt động gần đây.\\n\\nBản sao tự động: ${backupLabels.size}/10.\\n\\nKhuyến nghị: xuất JSON định kỳ và xem trước tệp trước khi gộp hoặc thay thế.")
+                .setPositiveButton("Đã hiểu", null).show()
+        })
         listContainer.addView(TextView(this).apply {
             text = "Nhập / Xuất dữ liệu • TXT cho danh sách tên, Excel cho bảng quản lý, JSON cho sao lưu đầy đủ. Tự động giữ tối đa 10 điểm khôi phục."
             textSize = 15f; setPadding(0, dp(8), 0, dp(8))
