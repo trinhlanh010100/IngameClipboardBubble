@@ -68,7 +68,6 @@ class QuickPanelOverlay(
 
     fun collapseOrDismiss() {
         if (expanded) {
-            hideKeyboard()
             expanded = false
             render()
         } else dismiss()
@@ -178,8 +177,7 @@ class QuickPanelOverlay(
         header.addView(actionText("←") { collapseOrDismiss() })
         header.addView(actionText(if (expanded) "Thu nhỏ" else "Mở rộng") {
             if (expanded) {
-                hideKeyboard()
-                expanded = false
+                    expanded = false
                 render()
             } else {
                 expanded = true
