@@ -1590,6 +1590,22 @@ class MainActivity : Activity() {
         })
         info("Hồ sơ chỉ thay đổi giao diện và cách hiển thị bong bóng; không đụng tới danh sách tên hay dữ liệu đã lưu.")
 
+        section("HỒ SƠ CÁ NHÂN")
+        listContainer.addView(actionButton("Lưu phong cách hiện tại thành hồ sơ") {
+            val nameInput = EditText(this).apply { hint = "Tên hồ sơ, ví dụ: Game ngang" }
+            AlertDialog.Builder(this).setTitle("Lưu hồ sơ cá nhân")
+                .setView(nameInput).setNegativeButton("Hủy", null)
+                .setPositiveButton("Lưu") { _, _ ->
+                    val name = nameInput.text.toString().trim()
+                    if (name.isEmpty()) toast("Hãy nhập tên hồ sơ.") else saveStyleProfile(name)
+                }.show()
+        })
+        val savedProfileCount = settings.getStringSet(BubbleService.KEY_STYLE_PROFILE_KEYS, emptySet())?.size ?: 0
+        listContainer.addView(actionButton("Quản lý / chuyển hồ sơ đã lưu ($savedProfileCount)") {
+            showStyleProfiles()
+        })
+        info("Hồ sơ cá nhân lưu riêng cách hiển thị, cử chỉ và tự động; không thay đổi danh sách tên clipboard.")
+
         section("KÍCH THƯỚC & ĐỘ TRONG SUỐT")
         val sizeLabel = TextView(this).apply { text = "Kích thước: $sizeValue dp"; setTextColor(themeColor(themeColor(0xFF182235.toInt()))) }
         listContainer.addView(sizeLabel)
@@ -1692,6 +1708,78 @@ class MainActivity : Activity() {
             toast("Đã đặt lại vị trí.")
         })
         info("Kéo bong bóng để đổi vị trí. Vị trí được ghi nhớ tự động sau khi thả.")
+    }
+
+    private fun saveStyleProfile(name: String) {
+        val prefs = getSharedPreferences(BubbleService.BUBBLE_PREFS, MODE_PRIVATE)
+        val visual = getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE)
+        val keys = arrayOf(
+            BubbleService.KEY_BUBBLE_MODE, BubbleService.KEY_SMART_DELAY_SECONDS,
+            BubbleService.KEY_BUBBLE_SIZE, BubbleService.KEY_BUBBLE_OPACITY,
+            BubbleService.KEY_BUBBLE_SHAPE, BubbleService.KEY_BUBBLE_COLOR,
+            BubbleService.KEY_BUBBLE_ICON, BubbleService.KEY_LED_ENABLED,
+            BubbleService.KEY_BUBBLE_LOCKED, BubbleService.KEY_TOUCH_GUARD,
+            BubbleService.KEY_ONE_HAND, BubbleService.KEY_BUBBLE_HAPTIC,
+            BubbleService.KEY_EDGE_HIDE_ENABLED, BubbleService.KEY_COLLAPSE_EDGE
+        )
+        val profile = org.json.JSONObject().put("name", name)
+            .put("app_theme", visual.getString(BubbleService.KEY_APP_THEME, BubbleService.THEME_LIGHT))
+        keys.forEach { key -> prefs.all[key]?.let { profile.put(key, it) } }
+        val ids = prefs.getStringSet(BubbleService.KEY_STYLE_PROFILE_KEYS, emptySet())?.toMutableSet() ?: mutableSetOf()
+        val id = "style_profile_${System.currentTimeMillis()}"
+        ids.add(id)
+        prefs.edit().putString(id, profile.toString())
+            .putStringSet(BubbleService.KEY_STYLE_PROFILE_KEYS, ids).apply()
+        toast("Đã lưu hồ sơ “$name”.")
+        refreshList()
+    }
+
+    private fun showStyleProfiles() {
+        val prefs = getSharedPreferences(BubbleService.BUBBLE_PREFS, MODE_PRIVATE)
+        val visual = getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE)
+        val ids = prefs.getStringSet(BubbleService.KEY_STYLE_PROFILE_KEYS, emptySet())?.toList() ?: emptyList()
+        val profiles = ids.mapNotNull { id ->
+            try { id to org.json.JSONObject(prefs.getString(id, null) ?: return@mapNotNull null) }
+            catch (_: Exception) { null }
+        }
+        if (profiles.isEmpty()) {
+            toast("Chưa có hồ sơ cá nhân. Hãy lưu phong cách hiện tại trước.")
+            return
+        }
+        AlertDialog.Builder(this).setTitle("Hồ sơ cá nhân")
+            .setItems(profiles.map { it.second.optString("name", "Hồ sơ") }.toTypedArray()) { _, which ->
+                val (id, profile) = profiles[which]
+                AlertDialog.Builder(this).setTitle(profile.optString("name", "Hồ sơ"))
+                    .setItems(arrayOf("Áp dụng hồ sơ", "Xóa hồ sơ")) { _, action ->
+                        if (action == 0) {
+                            val edit = prefs.edit()
+                            val iterator = profile.keys()
+                            while (iterator.hasNext()) {
+                                val key = iterator.next()
+                                if (key == "name" || key == "app_theme") continue
+                                when (val value = profile.opt(key)) {
+                                    is Boolean -> edit.putBoolean(key, value)
+                                    is Int -> edit.putInt(key, value)
+                                    is Long -> edit.putLong(key, value)
+                                    is Float -> edit.putFloat(key, value)
+                                    is String -> edit.putString(key, value)
+                                }
+                            }
+                            edit.apply()
+                            visual.edit().putString(BubbleService.KEY_APP_THEME,
+                                profile.optString("app_theme", BubbleService.THEME_LIGHT)).apply()
+                            sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
+                            toast("Đã áp dụng hồ sơ.")
+                            recreate()
+                        } else {
+                            val next = ids.toMutableSet().apply { remove(id) }
+                            prefs.edit().remove(id)
+                                .putStringSet(BubbleService.KEY_STYLE_PROFILE_KEYS, next).apply()
+                            toast("Đã xóa hồ sơ.")
+                            refreshList()
+                        }
+                    }.setNegativeButton("Đóng", null).show()
+            }.setNegativeButton("Đóng", null).show()
     }
 
     private fun renderBackup() {
