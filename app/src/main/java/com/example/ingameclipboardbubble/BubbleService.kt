@@ -17,20 +17,33 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import kotlin.math.abs
 
 class BubbleService : Service() {
     private lateinit var windowManager: WindowManager
-    private var bubble: TextView? = null
+    private var bubble: FrameLayout? = null
+    private var bubbleLabel: TextView? = null
+    private var statusLed: View? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private val touchSlop by lazy { (12 * resources.displayMetrics.density).toInt() }
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val resetStatus = Runnable { setBubbleColor(COLOR_IDLE) }
+    private var isCollapsed = false
+    private var expandedWidth = 0
+    private var expandedHeight = 0
+    private var lastStatusColor = COLOR_IDLE
+    private val resetStatus = Runnable {
+        setBubbleColor(COLOR_IDLE)
+        scheduleAutoCollapse()
+    }
+    private val autoCollapse = Runnable { collapseBubble() }
 
     private val captureResultReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -46,6 +59,7 @@ class BubbleService : Service() {
             }
             setBubbleColor(color)
             mainHandler.removeCallbacks(resetStatus)
+            mainHandler.removeCallbacks(autoCollapse)
             mainHandler.postDelayed(resetStatus, STATUS_DISPLAY_MS)
         }
     }
@@ -54,6 +68,8 @@ class BubbleService : Service() {
         super.onCreate()
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
+        getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).edit()
+            .putBoolean(KEY_BUBBLE_RUNNING, true).apply()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val filter = IntentFilter().apply {
             addAction(ACTION_CAPTURE_RESULT)
@@ -70,11 +86,7 @@ class BubbleService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Ingame Clipboard Bubble",
-                NotificationManager.IMPORTANCE_LOW
-            )
+            val channel = NotificationChannel(CHANNEL_ID, "Ingame Clipboard Bubble", NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
@@ -87,51 +99,91 @@ class BubbleService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_edit)
             .setContentTitle("Ingame Clipboard Bubble đang hoạt động")
-            .setContentText("Chạm bong bóng để lưu clipboard; nhấn giữ để mở danh sách.")
+            .setContentText("Chạm bóng để lưu clipboard; nhấn giữ để mở danh sách.")
             .setContentIntent(openIntent)
             .setOngoing(true)
             .build()
     }
 
-    private fun bubbleBackground(color: Int) = GradientDrawable().apply {
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    private fun defaultBubbleY(settings: android.content.SharedPreferences): Int {
+        val ratio = if (settings.getBoolean(KEY_ONE_HAND, false)) 0.72f else 0.35f
+        return (resources.displayMetrics.heightPixels * ratio).toInt()
+    }
+
+
+    private fun bubbleBackground(): GradientDrawable {
+        val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
+        val shape = prefs.getString(KEY_BUBBLE_SHAPE, SHAPE_ROUND) ?: SHAPE_ROUND
+        val color = prefs.getInt(KEY_BUBBLE_COLOR, COLOR_BUBBLE_DEFAULT)
+        return GradientDrawable().apply {
+            when (shape) {
+                SHAPE_SQUARE -> cornerRadius = dp(12).toFloat()
+                SHAPE_SOFT -> cornerRadius = dp(22).toFloat()
+                else -> this.shape = GradientDrawable.OVAL
+            }
+            setColor(color)
+            setStroke(dp(1), 0x99FFFFFF.toInt())
+        }
+    }
+
+    private fun ledBackground(color: Int) = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
         setColor(color)
-        setStroke((1.5f * resources.displayMetrics.density).toInt(), Color.WHITE)
+        setStroke(dp(1), Color.WHITE)
     }
 
     private fun setBubbleColor(color: Int) {
-        bubble?.background = bubbleBackground(color)
+        lastStatusColor = color
+        statusLed?.background = ledBackground(color)
+        statusLed?.visibility = if (getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).getBoolean(KEY_LED_ENABLED, true)) View.VISIBLE else View.GONE
     }
 
     private fun showBubble() {
         if (bubble != null) return
-        val density = resources.displayMetrics.density
         val settings = getSharedPreferences(BUBBLE_PREFS, Context.MODE_PRIVATE)
-        val bubbleSize = settings.getInt(KEY_BUBBLE_SIZE, 54).coerceIn(42, 80)
-        val bubbleOpacity = settings.getInt(KEY_BUBBLE_OPACITY, 100).coerceIn(30, 100) / 100f
-        val view = TextView(this).apply {
-            text = "ICB"
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            background = bubbleBackground(COLOR_IDLE)
-            elevation = 12f * density
-            alpha = bubbleOpacity
+        val size = settings.getInt(KEY_BUBBLE_SIZE, 54).coerceIn(42, 80)
+        val opacity = settings.getInt(KEY_BUBBLE_OPACITY, 100).coerceIn(30, 100) / 100f
+        expandedWidth = dp(size)
+        expandedHeight = dp(size)
+
+        val container = FrameLayout(this).apply {
+            background = bubbleBackground()
+            alpha = opacity
+            elevation = dp(12).toFloat()
             contentDescription = "Ingame Clipboard Bubble"
         }
+        val label = TextView(this).apply {
+            text = settings.getString(KEY_BUBBLE_ICON, "▣") ?: "▣"
+            textSize = 22f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+        }
+        container.addView(label, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val led = View(this).apply {
+            background = ledBackground(COLOR_IDLE)
+            elevation = dp(3).toFloat()
+        }
+        container.addView(led, FrameLayout.LayoutParams(dp(11), dp(11), Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(2)
+            marginEnd = dp(2)
+        })
+        bubble = container
+        bubbleLabel = label
+        statusLed = led
+        setBubbleColor(COLOR_IDLE)
 
         val params = WindowManager.LayoutParams(
-            (bubbleSize * density).toInt(),
-            (bubbleSize * density).toInt(),
+            expandedWidth, expandedHeight,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = settings.getInt(KEY_BUBBLE_X, (resources.displayMetrics.widthPixels - width - 12 * density).toInt())
-            y = settings.getInt(KEY_BUBBLE_Y, (resources.displayMetrics.heightPixels * 0.35f).toInt())
+            x = settings.getInt(KEY_BUBBLE_X, (resources.displayMetrics.widthPixels - width - dp(12)))
+            y = settings.getInt(KEY_BUBBLE_Y, defaultBubbleY(settings))
         }
+        layoutParams = params
 
         var downX = 0f
         var downY = 0f
@@ -139,13 +191,19 @@ class BubbleService : Service() {
         var startY = 0
         var moved = false
         var longPressed = false
+        var downAt = 0L
         val handler = Handler(mainLooper)
         val longPress = Runnable {
-            longPressed = true
-            openManager()
+            if (!isCollapsed) {
+                longPressed = true
+                val action = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
+                    .getString(KEY_LONG_PRESS_ACTION, LONG_PRESS_MANAGER)
+                if (action == LONG_PRESS_QUICK) openQuickActions()
+                else openManager()
+            }
         }
 
-        view.setOnTouchListener { _, event ->
+        container.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.rawX
@@ -154,7 +212,8 @@ class BubbleService : Service() {
                     startY = params.y
                     moved = false
                     longPressed = false
-                    handler.postDelayed(longPress, 550)
+                    downAt = System.currentTimeMillis()
+                    if (!isCollapsed) handler.postDelayed(longPress, 550)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -166,15 +225,33 @@ class BubbleService : Service() {
                         handler.removeCallbacks(longPress)
                         params.x = startX + dx
                         params.y = startY + dy
-                        try { windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
+                        try { windowManager.updateViewLayout(container, params) } catch (_: Exception) {}
                     }
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     handler.removeCallbacks(longPress)
-                    if (event.action == MotionEvent.ACTION_UP && moved) saveBubblePosition(params)
+                    if (event.action == MotionEvent.ACTION_UP && moved) {
+                        saveBubblePosition(params)
+                        if (isCollapsed) snapCollapsedToEdge()
+                        else scheduleAutoCollapse()
+                    }
                     if (event.action == MotionEvent.ACTION_UP && !moved && !longPressed) {
-                        openCapture()
+                        val tappedLed = event.x >= container.width - dp(17) && event.y <= dp(17)
+                        if (isCollapsed) expandBubble()
+                        else if (getMode() == MODE_MANUAL && tappedLed) collapseBubble()
+                        else {
+                            val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
+                            val guarded = prefs.getBoolean(KEY_TOUCH_GUARD, false)
+                            val heldMs = System.currentTimeMillis() - downAt
+                            if (!guarded || heldMs >= TOUCH_GUARD_MIN_MS) {
+                                mainHandler.removeCallbacks(autoCollapse)
+                                if (prefs.getBoolean(KEY_BUBBLE_HAPTIC, false)) {
+                                    container.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                }
+                                openCapture()
+                            }
+                        }
                     }
                     true
                 }
@@ -182,70 +259,137 @@ class BubbleService : Service() {
             }
         }
 
-        bubble = view
-        layoutParams = params
         try {
-            windowManager.addView(view, params)
+            windowManager.addView(container, params)
+            if (getMode() == MODE_EDGE) collapseBubble()
+            else scheduleAutoCollapse()
         } catch (_: Exception) {
             bubble = null
             stopSelf()
         }
     }
 
+    private fun getMode(): String =
+        getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).getString(KEY_BUBBLE_MODE, MODE_SMART) ?: MODE_SMART
 
     private fun isBubbleLocked(): Boolean =
-        getSharedPreferences(BUBBLE_PREFS, Context.MODE_PRIVATE).getBoolean(KEY_BUBBLE_LOCKED, false)
+        getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).getBoolean(KEY_BUBBLE_LOCKED, false)
 
     private fun saveBubblePosition(params: WindowManager.LayoutParams) {
-        getSharedPreferences(BUBBLE_PREFS, Context.MODE_PRIVATE).edit()
+        getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).edit()
             .putInt(KEY_BUBBLE_X, params.x).putInt(KEY_BUBBLE_Y, params.y).apply()
+    }
+
+    private fun scheduleAutoCollapse() {
+        mainHandler.removeCallbacks(autoCollapse)
+        if (getMode() != MODE_SMART && getMode() != MODE_EDGE) return
+        val seconds = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).getInt(KEY_SMART_DELAY_SECONDS, 10).coerceIn(2, 10)
+        mainHandler.postDelayed(autoCollapse, seconds * 1000L)
+    }
+
+    private fun collapseBubble() {
+        val view = bubble ?: return
+        val params = layoutParams ?: return
+        if (isCollapsed || getMode() == MODE_NORMAL) return
+        if (getMode() == MODE_MANUAL && !isCollapsed) {
+            // Manual mode is collapsed only by tapping the LED.
+        }
+        isCollapsed = true
+        mainHandler.removeCallbacks(autoCollapse)
+        params.width = dp(30)
+        params.height = dp(58)
+        val screenWidth = resources.displayMetrics.widthPixels
+        params.x = if (params.x + expandedWidth / 2 < screenWidth / 2) 0 else (screenWidth - params.width).coerceAtLeast(0)
+        bubbleLabel?.text = if (params.x == 0) "›" else "‹"
+        try { windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
+    }
+
+    private fun snapCollapsedToEdge() {
+        val params = layoutParams ?: return
+        val screenWidth = resources.displayMetrics.widthPixels
+        params.x = if (params.x + params.width / 2 < screenWidth / 2) 0 else (screenWidth - params.width).coerceAtLeast(0)
+        bubbleLabel?.text = if (params.x == 0) "›" else "‹"
+        try { bubble?.let { windowManager.updateViewLayout(it, params) } } catch (_: Exception) {}
+    }
+
+    private fun expandBubble() {
+        val view = bubble ?: return
+        val params = layoutParams ?: return
+        if (!isCollapsed) return
+        isCollapsed = false
+        params.width = expandedWidth
+        params.height = expandedHeight
+        val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
+        params.x = prefs.getInt(KEY_BUBBLE_X, (resources.displayMetrics.widthPixels - expandedWidth - dp(12))).coerceIn(0, (resources.displayMetrics.widthPixels - expandedWidth).coerceAtLeast(0))
+        params.y = prefs.getInt(KEY_BUBBLE_Y, params.y)
+        bubbleLabel?.text = prefs.getString(KEY_BUBBLE_ICON, "▣") ?: "▣"
+        try { windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
+        scheduleAutoCollapse()
     }
 
     private fun applyBubbleSettings() {
         val settings = getSharedPreferences(BUBBLE_PREFS, Context.MODE_PRIVATE)
-        val density = resources.displayMetrics.density
         val size = settings.getInt(KEY_BUBBLE_SIZE, 54).coerceIn(42, 80)
+        expandedWidth = dp(size)
+        expandedHeight = dp(size)
         bubble?.alpha = settings.getInt(KEY_BUBBLE_OPACITY, 100).coerceIn(30, 100) / 100f
+        bubble?.background = bubbleBackground()
+        bubbleLabel?.text = settings.getString(KEY_BUBBLE_ICON, "▣") ?: "▣"
+        statusLed?.visibility = if (settings.getBoolean(KEY_LED_ENABLED, true)) View.VISIBLE else View.GONE
+        if (isCollapsed) {
+            layoutParams?.let { it.width = dp(30); it.height = dp(58) }
+        } else {
+            layoutParams?.let { it.width = expandedWidth; it.height = expandedHeight }
+        }
         layoutParams?.let { params ->
-            params.width = (size * density).toInt()
-            params.height = (size * density).toInt()
             if (!settings.contains(KEY_BUBBLE_X) || !settings.contains(KEY_BUBBLE_Y)) {
-                params.x = (resources.displayMetrics.widthPixels - params.width - 12 * density).toInt()
-                params.y = (resources.displayMetrics.heightPixels * 0.35f).toInt()
-            } else {
+                params.x = (resources.displayMetrics.widthPixels - params.width - dp(12)).coerceAtLeast(0)
+                params.y = defaultBubbleY(settings)
+            } else if (!isCollapsed) {
                 params.x = settings.getInt(KEY_BUBBLE_X, params.x)
                 params.y = settings.getInt(KEY_BUBBLE_Y, params.y)
             }
             try { bubble?.let { windowManager.updateViewLayout(it, params) } } catch (_: Exception) {}
         }
+        when (getMode()) {
+            MODE_EDGE -> if (!isCollapsed) collapseBubble()
+            MODE_NORMAL -> { isCollapsed = false; layoutParams?.let { it.width = expandedWidth; it.height = expandedHeight }; bubbleLabel?.text = settings.getString(KEY_BUBBLE_ICON, "▣") ?: "▣" }
+            MODE_MANUAL -> mainHandler.removeCallbacks(autoCollapse)
+            MODE_SMART -> if (!isCollapsed) scheduleAutoCollapse()
+        }
+        setBubbleColor(lastStatusColor)
     }
 
     private fun openCapture() {
         val intent = Intent(this, ClipboardCaptureActivity::class.java).apply {
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_NO_ANIMATION or
-                    Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
-            )
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
         }
         val pending = PendingIntent.getActivity(
-            this, 11, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            this, 11, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        try {
-            pending.send()
-        } catch (e: Exception) {
+        try { pending.send() } catch (e: Exception) {
             android.util.Log.w("ICBBubbleService", "Unable to open capture activity", e)
             setBubbleColor(COLOR_FAILED)
+            scheduleAutoCollapse()
+        }
+    }
+
+    private fun openQuickActions() {
+        val intent = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(EXTRA_OPEN_QUICK_PANEL, true)
+        val pending = PendingIntent.getActivity(
+            this, 13, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        try { pending.send() } catch (e: Exception) {
+            android.util.Log.w("ICBBubbleService", "Unable to open quick actions", e)
         }
     }
 
     private fun openManager() {
-        val intent = Intent(this, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pending = PendingIntent.getActivity(
-            this, 12, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            this, 12, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         try { pending.send() } catch (e: Exception) {
             android.util.Log.w("ICBBubbleService", "Unable to open manager", e)
@@ -253,11 +397,11 @@ class BubbleService : Service() {
     }
 
     override fun onDestroy() {
+        getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).edit().putBoolean(KEY_BUBBLE_RUNNING, false).apply()
         mainHandler.removeCallbacks(resetStatus)
+        mainHandler.removeCallbacks(autoCollapse)
         try { unregisterReceiver(captureResultReceiver) } catch (_: Exception) {}
-        bubble?.let {
-            try { windowManager.removeView(it) } catch (_: Exception) {}
-        }
+        bubble?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         bubble = null
         super.onDestroy()
     }
@@ -267,24 +411,50 @@ class BubbleService : Service() {
     companion object {
         const val CHANNEL_ID = "ingame_clipboard_bubble"
         const val NOTIFICATION_ID = 4102
-
         const val ACTION_CAPTURE_RESULT = "com.example.ingameclipboardbubble.CAPTURE_RESULT"
         const val ACTION_SETTINGS_CHANGED = "com.example.ingameclipboardbubble.SETTINGS_CHANGED"
         const val BUBBLE_PREFS = "icb_bubble_settings"
+        const val VISUAL_PREFS = "icb_visual_settings"
         const val KEY_BUBBLE_SIZE = "bubble_size_dp"
         const val KEY_BUBBLE_OPACITY = "bubble_opacity"
         const val KEY_BUBBLE_LOCKED = "bubble_locked"
         const val KEY_BUBBLE_X = "bubble_x"
         const val KEY_BUBBLE_Y = "bubble_y"
+        const val KEY_BUBBLE_RUNNING = "bubble_running"
+        const val KEY_BUBBLE_MODE = "bubble_mode"
+        const val KEY_SMART_DELAY_SECONDS = "smart_delay_seconds"
+        const val KEY_BUBBLE_SHAPE = "bubble_shape"
+        const val KEY_BUBBLE_COLOR = "bubble_color"
+        const val KEY_BUBBLE_ICON = "bubble_icon"
+        const val KEY_LED_ENABLED = "led_enabled"
+        const val KEY_LONG_PRESS_ACTION = "bubble_long_press_action"
+        const val KEY_TOUCH_GUARD = "bubble_touch_guard"
+        const val KEY_ONE_HAND = "bubble_one_hand"
+        const val KEY_BUBBLE_HAPTIC = "bubble_haptic"
+        const val LONG_PRESS_MANAGER = "manager"
+        const val LONG_PRESS_QUICK = "quick"
+        const val EXTRA_OPEN_QUICK_PANEL = "open_quick_panel"
+        const val KEY_APP_THEME = "app_theme"
+        const val MODE_SMART = "smart"
+        const val MODE_EDGE = "edge"
+        const val MODE_MANUAL = "manual"
+        const val MODE_NORMAL = "normal"
+        const val SHAPE_ROUND = "round"
+        const val SHAPE_SQUARE = "square"
+        const val SHAPE_SOFT = "soft"
+        const val THEME_LIGHT = "light"
+        const val THEME_DARK = "dark"
+        const val THEME_SYSTEM = "system"
         const val EXTRA_CAPTURE_STATUS = "capture_status"
         const val STATUS_SAVED = "saved"
         const val STATUS_DUPLICATE = "duplicate"
         const val STATUS_FAILED = "failed"
-
         private const val STATUS_DISPLAY_MS = 1100L
+        private const val TOUCH_GUARD_MIN_MS = 120L
         private const val COLOR_IDLE = 0xFF356AE6.toInt()
         private const val COLOR_SAVED = 0xFF20A45A.toInt()
         private const val COLOR_FAILED = 0xFFE5484D.toInt()
         private const val COLOR_DUPLICATE = 0xFFD99A16.toInt()
+        private const val COLOR_BUBBLE_DEFAULT = 0xFF356AE6.toInt()
     }
 }

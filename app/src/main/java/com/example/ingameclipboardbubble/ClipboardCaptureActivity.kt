@@ -29,6 +29,7 @@ class ClipboardCaptureActivity : Activity() {
     private lateinit var nameInput: EditText
     private var automaticAttemptStarted = false
     private var manualScreenShown = false
+    private var failureRecorded = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -77,6 +78,15 @@ class ClipboardCaptureActivity : Activity() {
         }
     }
 
+    private fun isDarkTheme(): Boolean {
+        val prefs = getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE)
+        return when (prefs.getString(BubbleService.KEY_APP_THEME, BubbleService.THEME_LIGHT)) {
+            BubbleService.THEME_DARK -> true
+            BubbleService.THEME_SYSTEM -> (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+            else -> false
+        }
+    }
+
     private fun reportBubbleStatus(status: String) {
         sendBroadcast(
             Intent(BubbleService.ACTION_CAPTURE_RESULT)
@@ -88,6 +98,10 @@ class ClipboardCaptureActivity : Activity() {
     private fun showManualScreen(message: String, textToPrefill: String? = null) {
         if (isFinishing) return
         reportBubbleStatus(BubbleService.STATUS_FAILED)
+        if (!failureRecorded) {
+            failureRecorded = true
+            Store.recordRecent(this, textToPrefill.orEmpty(), "failed", message)
+        }
         if (!manualScreenShown) {
             manualScreenShown = true
             buildManualScreen()
@@ -100,22 +114,26 @@ class ClipboardCaptureActivity : Activity() {
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
 
+        val dark = isDarkTheme()
+        val primary = if (dark) 0xFFF2F4F7.toInt() else 0xFF182235.toInt()
+        val secondary = if (dark) 0xFFADB7C4.toInt() else 0xFF667085.toInt()
+        val surface = if (dark) 0xFF111923.toInt() else 0xFFF4F6FA.toInt()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(22), dp(28), dp(22), dp(24))
-            setBackgroundColor(0xFFF4F6FA.toInt())
+            setBackgroundColor(surface)
         }
 
         root.addView(TextView(this).apply {
             text = "Thu thập tên clipboard"
             textSize = 22f
-            setTextColor(0xFF182235.toInt())
+            setTextColor(primary)
         })
 
         statusText = TextView(this).apply {
             textSize = 15f
-            setTextColor(0xFF344054.toInt())
+            setTextColor(if (dark) 0xFFD5DCE5.toInt() else 0xFF344054.toInt())
             setPadding(0, dp(16), 0, dp(12))
         }
         root.addView(statusText)
@@ -123,12 +141,14 @@ class ClipboardCaptureActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "Nếu không tự lấy được tên: chạm giữ ô bên dưới, chọn Dán, rồi nhấn Lưu tên."
             textSize = 14f
-            setTextColor(0xFF667085.toInt())
+            setTextColor(secondary)
         })
 
         nameInput = EditText(this).apply {
             hint = "Dán tên ingame vào đây"
             setSingleLine(true)
+            setTextColor(primary)
+            setHintTextColor(secondary)
             setSelectAllOnFocus(false)
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
