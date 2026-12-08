@@ -192,11 +192,13 @@ class BubbleService : Service() {
         var moved = false
         var longPressed = false
         var secondTapCandidate = false
+        var singleTapPending = false
         var downAt = 0L
         val handler = Handler(mainLooper)
         val doubleTapTimeoutMs = 280L
         val longPressTimeoutMs = 550L
         val singleTap = Runnable {
+            singleTapPending = false
             val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
             val guarded = prefs.getBoolean(KEY_TOUCH_GUARD, false)
             val heldMs = System.currentTimeMillis() - downAt
@@ -224,8 +226,11 @@ class BubbleService : Service() {
                     startY = params.y
                     moved = false
                     longPressed = false
-                    secondTapCandidate = handler.hasCallbacks(singleTap)
-                    if (secondTapCandidate) handler.removeCallbacks(singleTap)
+                    secondTapCandidate = singleTapPending
+                    if (secondTapCandidate) {
+                        handler.removeCallbacks(singleTap)
+                        singleTapPending = false
+                    }
                     downAt = System.currentTimeMillis()
                     if (!isCollapsed) handler.postDelayed(longPress, longPressTimeoutMs)
                     true
@@ -254,16 +259,20 @@ class BubbleService : Service() {
                         val tappedLed = event.x >= container.width - dp(17) && event.y <= dp(17)
                         if (isCollapsed) {
                             handler.removeCallbacks(singleTap)
+                            singleTapPending = false
                             expandBubble()
                         } else if (getMode() == MODE_MANUAL && tappedLed) {
                             handler.removeCallbacks(singleTap)
+                            singleTapPending = false
                             collapseBubble()
                         } else {
                             mainHandler.removeCallbacks(autoCollapse)
                             if (secondTapCandidate) {
                                 handler.removeCallbacks(singleTap)
+                                singleTapPending = false
                                 openQuickActions()
                             } else {
+                                singleTapPending = true
                                 handler.postDelayed(singleTap, doubleTapTimeoutMs)
                             }
                         }
