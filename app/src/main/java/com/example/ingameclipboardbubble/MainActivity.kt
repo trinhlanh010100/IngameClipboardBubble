@@ -237,11 +237,23 @@ class MainActivity : Activity() {
             setPadding(0, dp(8), 0, dp(8))
         })
         fun stat(label: String, value: Int, action: () -> Unit) = TextView(this).apply {
-            text = "$label\n$value"
-            textSize = 16f
+            val display = SpannableStringBuilder("$label\n$value")
+            display.setSpan(ForegroundColorSpan(0xFF667085.toInt()), 0, label.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            display.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                label.length + 1, display.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            display.setSpan(ForegroundColorSpan(0xFF245B8F.toInt()),
+                label.length + 1, display.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text = display
+            textSize = 15f
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(16), dp(8), dp(16))
-            setBackgroundColor(0xFFF0F3F8.toInt())
+            setPadding(dp(8), dp(14), dp(8), dp(14))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFF3F6FB.toInt())
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), 0xFFDCE4EF.toInt())
+            }
+            elevation = dp(1).toFloat()
             minimumHeight = dp(88)
             setOnClickListener { action() }
         }
@@ -270,13 +282,64 @@ class MainActivity : Activity() {
             setPadding(0, dp(18), 0, dp(8))
         })
         recent.take(5).forEach { item ->
-            listContainer.addView(TextView(this).apply {
-                text = "${item.value}\n${item.result} • ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.time))}"
-                textSize = 14f
-                setPadding(dp(8), dp(10), dp(8), dp(10))
-            })
+            val label = when (item.result) {
+                "saved" -> "Đã thu thập"
+                "duplicate" -> "Tên đã tồn tại"
+                "failed" -> "Thu thập thất bại"
+                "moved" -> "Đã chuyển nhóm"
+                "deleted" -> "Đã đưa vào thùng rác"
+                "restored" -> "Đã khôi phục"
+                "imported" -> "Đã nhập"
+                "favorited" -> "Đã thêm yêu thích"
+                "unfavorited" -> "Đã bỏ yêu thích"
+                "note_updated" -> "Đã sửa ghi chú"
+                else -> item.result
+            }
+            val color = when (item.result) {
+                "saved", "restored", "imported" -> 0xFF22C55E.toInt()
+                "duplicate" -> 0xFFF4B740.toInt()
+                "failed", "deleted" -> 0xFFEF4444.toInt()
+                else -> 0xFF3B82F6.toInt()
+            }
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFFFAFBFD.toInt())
+                    cornerRadius = dp(11).toFloat()
+                    setStroke(dp(1), 0xFFE4EAF2.toInt())
+                }
+                setOnClickListener { showHistoryActions(item) }
+            }
+            card.addView(TextView(this).apply {
+                text = "●"
+                textSize = 17f
+                setTextColor(color)
+                setShadowLayer(dp(4).toFloat(), 0f, 0f, color)
+            }, LinearLayout.LayoutParams(dp(26), ViewGroup.LayoutParams.WRAP_CONTENT))
+            card.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(this@MainActivity).apply {
+                    text = item.value
+                    textSize = 14f
+                    setTextColor(0xFF182235.toInt())
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = "$label • ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.time))}"
+                    textSize = 11f
+                    setTextColor(0xFF667085.toInt())
+                })
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            listContainer.addView(card, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(6) })
         }
-        if (recent.isEmpty()) listContainer.addView(TextView(this).apply { text = "Chưa có hoạt động nào." })
+        if (recent.isEmpty()) listContainer.addView(TextView(this).apply {
+            text = "Chưa có hoạt động nào."
+            setTextColor(0xFF667085.toInt())
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+        })
     }
 
     private fun refreshList() {
@@ -670,7 +733,7 @@ class MainActivity : Activity() {
             Pair("09 • Sao lưu và khôi phục", "ICB tự tạo điểm sao lưu trước thay đổi dữ liệu quan trọng và giữ tối đa 10 điểm gần nhất. Bạn cũng có thể xuất JSON thủ công. Khi khôi phục, hãy đọc kỹ cảnh báo vì dữ liệu hiện tại sẽ được thay bằng bản sao đã chọn; trạng thái hiện tại được sao lưu trước khi khôi phục."),
             Pair("10 • Cài đặt bóng và xử lý lỗi", "Trong Cài đặt, điều chỉnh kích thước, độ trong suốt, khóa vị trí và nhóm nhận tên mới. Nếu không thấy bóng, kiểm tra quyền Hiển thị trên ứng dụng khác và bật dịch vụ. Nếu tên không xuất hiện, kiểm tra bộ lọc nhóm, ô tìm kiếm, thẻ Mới thu thập và lịch sử. Android 10 trở lên có thể hạn chế đọc clipboard; ICB không thể đọc toàn bộ lịch sử clipboard của bàn phím."),
             Pair("11 • Bảo vệ tên ingame", "ICB giữ nguyên chữ hoa/thường, Unicode, ký hiệu và khoảng trắng ở đầu/cuối. Không tự sửa tên. Tên trùng được nhận diện bằng so sánh chính xác; khác một ký tự vẫn là tên khác. Khi cập nhật APK, không gỡ ứng dụng và không xóa dữ liệu."),
-            Pair("12 • Trang tổng quan và thao tác nhanh", "Mỗi lần mở ứng dụng, Trang tổng quan hiển thị số tên, nhóm, yêu thích, thùng rác và hoạt động mới. Chọn Danh sách tên để quản lý. Danh sách dùng mật độ thoáng để dễ đọc và chạm. Nút ⚙ trên thanh thao tác nhanh cho phép bật/tắt các nút và sắp xếp thứ tự bằng mũi tên lên/xuống. Nút Back của Android hoặc nút quay lại sẽ trở về màn hình trước.")
+            Pair("12 • Trang tổng quan và thao tác nhanh", "Mỗi lần mở ứng dụng, Trang tổng quan hiển thị số tên, nhóm, yêu thích, thùng rác và hoạt động mới. Chạm thẻ Tổng số tên để mở danh sách; chạm Số nhóm hoặc Thùng rác để quản lý. Bảng Trạng thái & quyền nằm ngay dưới thống kê: đèn xanh là đang bật/đã cấp, đỏ là tắt/chưa cấp, vàng là quyền cần chú ý. Chạm bảng để mở chi tiết và bật/tắt ICB. Menu ☰ là nơi mở các màn hình đầy đủ; thanh dưới có Quay lại và Trang chính. Danh sách dùng mật độ thoáng. Nút ⚙ cho phép chọn và sắp xếp ba lối tắt: Chọn nhiều, Yêu thích, Sắp xếp; các thao tác Chuyển nhóm/Sao chép chỉ hiện khi đã chọn tên để tránh trùng chức năng. Nút Back Android hoặc Quay lại sẽ trở về màn hình trước.")
         )
         val query = searchBox.text.toString()
         val visible = lessons.filter { query.isEmpty() || (it.first + " " + it.second).contains(query, ignoreCase = true) }
