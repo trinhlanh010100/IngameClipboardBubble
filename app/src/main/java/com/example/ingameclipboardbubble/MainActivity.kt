@@ -52,6 +52,41 @@ class MainActivity : Activity() {
     private val density by lazy { resources.displayMetrics.density }
     private fun dp(value: Int) = (value * density).toInt()
 
+    private fun isDarkTheme(): Boolean {
+        val prefs = getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE)
+        return when (prefs.getString(BubbleService.KEY_APP_THEME, BubbleService.THEME_LIGHT)) {
+            BubbleService.THEME_DARK -> true
+            BubbleService.THEME_SYSTEM -> (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+            else -> false
+        }
+    }
+
+    private fun themeColor(lightColor: Int): Int {
+        if (!isDarkTheme()) return lightColor
+        return when (lightColor) {
+            themeColor(0xFFFFFFFF.toInt()) -> themeColor(0xFF111923.toInt())
+            themeColor(0xFF182235.toInt()) -> themeColor(0xFFF2F4F7.toInt())
+            themeColor(0xFF667085.toInt()) -> themeColor(0xFFAAB4C2.toInt())
+            themeColor(0xFFF3F6FB.toInt()) -> themeColor(0xFF1B2635.toInt())
+            themeColor(0xFFDCE4EF.toInt()) -> themeColor(0xFF344256.toInt())
+            themeColor(0xFF245B8F.toInt()) -> themeColor(0xFF8AB4F8.toInt())
+            themeColor(0xFF22C55E.toInt()) -> themeColor(0xFF3CCB83.toInt())
+            themeColor(0xFFF4B740.toInt()) -> themeColor(0xFFF2C45C.toInt())
+            themeColor(0xFFEF4444.toInt()) -> themeColor(0xFFFF7777.toInt())
+            themeColor(0xFF3B82F6.toInt()) -> themeColor(0xFF8AB4F8.toInt())
+            themeColor(0xFFFAFBFD.toInt()) -> themeColor(0xFF202B3A.toInt())
+            themeColor(0xFFE4EAF2.toInt()) -> themeColor(0xFF39485D.toInt())
+            themeColor(0xFFEAF7EF.toInt()) -> themeColor(0xFF19382C.toInt())
+            themeColor(0xFF18794E.toInt()) -> themeColor(0xFF65D6A0.toInt())
+            themeColor(0xFF475467.toInt()) -> themeColor(0xFFCBD3DE.toInt())
+            themeColor(0xFFE0A000.toInt()) -> themeColor(0xFFF2C45C.toInt())
+            themeColor(0xFF98A2B3.toInt()) -> themeColor(0xFF7E8A9B.toInt())
+            themeColor(0xFFE6EAF0.toInt()) -> themeColor(0xFF39485D.toInt())
+            themeColor(0xFFF0F3F8.toInt()) -> themeColor(0xFF202B3A.toInt())
+            else -> lightColor
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildScreen()
@@ -84,7 +119,7 @@ class MainActivity : Activity() {
         header.addView(TextView(this).apply {
             text = "Ingame Clipboard"
             textSize = 21f
-            setTextColor(0xFF182235.toInt())
+            setTextColor(themeColor(0xFF182235.toInt()))
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(actionButton("☰") { showTaskMenu() }.apply {
             textSize = 22f
@@ -97,7 +132,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "Chạm bóng để thu thập • Nhấn giữ để quản lý"
             textSize = 12f
-            setTextColor(0xFF667085.toInt())
+            setTextColor(themeColor(0xFF667085.toInt()))
             setPadding(0, dp(2), 0, dp(6))
         })
 
@@ -105,20 +140,20 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFF3F6FB.toInt())
+                setColor(themeColor(0xFFF3F6FB.toInt()))
                 cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), 0xFFDCE4EF.toInt())
+                setStroke(dp(1), themeColor(0xFFDCE4EF.toInt()))
             }
         }
         statusPanel.addView(TextView(this).apply {
             text = "TRẠNG THÁI & QUYỀN"
             textSize = 11f
-            setTextColor(0xFF667085.toInt())
+            setTextColor(themeColor(0xFF667085.toInt()))
             setPadding(dp(4), dp(2), dp(4), dp(2))
         })
         statusSummary = TextView(this).apply {
             textSize = 13f
-            setTextColor(0xFF182235.toInt())
+            setTextColor(themeColor(0xFF182235.toInt()))
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(7), dp(4), dp(7))
             setOnClickListener {
@@ -276,25 +311,25 @@ class MainActivity : Activity() {
         listContainer.addView(TextView(this).apply {
             text = "TỔNG QUAN"
             textSize = 12f
-            setTextColor(0xFF667085.toInt())
+            setTextColor(themeColor(0xFF667085.toInt()))
             setPadding(0, dp(8), 0, dp(8))
         })
         fun stat(label: String, value: Int, action: () -> Unit) = TextView(this).apply {
             val display = SpannableStringBuilder("$label\n$value")
-            display.setSpan(ForegroundColorSpan(0xFF667085.toInt()), 0, label.length,
+            display.setSpan(ForegroundColorSpan(themeColor(0xFF667085.toInt())), 0, label.length,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             display.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
                 label.length + 1, display.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            display.setSpan(ForegroundColorSpan(0xFF245B8F.toInt()),
+            display.setSpan(ForegroundColorSpan(themeColor(0xFF245B8F.toInt())),
                 label.length + 1, display.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             text = display
             textSize = 15f
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(14), dp(8), dp(14))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFF3F6FB.toInt())
+                setColor(themeColor(0xFFF3F6FB.toInt()))
                 cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), 0xFFDCE4EF.toInt())
+                setStroke(dp(1), themeColor(0xFFDCE4EF.toInt()))
             }
             elevation = dp(1).toFloat()
             minimumHeight = dp(88)
@@ -327,7 +362,7 @@ class MainActivity : Activity() {
         listContainer.addView(TextView(this).apply {
             text = "HOẠT ĐỘNG GẦN ĐÂY"
             textSize = 12f
-            setTextColor(0xFF667085.toInt())
+            setTextColor(themeColor(0xFF667085.toInt()))
             setPadding(0, dp(18), 0, dp(8))
         })
         recent.take(5).forEach { item ->
@@ -345,19 +380,19 @@ class MainActivity : Activity() {
                 else -> item.result
             }
             val color = when (item.result) {
-                "saved", "restored", "imported" -> 0xFF22C55E.toInt()
-                "duplicate" -> 0xFFF4B740.toInt()
-                "failed", "deleted" -> 0xFFEF4444.toInt()
-                else -> 0xFF3B82F6.toInt()
+                "saved", "restored", "imported" -> themeColor(0xFF22C55E.toInt())
+                "duplicate" -> themeColor(0xFFF4B740.toInt())
+                "failed", "deleted" -> themeColor(0xFFEF4444.toInt())
+                else -> themeColor(0xFF3B82F6.toInt())
             }
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), dp(8), dp(10), dp(8))
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(0xFFFAFBFD.toInt())
+                    setColor(themeColor(0xFFFAFBFD.toInt()))
                     cornerRadius = dp(11).toFloat()
-                    setStroke(dp(1), 0xFFE4EAF2.toInt())
+                    setStroke(dp(1), themeColor(0xFFE4EAF2.toInt()))
                 }
                 setOnClickListener { showHistoryActions(item) }
             }
@@ -372,12 +407,12 @@ class MainActivity : Activity() {
                 addView(TextView(this@MainActivity).apply {
                     text = item.value
                     textSize = 14f
-                    setTextColor(0xFF182235.toInt())
+                    setTextColor(themeColor(0xFF182235.toInt()))
                 })
                 addView(TextView(this@MainActivity).apply {
                     text = "$label • ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.time))}"
                     textSize = 11f
-                    setTextColor(0xFF667085.toInt())
+                    setTextColor(themeColor(0xFF667085.toInt()))
                 })
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             listContainer.addView(card, LinearLayout.LayoutParams(
@@ -386,7 +421,7 @@ class MainActivity : Activity() {
         }
         if (recent.isEmpty()) listContainer.addView(TextView(this).apply {
             text = "Chưa có hoạt động nào."
-            setTextColor(0xFF667085.toInt())
+            setTextColor(themeColor(0xFF667085.toInt()))
             setPadding(dp(4), dp(8), dp(4), dp(8))
         })
     }
@@ -442,22 +477,22 @@ class MainActivity : Activity() {
             val latestCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(8), dp(12), dp(8))
-                setBackgroundColor(0xFFEAF7EF.toInt())
+                setBackgroundColor(themeColor(0xFFEAF7EF.toInt()))
             }
             latestCard.addView(TextView(this).apply {
                 text = "MỚI THU THẬP"
                 textSize = 11f
-                setTextColor(0xFF18794E.toInt())
+                setTextColor(themeColor(0xFF18794E.toInt()))
             })
             latestCard.addView(TextView(this).apply {
                 text = latestEntry.value
                 textSize = 16f
-                setTextColor(0xFF182235.toInt())
+                setTextColor(themeColor(0xFF182235.toInt()))
             })
             latestCard.addView(TextView(this).apply {
                 text = "Đã lưu vào: " + latestGroup
                 textSize = 12f
-                setTextColor(0xFF475467.toInt())
+                setTextColor(themeColor(0xFF475467.toInt()))
             })
             latestCard.setOnClickListener { showEntryActions(latestEntry) }
             listContainer.addView(latestCard)
@@ -599,7 +634,7 @@ class MainActivity : Activity() {
             entryTextColumn.addView(TextView(this).apply {
                 text = String.format("%03d  %s\n%s", visibleIndex + 1, entry.value, groupName)
                 textSize = 15f
-                setTextColor(0xFF182235.toInt())
+                setTextColor(themeColor(0xFF182235.toInt()))
                 setPadding(0, dp(3), 0, dp(3))
                 setOnClickListener {
                     if (selectionMode) {
@@ -618,7 +653,7 @@ class MainActivity : Activity() {
                 entryTextColumn.addView(TextView(this).apply {
                     text = "📝 " + entry.note
                     textSize = 12f
-                    setTextColor(0xFF667085.toInt())
+                    setTextColor(themeColor(0xFF667085.toInt()))
                     maxLines = 2
                     ellipsize = android.text.TextUtils.TruncateAt.END
                     setPadding(0, dp(2), 0, dp(2))
@@ -632,7 +667,7 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 minWidth = dp(44)
                 minHeight = dp(44)
-                setTextColor(if (entry.favorite) 0xFFE0A000.toInt() else 0xFF98A2B3.toInt())
+                setTextColor(if (entry.favorite) themeColor(0xFFE0A000.toInt()) else themeColor(0xFF98A2B3.toInt()))
                 contentDescription = if (entry.favorite) "Bỏ yêu thích" else "Thêm yêu thích"
                 isEnabled = !selectionMode
                 alpha = if (selectionMode) 0.4f else 1f
@@ -653,7 +688,7 @@ class MainActivity : Activity() {
             })
             listContainer.addView(row)
             if (visibleIndex < filtered.lastIndex) listContainer.addView(View(this).apply {
-                setBackgroundColor(0xFFE6EAF0.toInt())
+                setBackgroundColor(themeColor(0xFFE6EAF0.toInt()))
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
             })
         }
@@ -715,12 +750,12 @@ class MainActivity : Activity() {
             addView(TextView(this@MainActivity).apply {
                 text = title
                 textSize = 14f
-                setTextColor(0xFF182235.toInt())
+                setTextColor(themeColor(0xFF182235.toInt()))
             })
             addView(TextView(this@MainActivity).apply {
                 text = detail
                 textSize = 11f
-                setTextColor(0xFF667085.toInt())
+                setTextColor(themeColor(0xFF667085.toInt()))
             })
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         statusDetails.addView(row)
@@ -740,22 +775,22 @@ class MainActivity : Activity() {
             summary.append(" ").append(label).append("   ")
         }
         appendLight(if (running) "ICB BẬT" else "ICB TẮT",
-            if (running) 0xFF22C55E.toInt() else 0xFFEF4444.toInt())
+            if (running) themeColor(0xFF22C55E.toInt()) else themeColor(0xFFEF4444.toInt()))
         appendLight(if (overlayGranted) "Quyền nổi OK" else "Thiếu quyền nổi",
-            if (overlayGranted) 0xFF22C55E.toInt() else 0xFFEF4444.toInt())
+            if (overlayGranted) themeColor(0xFF22C55E.toInt()) else themeColor(0xFFEF4444.toInt()))
         summary.append(if (statusExpanded) "▴" else "▾")
         statusSummary.text = summary
         statusDetails.visibility = if (statusExpanded) View.VISIBLE else View.GONE
         statusDetails.removeAllViews()
         addStatusIndicator("Bóng nổi ICB", if (running) "Đang hoạt động" else "Đang tắt",
-            if (running) 0xFF22C55E.toInt() else 0xFFEF4444.toInt())
+            if (running) themeColor(0xFF22C55E.toInt()) else themeColor(0xFFEF4444.toInt()))
         addStatusIndicator("Quyền hiển thị trên ứng dụng khác",
             if (overlayGranted) "Đã cấp quyền" else "Chưa cấp quyền",
-            if (overlayGranted) 0xFF22C55E.toInt() else 0xFFEF4444.toInt())
+            if (overlayGranted) themeColor(0xFF22C55E.toInt()) else themeColor(0xFFEF4444.toInt()))
         addStatusIndicator("Quyền thông báo",
             if (Build.VERSION.SDK_INT < 33) "Không yêu cầu trên phiên bản Android này"
             else if (notificationGranted) "Đã cấp quyền" else "Chưa cấp quyền (không bắt buộc để đọc clipboard)",
-            if (notificationGranted) 0xFF22C55E.toInt() else 0xFFF4B740.toInt())
+            if (notificationGranted) themeColor(0xFF22C55E.toInt()) else themeColor(0xFFF4B740.toInt()))
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(actionButton(if (overlayGranted) "Quản lý quyền nổi" else "Cấp quyền nổi") {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
@@ -847,22 +882,22 @@ class MainActivity : Activity() {
         listContainer.addView(TextView(this).apply {
             text = "HƯỚNG DẪN CHI TIẾT"
             textSize = 19f
-            setTextColor(0xFF182235.toInt())
+            setTextColor(themeColor(0xFF182235.toInt()))
             setPadding(0, dp(8), 0, dp(8))
         })
         listContainer.addView(TextView(this).apply {
             text = "Chọn một bài để xem từng bước. Có thể tìm kiếm theo tên chức năng hoặc lỗi."
             textSize = 13f
-            setTextColor(0xFF667085.toInt())
+            setTextColor(themeColor(0xFF667085.toInt()))
             setPadding(0, 0, 0, dp(8))
         })
         visible.forEach { lesson ->
             val card = TextView(this).apply {
                 text = lesson.first + "\nMở bài hướng dẫn  ›"
                 textSize = 15f
-                setTextColor(0xFF182235.toInt())
+                setTextColor(themeColor(0xFF182235.toInt()))
                 setPadding(dp(12), dp(12), dp(12), dp(12))
-                setBackgroundColor(0xFFF0F3F8.toInt())
+                setBackgroundColor(themeColor(0xFFF0F3F8.toInt()))
                 setOnClickListener {
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle(lesson.first)
@@ -1179,7 +1214,7 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             listContainer.addView(row)
             listContainer.addView(View(this).apply {
-                setBackgroundColor(0xFFE6EAF0.toInt())
+                setBackgroundColor(themeColor(0xFFE6EAF0.toInt()))
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
             })
         }
@@ -1321,15 +1356,111 @@ class MainActivity : Activity() {
 
     private fun renderBubbleSettings() {
         val settings = getSharedPreferences(BubbleService.BUBBLE_PREFS, MODE_PRIVATE)
+        val visual = getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE)
         val sizeValue = settings.getInt(BubbleService.KEY_BUBBLE_SIZE, 54).coerceIn(42, 80)
         val opacityValue = settings.getInt(BubbleService.KEY_BUBBLE_OPACITY, 100).coerceIn(30, 100)
         val lockedValue = settings.getBoolean(BubbleService.KEY_BUBBLE_LOCKED, false)
+        val mode = settings.getString(BubbleService.KEY_BUBBLE_MODE, BubbleService.MODE_SMART) ?: BubbleService.MODE_SMART
+        val delay = settings.getInt(BubbleService.KEY_SMART_DELAY_SECONDS, 10).coerceIn(2, 10)
+        val shape = settings.getString(BubbleService.KEY_BUBBLE_SHAPE, BubbleService.SHAPE_ROUND) ?: BubbleService.SHAPE_ROUND
+        val appTheme = visual.getString(BubbleService.KEY_APP_THEME, BubbleService.THEME_LIGHT) ?: BubbleService.THEME_LIGHT
+
+        fun section(title: String) {
+            listContainer.addView(TextView(this).apply {
+                text = title
+                textSize = 13f
+                setTextColor(themeColor(themeColor(0xFF245B8F.toInt())))
+                setPadding(0, dp(18), 0, dp(6))
+            })
+        }
+        fun info(message: String) {
+            listContainer.addView(TextView(this).apply {
+                text = message
+                textSize = 12f
+                setTextColor(themeColor(themeColor(0xFF667085.toInt())))
+                setPadding(dp(2), dp(3), dp(2), dp(6))
+            })
+        }
+
         listContainer.addView(TextView(this).apply {
-            text = "Tùy chỉnh bong bóng nổi"
-            textSize = 18f
-            setPadding(0, dp(10), 0, dp(10))
+            text = "Giao diện & bong bóng nổi"
+            textSize = 19f
+            setTextColor(themeColor(themeColor(0xFF182235.toInt())))
+            setPadding(0, dp(10), 0, dp(8))
         })
-        val sizeLabel = TextView(this).apply { text = "Kích thước: $sizeValue dp" }
+
+        section("GIAO DIỆN ỨNG DỤNG")
+        listContainer.addView(actionButton("Chủ đề: " + when (appTheme) {
+            BubbleService.THEME_DARK -> "Tối"
+            BubbleService.THEME_SYSTEM -> "Theo hệ thống"
+            else -> "Sáng"
+        }) {
+            val choices = arrayOf("Sáng", "Tối", "Theo hệ thống")
+            val values = arrayOf(BubbleService.THEME_LIGHT, BubbleService.THEME_DARK, BubbleService.THEME_SYSTEM)
+            AlertDialog.Builder(this).setTitle("Chọn giao diện")
+                .setSingleChoiceItems(choices, values.indexOf(appTheme).coerceAtLeast(0)) { dialog, which ->
+                    visual.edit().putString(BubbleService.KEY_APP_THEME, values[which]).apply()
+                    dialog.dismiss()
+                    recreate()
+                }.setNegativeButton("Hủy", null).show()
+        })
+        info("Giao diện được áp dụng ngay sau khi màn hình làm mới. Chế độ hệ thống tự theo Android.")
+
+        section("CHẾ ĐỘ BONG BÓNG")
+        val modeNames = arrayOf("Thông minh – tự thu gọn", "Thu gọn sát cạnh", "Thủ công", "Bình thường")
+        val modeValues = arrayOf(BubbleService.MODE_SMART, BubbleService.MODE_EDGE, BubbleService.MODE_MANUAL, BubbleService.MODE_NORMAL)
+        listContainer.addView(actionButton("Chế độ hiện tại: " + modeNames[modeValues.indexOf(mode).coerceAtLeast(0)]) {
+            AlertDialog.Builder(this).setTitle("Chọn cách hoạt động")
+                .setSingleChoiceItems(modeNames, modeValues.indexOf(mode).coerceAtLeast(0)) { dialog, which ->
+                    settings.edit().putString(BubbleService.KEY_BUBBLE_MODE, modeValues[which]).apply()
+                    sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
+                    dialog.dismiss()
+                    refreshList()
+                }.setNegativeButton("Hủy", null).show()
+        })
+        listContainer.addView(actionButton("Thời gian tự thu gọn: $delay giây") {
+            val choices = arrayOf("2 giây", "3 giây", "5 giây", "10 giây")
+            val values = intArrayOf(2, 3, 5, 10)
+            AlertDialog.Builder(this).setTitle("Thời gian không thao tác")
+                .setSingleChoiceItems(choices, values.indexOf(delay).coerceAtLeast(0)) { dialog, which ->
+                    settings.edit().putInt(BubbleService.KEY_SMART_DELAY_SECONDS, values[which]).apply()
+                    sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
+                    dialog.dismiss()
+                    refreshList()
+                }.setNegativeButton("Hủy", null).show()
+        })
+        info("Chạm bong bóng đã thu gọn để mở rộng. Khi đang mở, chạm để thu thập clipboard; nhấn giữ để mở trình quản lý. Chế độ Thủ công: chạm đèn LED nhỏ để thu gọn/mở rộng.")
+
+        section("KIỂU DÁNG BONG BÓNG")
+        listContainer.addView(actionButton("Hình dạng: " + when (shape) {
+            BubbleService.SHAPE_SQUARE -> "Vuông bo góc"
+            BubbleService.SHAPE_SOFT -> "Bo mềm"
+            else -> "Tròn"
+        }) {
+            val labels = arrayOf("Tròn", "Vuông bo góc", "Bo mềm")
+            val values = arrayOf(BubbleService.SHAPE_ROUND, BubbleService.SHAPE_SQUARE, BubbleService.SHAPE_SOFT)
+            AlertDialog.Builder(this).setTitle("Chọn hình dạng")
+                .setSingleChoiceItems(labels, values.indexOf(shape).coerceAtLeast(0)) { dialog, which ->
+                    settings.edit().putString(BubbleService.KEY_BUBBLE_SHAPE, values[which]).apply()
+                    sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
+                    dialog.dismiss()
+                }.setNegativeButton("Hủy", null).show()
+        })
+        val colorLabels = arrayOf("Xanh dương", "Tím", "Đen", "Xanh ngọc")
+        val colorValues = intArrayOf(themeColor(0xFF356AE6.toInt()), themeColor(0xFF7657D6.toInt()), themeColor(0xFF202938.toInt()), themeColor(0xFF168C8C.toInt()))
+        val currentColor = settings.getInt(BubbleService.KEY_BUBBLE_COLOR, colorValues[0])
+        listContainer.addView(actionButton("Màu nền bong bóng: " + (colorLabels.getOrNull(colorValues.indexOf(currentColor)) ?: "Tùy chỉnh")) {
+            AlertDialog.Builder(this).setTitle("Chọn màu nền")
+                .setSingleChoiceItems(colorLabels, colorValues.indexOf(currentColor).coerceAtLeast(0)) { dialog, which ->
+                    settings.edit().putInt(BubbleService.KEY_BUBBLE_COLOR, colorValues[which]).apply()
+                    sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
+                    dialog.dismiss()
+                }.setNegativeButton("Hủy", null).show()
+        })
+        info("Đèn LED trạng thái độc lập với màu nền: xanh lá = đã lưu, vàng = trùng, đỏ = thất bại, xanh dương = chờ/sẵn sàng.")
+
+        section("KÍCH THƯỚC & ĐỘ TRONG SUỐT")
+        val sizeLabel = TextView(this).apply { text = "Kích thước: $sizeValue dp"; setTextColor(themeColor(themeColor(0xFF182235.toInt()))) }
         listContainer.addView(sizeLabel)
         val sizeBar = SeekBar(this).apply {
             max = 38
@@ -1343,7 +1474,7 @@ class MainActivity : Activity() {
             })
         }
         listContainer.addView(sizeBar)
-        val opacityLabel = TextView(this).apply { text = "Độ trong suốt: $opacityValue%" }
+        val opacityLabel = TextView(this).apply { text = "Độ trong suốt: $opacityValue%"; setTextColor(themeColor(themeColor(0xFF182235.toInt()))) }
         listContainer.addView(opacityLabel)
         val opacityBar = SeekBar(this).apply {
             max = 70
@@ -1362,10 +1493,11 @@ class MainActivity : Activity() {
             isChecked = lockedValue
         }
         listContainer.addView(locked)
+
+        section("THAO TÁC & NHÓM NHẬN")
         val defaultGroupName = Store.getDefaultCaptureGroupName(this)
         listContainer.addView(actionButton("Nhóm nhận tên mới: " + defaultGroupName) {
             val groups = Store.getGroups(this)
-            val current = Store.getDefaultCaptureGroupId(this)
             AlertDialog.Builder(this).setTitle("Chọn nhóm nhận mặc định")
                 .setItems(groups.map { it.name }.toTypedArray()) { _, which ->
                     if (Store.setDefaultCaptureGroupId(this, groups[which].id)) {
@@ -1374,7 +1506,7 @@ class MainActivity : Activity() {
                     refreshList()
                 }.show()
         })
-        listContainer.addView(actionButton("Áp dụng cài đặt") {
+        listContainer.addView(actionButton("Áp dụng cài đặt bong bóng") {
             settings.edit()
                 .putInt(BubbleService.KEY_BUBBLE_SIZE, sizeBar.progress + 42)
                 .putInt(BubbleService.KEY_BUBBLE_OPACITY, opacityBar.progress + 30)
@@ -1386,13 +1518,9 @@ class MainActivity : Activity() {
         listContainer.addView(actionButton("Đặt lại vị trí mặc định") {
             settings.edit().remove(BubbleService.KEY_BUBBLE_X).remove(BubbleService.KEY_BUBBLE_Y).apply()
             sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
-            toast("Đã đặt lại vị trí. Nếu bóng chưa di chuyển, hãy tắt rồi bật lại.")
+            toast("Đã đặt lại vị trí.")
         })
-        listContainer.addView(TextView(this).apply {
-            text = "Kéo bong bóng để đổi vị trí. Vị trí được ghi nhớ tự động sau khi thả."
-            textSize = 13f
-            setPadding(0, dp(10), 0, dp(10))
-        })
+        info("Kéo bong bóng để đổi vị trí. Vị trí được ghi nhớ tự động sau khi thả.")
     }
 
     private fun renderBackup() {
