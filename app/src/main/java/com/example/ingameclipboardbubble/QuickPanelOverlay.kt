@@ -209,7 +209,7 @@ class QuickPanelOverlay(
             }
             panel.addView(hint)
             val actions = listOf(
-                "Tìm kiếm" to FILTER_ALL,
+                "Tìm nội dung" to FILTER_ALL,
                 "Yêu thích" to FILTER_FAVORITES,
                 "Danh sách" to FILTER_ALL,
                 "Gần đây" to FILTER_RECENT,
@@ -238,7 +238,7 @@ class QuickPanelOverlay(
             }
         } else {
             val search = EditText(context).apply {
-                hint = "Tìm tên hoặc ghi chú..."
+                hint = "Tìm nội dung hoặc ghi chú..."
                 textSize = 14f
                 setTextColor(primary)
                 setHintTextColor(secondary)
@@ -307,7 +307,7 @@ class QuickPanelOverlay(
 
             if (filtered.isEmpty()) {
                 list.addView(TextView(context).apply {
-                    text = if (query.isEmpty()) "Chưa có tên trong mục này." else "Không tìm thấy tên phù hợp."
+                    text = if (query.isEmpty()) "Chưa có nội dung trong mục này." else "Không tìm thấy nội dung phù hợp."
                     setTextColor(secondary)
                     textSize = 13f
                     setPadding(dp(8), dp(18), dp(8), dp(18))
@@ -345,7 +345,7 @@ class QuickPanelOverlay(
             scroll.addView(list)
             panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(238)))
             panel.addView(TextView(context).apply {
-                text = "${filtered.size} tên · Chạm Sao chép để đưa tên vào clipboard"
+                text = "${filtered.size} mục · Chạm Sao chép để đưa nội dung vào clipboard"
                 textSize = 11f
                 setTextColor(secondary)
                 setPadding(dp(2), dp(7), dp(2), 0)
