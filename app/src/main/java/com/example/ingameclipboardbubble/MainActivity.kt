@@ -1143,7 +1143,7 @@ class MainActivity : Activity() {
                     toast("Đã xử lý khôi phục tên.")
                     refreshList()
                 }
-                "Chọn bản ghi để thao tác" -> { historySelectionMode = true; selectedRecentIds.add(item.id); refreshList() }
+                "Chọn bản ghi để thao tác" -> { showPage(PAGE_HISTORY); historySelectionMode = true; selectedRecentIds.add(item.id); refreshList() }
             }
         }.show()
     }
