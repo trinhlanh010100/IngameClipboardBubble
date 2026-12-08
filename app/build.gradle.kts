@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.ingameclipboardbubble"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "3.3.4"
+        versionCode = 11
+        versionName = "3.3.5"
     }
 
     buildFeatures {
