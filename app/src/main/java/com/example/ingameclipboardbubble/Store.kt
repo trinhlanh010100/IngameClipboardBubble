@@ -125,9 +125,17 @@ object Store {
         val recent = root.optJSONArray("recent") ?: JSONArray()
         for (i in 0 until recent.length()) {
             val o = recent.optJSONObject(i) ?: continue
+            val recentValue = o.optString("value")
+            val recentTime = o.optLong("time")
+            val recentResult = o.optString("result")
+            // V2 history records had no ID. Derive a repeatable ID so selection remains
+            // stable across reads until the next normal save writes the upgraded schema.
+            val stableLegacyId = UUID.nameUUIDFromBytes(
+                "icb-recent:$i:$recentValue:$recentTime:$recentResult".toByteArray(Charsets.UTF_8)
+            ).toString()
+            val recentId = o.optString("id").takeIf { it.isNotEmpty() } ?: stableLegacyId
             state.recent.add(IcbRecent(
-                o.optString("value"), o.optLong("time"), o.optString("result"),
-                o.optString("id", UUID.randomUUID().toString()), o.optString("detail", "")
+                recentValue, recentTime, recentResult, recentId, o.optString("detail", "")
             ))
         }
         val trash = root.optJSONArray("trash") ?: JSONArray()
