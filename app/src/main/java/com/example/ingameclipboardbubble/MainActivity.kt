@@ -149,7 +149,7 @@ class MainActivity : Activity() {
         })
         root.addView(header)
         root.addView(TextView(this).apply {
-            text = "Chạm 1 lần: lưu • Chạm 2 lần: tác vụ nhanh • Giữ: mở app"
+            text = "Chạm 1 lần: lưu clipboard • Chạm 2 lần: tác vụ nhanh • Giữ + kéo: di chuyển"
             textSize = 12f
             setTextColor(themeColor(0xFF667085.toInt()))
             setPadding(0, dp(2), 0, dp(6))
@@ -882,7 +882,7 @@ class MainActivity : Activity() {
         prefs.edit().putBoolean("first_run_seen", true).apply()
         AlertDialog.Builder(this)
             .setTitle("Chào mừng đến với ICB")
-            .setMessage("Bắt đầu rất đơn giản:\n1. Bật bong bóng và cấp quyền hiển thị nổi.\n2. Trong game, sao chép tên người chơi.\n3. Chạm ICB 1 lần để thu thập clipboard.\n4. Chạm nhanh 2 lần để mở bảng tác vụ nổi; nhấn giữ để mở ứng dụng chính.\n\nBảng tác vụ có dạng nhỏ, có thể mở rộng và sao chép tên ngay trên game.")
+            .setMessage("Bắt đầu rất đơn giản:\n1. Bật bong bóng và cấp quyền hiển thị nổi.\n2. Sao chép bất kỳ nội dung nào trên điện thoại.\n3. Chạm ICB 1 lần để lưu clipboard; nếu clipboard trống, ICB chỉ báo đèn.\n4. Chạm nhanh 2 lần để mở bảng tác vụ; nhấn giữ và kéo để di chuyển bong bóng.\n\nMuốn mở ứng dụng chính, dùng nút riêng trong bảng tác vụ.")
             .setNegativeButton("Để sau", null)
             .setPositiveButton("Xem hướng dẫn") { _, _ -> showPage(PAGE_GUIDE) }
             .show()
@@ -930,7 +930,7 @@ class MainActivity : Activity() {
 
     private fun renderGuide() {
         val lessons = listOf(
-            Pair("01 • Làm quen với bóng ICB", "CHẠM MỘT LẦN: ICB thử đọc nội dung clipboard hiện tại và lưu tên.\nNHẤN GIỮ: mở màn hình quản lý.\nKÉO BÓNG: đổi vị trí nếu chưa khóa.\nMàu xanh lá báo lưu thành công; vàng báo tên trùng; đỏ báo không đọc hoặc lưu được; xanh dương là trạng thái chờ."),
+            Pair("01 • Làm quen với bóng ICB", "CHẠM MỘT LẦN: ICB lưu nội dung clipboard hiện tại (tên, số điện thoại, địa chỉ, liên kết hoặc văn bản). Clipboard trống thì chỉ báo đèn.\nCHẠM HAI LẦN: mở bảng tác vụ nhanh.\nNHẤN GIỮ + KÉO: di chuyển bong bóng. Nhấn giữ đứng yên không mở ứng dụng. Muốn vào ứng dụng chính, nhấn nút Mở ứng dụng chính trong bảng tác vụ."),
             Pair("02 • Thu thập tên trong game", "1. Mở ZingSpeed Mobile.\n2. Sao chép chính xác tên người chơi.\n3. Chạm bóng ICB một lần.\n4. Quan sát màu phản hồi.\n5. Mở ICB: tên mới nằm ở đầu danh sách và thẻ Mới thu thập cho biết nhóm nhận.\nNếu Android không cho đọc clipboard, ICB mới mở màn hình dán thủ công. Dán tên rồi nhấn Lưu tên."),
             Pair("03 • Nhóm và nhóm nhận mặc định", "Tên mới ban đầu được lưu vào Chưa phân nhóm. Vào ☰ > Cài đặt bóng và nhóm nhận > Nhóm nhận tên mới để đổi sang nhóm khác. Cài đặt này chỉ áp dụng cho tên thu thập về sau, không chuyển các tên cũ.\nVào ☰ > Quản lý nhóm, chạm tên nhóm hoặc nút Mở để xem danh sách tên bên trong; tại đó có thể thao tác từng tên hoặc chọn nhiều. Khi xóa nhóm tự tạo, các tên trong đó được chuyển về Chưa phân nhóm."),
             Pair("04 • Xem và thao tác với một tên", "Chạm vào một dòng tên để mở các thao tác: Sao chép tên, Chuyển nhóm, Thêm/sửa ghi chú, Yêu thích, Chọn hàng loạt hoặc chuyển vào thùng rác. Chạm dòng không tự sao chép nữa, nhờ vậy bạn không vô tình thay clipboard khi đang quản lý."),
@@ -1495,7 +1495,7 @@ class MainActivity : Activity() {
                     refreshList()
                 }.setNegativeButton("Hủy", null).show()
         })
-        info("Thao tác mới: chạm 1 lần để thu thập clipboard; chạm nhanh 2 lần để mở bảng tác vụ nổi mà không vào ứng dụng; nhấn giữ để mở ứng dụng chính. Bảng tác vụ có dạng nhỏ và có thể mở rộng.")
+        info("Thao tác: chạm 1 lần để lưu nội dung clipboard; chạm nhanh 2 lần để mở bảng tác vụ; nhấn giữ + kéo để di chuyển bong bóng. Nhấn giữ đứng yên không mở ứng dụng. Dùng nút riêng trong bảng tác vụ để mở ứng dụng chính.")
 
         section("KIỂU DÁNG BONG BÓNG")
         listContainer.addView(actionButton("Hình dạng: " + when (shape) {

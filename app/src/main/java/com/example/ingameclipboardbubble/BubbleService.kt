@@ -56,6 +56,7 @@ class BubbleService : Service() {
             val color = when (status) {
                 STATUS_SAVED, STATUS_COPIED -> COLOR_SAVED
                 STATUS_DUPLICATE -> COLOR_DUPLICATE
+                STATUS_EMPTY -> COLOR_IDLE
                 else -> COLOR_FAILED
             }
             setBubbleColor(color)
@@ -100,7 +101,7 @@ class BubbleService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_edit)
             .setContentTitle("Ingame Clipboard Bubble đang hoạt động")
-            .setContentText("Chạm 1 lần lưu; chạm 2 lần mở tác vụ; nhấn giữ vào ứng dụng.")
+            .setContentText("Chạm 1 lần lưu clipboard; chạm 2 lần mở tác vụ; giữ + kéo để di chuyển.")
             .setContentIntent(openIntent)
             .setOngoing(true)
             .build()
@@ -210,11 +211,11 @@ class BubbleService : Service() {
                 openCapture()
             }
         }
+        // Long press only arms drag mode. It must never launch the main app.
         val longPress = Runnable {
             longPressed = true
             handler.removeCallbacks(singleTap)
             singleTapPending = false
-            openManager()
         }
 
         container.setOnTouchListener { _, event ->
@@ -241,19 +242,25 @@ class BubbleService : Service() {
                     val dy = (event.rawY - downY).toInt()
                     if (abs(dx) > touchSlop || abs(dy) > touchSlop) {
                         moved = true
-                        handler.removeCallbacks(longPress)
-                        params.x = startX + dx
-                        params.y = startY + dy
-                        try { windowManager.updateViewLayout(container, params) } catch (_: Exception) {}
+                        handler.removeCallbacks(singleTap)
+                        singleTapPending = false
+                        if (longPressed) {
+                            val screenWidth = resources.displayMetrics.widthPixels
+                            val screenHeight = resources.displayMetrics.heightPixels
+                            params.x = (startX + dx).coerceIn(0, (screenWidth - params.width).coerceAtLeast(0))
+                            params.y = (startY + dy).coerceIn(0, (screenHeight - params.height).coerceAtLeast(0))
+                            try { windowManager.updateViewLayout(container, params) } catch (_: Exception) {}
+                        }
                     }
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     handler.removeCallbacks(longPress)
                     if (event.action == MotionEvent.ACTION_UP && moved) {
-                        saveBubblePosition(params)
-                        if (isCollapsed) snapCollapsedToEdge()
-                        else scheduleAutoCollapse()
+                        if (longPressed) {
+                            saveBubblePosition(params)
+                            if (!isCollapsed) scheduleAutoCollapse()
+                        }
                     }
                     if (event.action == MotionEvent.ACTION_UP && !moved && !longPressed) {
                         mainHandler.removeCallbacks(autoCollapse)
@@ -452,6 +459,7 @@ class BubbleService : Service() {
         const val KEY_QUICK_PANEL_AUTO_HIDE_SECONDS = "quick_panel_auto_hide_seconds"
         const val KEY_QUICK_PANEL_X = "quick_panel_x"
         const val KEY_QUICK_PANEL_Y = "quick_panel_y"
+        const val KEY_ALLOW_DUPLICATE_CLIPBOARD = "allow_duplicate_clipboard"
         const val LONG_PRESS_MANAGER = "manager"
         const val LONG_PRESS_QUICK = "quick"
         const val EXTRA_OPEN_QUICK_PANEL = "open_quick_panel"
@@ -470,6 +478,7 @@ class BubbleService : Service() {
         const val STATUS_SAVED = "saved"
         const val STATUS_DUPLICATE = "duplicate"
         const val STATUS_COPIED = "copied"
+        const val STATUS_EMPTY = "empty"
         const val STATUS_FAILED = "failed"
         private const val STATUS_DISPLAY_MS = 1100L
         private const val TOUCH_GUARD_MIN_MS = 120L

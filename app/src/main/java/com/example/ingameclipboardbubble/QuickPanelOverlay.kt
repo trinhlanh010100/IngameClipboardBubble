@@ -1,6 +1,7 @@
 package com.example.ingameclipboardbubble
 
 import android.content.ClipData
+import android.content.Intent
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
@@ -208,19 +209,26 @@ class QuickPanelOverlay(
             }
             panel.addView(hint)
             val actions = listOf(
-                "Tìm tên" to FILTER_ALL,
+                "Tìm nội dung" to FILTER_ALL,
                 "Yêu thích" to FILTER_FAVORITES,
                 "Danh sách" to FILTER_ALL,
-                "Gần đây" to FILTER_RECENT
+                "Gần đây" to FILTER_RECENT,
+                "Mở ứng dụng chính" to "open_manager"
             )
             actions.chunked(2).forEach { rowItems ->
                 val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
                 rowItems.forEach { (label, selectedFilter) ->
                     val item = actionText(label) {
-                        filter = selectedFilter
-                        expanded = true
-                        render()
-                        if (label == "Tìm tên") focusSearch()
+                        if (selectedFilter == "open_manager") {
+                            dismiss()
+                            context.startActivity(Intent(context, MainActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                        } else {
+                            filter = selectedFilter
+                            expanded = true
+                            render()
+                            if (label == "Tìm kiếm") focusSearch()
+                        }
                     }
                     row.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
                         marginEnd = dp(5)
@@ -230,7 +238,7 @@ class QuickPanelOverlay(
             }
         } else {
             val search = EditText(context).apply {
-                hint = "Tìm tên hoặc ghi chú..."
+                hint = "Tìm nội dung hoặc ghi chú..."
                 textSize = 14f
                 setTextColor(primary)
                 setHintTextColor(secondary)
@@ -299,7 +307,7 @@ class QuickPanelOverlay(
 
             if (filtered.isEmpty()) {
                 list.addView(TextView(context).apply {
-                    text = if (query.isEmpty()) "Chưa có tên trong mục này." else "Không tìm thấy tên phù hợp."
+                    text = if (query.isEmpty()) "Chưa có nội dung trong mục này." else "Không tìm thấy nội dung phù hợp."
                     setTextColor(secondary)
                     textSize = 13f
                     setPadding(dp(8), dp(18), dp(8), dp(18))
@@ -337,7 +345,7 @@ class QuickPanelOverlay(
             scroll.addView(list)
             panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(238)))
             panel.addView(TextView(context).apply {
-                text = "${filtered.size} tên · Chạm Sao chép để đưa tên vào clipboard"
+                text = "${filtered.size} mục · Chạm Sao chép để đưa nội dung vào clipboard"
                 textSize = 11f
                 setTextColor(secondary)
                 setPadding(dp(2), dp(7), dp(2), 0)
@@ -358,6 +366,13 @@ class QuickPanelOverlay(
                     .putInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, next).apply()
                 render()
             }, LinearLayout.LayoutParams(0, dp(38), 1f))
+            val allowDuplicates = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, false)
+            panel.addView(actionText(if (allowDuplicates) "Lưu nội dung trùng: Bật" else "Lưu nội dung trùng: Tắt") {
+                context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE).edit()
+                    .putBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, !allowDuplicates).apply()
+                render()
+            }, LinearLayout.LayoutParams(-1, dp(38)))
             panel.addView(settingsRow)
         }
 
