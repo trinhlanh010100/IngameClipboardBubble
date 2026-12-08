@@ -1232,11 +1232,6 @@ class MainActivity : Activity() {
             sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
             toast("Đã áp dụng cài đặt bong bóng.")
         })
-        listContainer.addView(actionButton("Hướng dẫn nhanh") {
-            AlertDialog.Builder(this).setTitle("Hướng dẫn ICB")
-                .setMessage("• Chạm bong bóng: thu thập clipboard hiện tại.\n• Nhấn giữ bong bóng: mở trình quản lý.\n• Chạm tên trong danh sách: mở các thao tác quản lý; chọn Sao chép tên nếu muốn sao chép.\n• Bật Chọn để thao tác nhiều tên.\n• Kéo giữ một dòng rồi thả lên dòng khác để đổi thứ tự.\n• Nhóm nhận mặc định ban đầu là Chưa phân nhóm; có thể đổi trong cài đặt.\n• Hoàn tác/Làm lại hỗ trợ nhiều bước.\n• Lịch sử giữ 100 hoạt động gần đây.\n• Nhập/xuất hỗ trợ TXT, Excel và JSON; JSON dùng sao lưu đầy đủ. Tự động giữ tối đa 10 điểm khôi phục.\n• Không gỡ ứng dụng hoặc xóa dữ liệu khi cập nhật APK.")
-                .setPositiveButton("Đã hiểu", null).show()
-        })
         listContainer.addView(actionButton("Đặt lại vị trí mặc định") {
             settings.edit().remove(BubbleService.KEY_BUBBLE_X).remove(BubbleService.KEY_BUBBLE_Y).apply()
             sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
