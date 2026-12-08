@@ -675,7 +675,7 @@ class MainActivity : Activity() {
                 setPadding(0, dp(3), 0, dp(3))
             }
             if (selectionMode) {
-                row.addView(CheckBox(this).apply {
+                row.addView(CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()))
                     isChecked = entry.id in selectedIds
                     setOnCheckedChangeListener { _, checked ->
                         if (checked) selectedIds.add(entry.id) else selectedIds.remove(entry.id)
@@ -1278,7 +1278,7 @@ class MainActivity : Activity() {
                 setPadding(dp(4), dp(8), dp(4), dp(8))
             }
             if (historySelectionMode) {
-                row.addView(CheckBox(this).apply {
+                row.addView(CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()))
                     isChecked = item.id in selectedRecentIds
                     setOnCheckedChangeListener { _, checked ->
                         if (checked) selectedRecentIds.add(item.id) else selectedRecentIds.remove(item.id)
@@ -1419,7 +1419,7 @@ class MainActivity : Activity() {
         }, weightParams())
         listContainer.addView(selectRow)
         trash.forEach { item ->
-            listContainer.addView(CheckBox(this).apply {
+            listContainer.addView(CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()))
                 text = item.value
                 isChecked = item.id in selectedTrashIds
                 setOnCheckedChangeListener { _, checked ->
@@ -1533,7 +1533,7 @@ class MainActivity : Activity() {
                             .setNegativeButton("Hủy", null)
                             .setPositiveButton("Lưu") { _, _ ->
                                 val seconds = input.text.toString().toLongOrNull()
-                                if (seconds == null || seconds < 0 || seconds > 604800) toast("Nhập từ 0 đến 604800 giây (7 ngày).")
+                                if (seconds == null || seconds < 0 || seconds > Int.MAX_VALUE.toLong()) toast("Nhập từ 0 đến 2147483647 giây.")
                                 else saveSmartDelay(seconds.toInt())
                             }.show()
                     } else saveSmartDelay(values[which])
@@ -1580,7 +1580,7 @@ class MainActivity : Activity() {
                     refreshList()
                 }.setNegativeButton("Hủy", null).show()
         })
-        val ledEnabled = CheckBox(this).apply {
+        val ledEnabled = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()))
             text = "Hiển thị đèn LED trạng thái độc lập"
             setTextColor(themeColor(0xFF182235.toInt()))
             isChecked = settings.getBoolean(BubbleService.KEY_LED_ENABLED, true)
@@ -1589,7 +1589,7 @@ class MainActivity : Activity() {
         info("Đèn LED trạng thái độc lập với màu nền: xanh lá = đã lưu, vàng = trùng, đỏ = thất bại, xanh dương = chờ/sẵn sàng.")
 
         section("TỰ ĐỘNG LÀM MỜ & ẨN")
-        val autoDim = CheckBox(this).apply {
+        val autoDim = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()))
             text = "Tự làm mờ bóng sau một khoảng không thao tác"
             setTextColor(themeColor(0xFF182235.toInt()))
             isChecked = settings.getBoolean(BubbleService.KEY_AUTO_DIM_ENABLED, false)
@@ -1602,7 +1602,7 @@ class MainActivity : Activity() {
                 refreshList()
             }
         })
-        val autoHide = CheckBox(this).apply {
+        val autoHide = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()))
             text = "Tự ẩn bóng hoàn toàn sau một khoảng không thao tác"
             setTextColor(themeColor(0xFF182235.toInt()))
             isChecked = settings.getBoolean(BubbleService.KEY_AUTO_HIDE_BUBBLE_ENABLED, false)
@@ -1691,25 +1691,25 @@ class MainActivity : Activity() {
             })
         }
         listContainer.addView(opacityBar)
-        val locked = CheckBox(this).apply {
+        val locked = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()))
             text = "Khóa vị trí (không cho kéo bong bóng)"
             setTextColor(themeColor(0xFF182235.toInt()))
             isChecked = lockedValue
         }
         listContainer.addView(locked)
-        val touchGuard = CheckBox(this).apply {
+        val touchGuard = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()))
             text = "Chống chạm nhầm (bỏ qua chạm quá nhanh)"
             setTextColor(themeColor(0xFF182235.toInt()))
             isChecked = settings.getBoolean(BubbleService.KEY_TOUCH_GUARD, false)
         }
         listContainer.addView(touchGuard)
-        val oneHand = CheckBox(this).apply {
+        val oneHand = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()))
             text = "Ưu tiên vị trí thấp, dễ chạm bằng một tay"
             setTextColor(themeColor(0xFF182235.toInt()))
             isChecked = settings.getBoolean(BubbleService.KEY_ONE_HAND, false)
         }
         listContainer.addView(oneHand)
-        val haptic = CheckBox(this).apply {
+        val haptic = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()))
             text = "Rung nhẹ khi chạm thu thập"
             setTextColor(themeColor(0xFF182235.toInt()))
             isChecked = settings.getBoolean(BubbleService.KEY_BUBBLE_HAPTIC, false)
@@ -1772,9 +1772,23 @@ class MainActivity : Activity() {
 
     private fun chooseSeconds(title: String, current: Int, onSelected: (Int) -> Unit) {
         val values = intArrayOf(5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600, 0)
-        val labels = arrayOf("5 giây", "10 giây", "15 giây", "30 giây", "1 phút", "2 phút", "5 phút", "10 phút", "30 phút", "1 giờ", "Không giới hạn")
-        AlertDialog.Builder(this).setTitle(title).setItems(labels) { _, which -> onSelected(values[which]) }
-            .setNegativeButton("Hủy", null).show()
+        val labels = arrayOf("5 giây", "10 giây", "15 giây", "30 giây", "1 phút", "2 phút", "5 phút", "10 phút", "30 phút", "1 giờ", "Không giới hạn", "Tùy chỉnh...")
+        AlertDialog.Builder(this).setTitle(title).setItems(labels) { _, which ->
+            if (which < values.size) onSelected(values[which]) else {
+                val input = EditText(this).apply {
+                    inputType = InputType.TYPE_CLASS_NUMBER
+                    hint = "Số giây (0 = không giới hạn)"
+                    setText(current.toString())
+                }
+                AlertDialog.Builder(this).setTitle("Thời gian tùy chỉnh").setView(input)
+                    .setNegativeButton("Hủy", null)
+                    .setPositiveButton("Lưu") { _, _ ->
+                        val value = input.text.toString().toLongOrNull()
+                        if (value == null || value < 0 || value > Int.MAX_VALUE.toLong()) toast("Giá trị thời gian không hợp lệ.")
+                        else onSelected(value.toInt())
+                    }.show()
+            }
+        }.setNegativeButton("Hủy", null).show()
     }
 
     private fun saveCustomProfile() {
@@ -2007,12 +2021,12 @@ class MainActivity : Activity() {
             textSize = 14f
         })
         var syncing = false
-        val selectAll = CheckBox(this).apply { text = "Chọn tất cả"; isChecked = true }
+        val selectAll = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt())) text = "Chọn tất cả"; isChecked = true }
         box.addView(selectAll)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val checks = mutableListOf<CheckBox>()
         rows.forEachIndexed { index, item ->
-            val check = CheckBox(this).apply {
+            val check = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()))
                 text = if (item.groupName == "Chưa phân nhóm") item.value else "${item.value}  •  ${item.groupName}"
                 isChecked = true
                 setOnCheckedChangeListener { _, checked ->
@@ -2098,12 +2112,12 @@ class MainActivity : Activity() {
             textSize = 14f
         })
         var syncingChecks = false
-        val selectAll = CheckBox(this).apply { text = "Chọn tất cả"; isChecked = true }
+        val selectAll = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt())) text = "Chọn tất cả"; isChecked = true }
         previewBox.addView(selectAll)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val checks = mutableListOf<CheckBox>()
         names.forEachIndexed { index, name ->
-            val check = CheckBox(this).apply {
+            val check = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()))
                 text = if (name.isEmpty()) "(Chuỗi rỗng)" else name
                 isChecked = true
                 setOnCheckedChangeListener { _, checked ->
