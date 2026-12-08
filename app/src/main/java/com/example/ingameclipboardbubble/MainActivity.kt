@@ -34,7 +34,7 @@ class MainActivity : Activity() {
     private lateinit var selectionActionContainer: LinearLayout
     private lateinit var searchBox: EditText
     private lateinit var clearSearchButton: TextView
-    private lateinit var backButton
+    private lateinit var backButton: Button
     private lateinit var statusPanel: LinearLayout
     private lateinit var statusSummary: TextView
     private lateinit var statusDetails: LinearLayout
