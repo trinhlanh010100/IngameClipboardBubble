@@ -191,15 +191,27 @@ class BubbleService : Service() {
         var startY = 0
         var moved = false
         var longPressed = false
+        var secondTapCandidate = false
         var downAt = 0L
         val handler = Handler(mainLooper)
+        val doubleTapTimeoutMs = 280L
+        val longPressTimeoutMs = 550L
+        val singleTap = Runnable {
+            val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
+            val guarded = prefs.getBoolean(KEY_TOUCH_GUARD, false)
+            val heldMs = System.currentTimeMillis() - downAt
+            if (!guarded || heldMs >= TOUCH_GUARD_MIN_MS) {
+                if (prefs.getBoolean(KEY_BUBBLE_HAPTIC, false)) {
+                    container.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                }
+                openCapture()
+            }
+        }
         val longPress = Runnable {
             if (!isCollapsed) {
                 longPressed = true
-                val action = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
-                    .getString(KEY_LONG_PRESS_ACTION, LONG_PRESS_MANAGER)
-                if (action == LONG_PRESS_QUICK) openQuickActions()
-                else openManager()
+                handler.removeCallbacks(singleTap)
+                openManager()
             }
         }
 
@@ -212,8 +224,10 @@ class BubbleService : Service() {
                     startY = params.y
                     moved = false
                     longPressed = false
+                    secondTapCandidate = handler.hasCallbacks(singleTap)
+                    if (secondTapCandidate) handler.removeCallbacks(singleTap)
                     downAt = System.currentTimeMillis()
-                    if (!isCollapsed) handler.postDelayed(longPress, 550)
+                    if (!isCollapsed) handler.postDelayed(longPress, longPressTimeoutMs)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -238,18 +252,19 @@ class BubbleService : Service() {
                     }
                     if (event.action == MotionEvent.ACTION_UP && !moved && !longPressed) {
                         val tappedLed = event.x >= container.width - dp(17) && event.y <= dp(17)
-                        if (isCollapsed) expandBubble()
-                        else if (getMode() == MODE_MANUAL && tappedLed) collapseBubble()
-                        else {
-                            val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
-                            val guarded = prefs.getBoolean(KEY_TOUCH_GUARD, false)
-                            val heldMs = System.currentTimeMillis() - downAt
-                            if (!guarded || heldMs >= TOUCH_GUARD_MIN_MS) {
-                                mainHandler.removeCallbacks(autoCollapse)
-                                if (prefs.getBoolean(KEY_BUBBLE_HAPTIC, false)) {
-                                    container.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                }
-                                openCapture()
+                        if (isCollapsed) {
+                            handler.removeCallbacks(singleTap)
+                            expandBubble()
+                        } else if (getMode() == MODE_MANUAL && tappedLed) {
+                            handler.removeCallbacks(singleTap)
+                            collapseBubble()
+                        } else {
+                            mainHandler.removeCallbacks(autoCollapse)
+                            if (secondTapCandidate) {
+                                handler.removeCallbacks(singleTap)
+                                openQuickActions()
+                            } else {
+                                handler.postDelayed(singleTap, doubleTapTimeoutMs)
                             }
                         }
                     }
