@@ -1414,8 +1414,11 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), dp(8))
         }
+        val existingJsonNames = Store.getEntries(this).map { it.value }.toSet()
+        val seenJsonNames = mutableSetOf<String>()
+        val jsonDuplicateCount = names.count { it in existingJsonNames || !seenJsonNames.add(it) }
         previewBox.addView(TextView(this).apply {
-            text = "Tệp có ${names.size} tên. Bỏ chọn những tên không muốn nhập."
+            text = "Tệp có ${names.size} tên • $jsonDuplicateCount tên trùng. Bỏ chọn mục không muốn nhập."
             textSize = 14f
         })
         var syncingChecks = false
