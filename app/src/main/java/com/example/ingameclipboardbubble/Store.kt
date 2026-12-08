@@ -217,9 +217,10 @@ object Store {
     @Synchronized fun getAutomaticBackupLabels(context: Context): List<String> {
         val backups = try { JSONArray(prefs(context).getString(KEY_AUTO_BACKUPS, "[]") ?: "[]") }
             catch (_: Exception) { JSONArray() }
-        return List(backups.length()) { index ->
-            val time = backups.getJSONObject(index).optLong("time")
-            "Bản sao ${index + 1} • " +
+        return List(backups.length()) { displayIndex ->
+            val storedIndex = backups.length() - 1 - displayIndex
+            val time = backups.getJSONObject(storedIndex).optLong("time")
+            "Bản sao ${displayIndex + 1} • " +
                 java.text.DateFormat.getDateTimeInstance().format(java.util.Date(time))
         }
     }
@@ -229,7 +230,8 @@ object Store {
         val backups = try { JSONArray(p.getString(KEY_AUTO_BACKUPS, "[]") ?: "[]") }
             catch (_: Exception) { JSONArray() }
         if (index !in 0 until backups.length()) return false
-        val target = backups.getJSONObject(index).optString("data")
+        val storedIndex = backups.length() - 1 - index
+        val target = backups.getJSONObject(storedIndex).optString("data")
         val restored = try { decode(target) } catch (_: Exception) { return false }
         val current = encode(read(context))
         addAutomaticBackup(context, current)
