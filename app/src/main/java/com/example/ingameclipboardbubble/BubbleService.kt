@@ -388,7 +388,7 @@ class BubbleService : Service() {
         bubble?.alpha = settings.getInt(KEY_BUBBLE_OPACITY, 100).coerceIn(30, 100) / 100f
         bubble?.background = bubbleBackground()
         bubbleLabel?.text = if (isCollapsed) {
-            if ((layoutParams?.x ?: 0) <= 0) "›" else "‹"
+            if (settings.getBoolean(KEY_EDGE_HIDE_ENABLED, false)) "" else if ((layoutParams?.x ?: 0) <= 0) "›" else "‹"
         } else settings.getString(KEY_BUBBLE_ICON, "▣") ?: "▣"
         statusLed?.visibility = if (settings.getBoolean(KEY_LED_ENABLED, true)) View.VISIBLE else View.GONE
         if (isCollapsed) {
@@ -488,6 +488,7 @@ class BubbleService : Service() {
         const val KEY_SMART_DELAY_SECONDS = "smart_delay_seconds"
         const val KEY_EDGE_HIDE_ENABLED = "edge_hide_enabled"
         const val KEY_COLLAPSE_EDGE = "collapse_edge"
+        const val KEY_STYLE_PROFILE_KEYS = "style_profile_keys"
         const val EDGE_AUTO = "auto"
         const val EDGE_LEFT = "left"
         const val EDGE_RIGHT = "right"
