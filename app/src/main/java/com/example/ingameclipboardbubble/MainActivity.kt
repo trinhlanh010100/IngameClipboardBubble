@@ -1679,12 +1679,19 @@ class MainActivity : Activity() {
                                 .putInt(BubbleService.KEY_SMART_DELAY_SECONDS, 120)
                                 .putInt(BubbleService.KEY_BUBBLE_SIZE, 48)
                                 .putInt(BubbleService.KEY_BUBBLE_OPACITY, 72)
+                                .putBoolean(BubbleService.KEY_AUTO_DIM_ENABLED, false)
+                                .putBoolean(BubbleService.KEY_AUTO_HIDE_BUBBLE_ENABLED, false)
+                                .putBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, true)
+                                .putInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, 180)
                             visualEdit.putString(BubbleService.KEY_APP_THEME, BubbleService.THEME_SYSTEM)
                         }
                         1 -> {
                             bubbleEdit.putString(BubbleService.KEY_BUBBLE_MODE, BubbleService.MODE_MANUAL)
                                 .putInt(BubbleService.KEY_BUBBLE_SIZE, 64)
                                 .putInt(BubbleService.KEY_BUBBLE_OPACITY, 100)
+                                .putBoolean(BubbleService.KEY_AUTO_DIM_ENABLED, false)
+                                .putBoolean(BubbleService.KEY_AUTO_HIDE_BUBBLE_ENABLED, false)
+                                .putBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, false)
                             visualEdit.putString(BubbleService.KEY_APP_THEME, BubbleService.THEME_LIGHT)
                         }
                         else -> {
@@ -1692,6 +1699,12 @@ class MainActivity : Activity() {
                                 .putInt(BubbleService.KEY_SMART_DELAY_SECONDS, 300)
                                 .putInt(BubbleService.KEY_BUBBLE_SIZE, 46)
                                 .putInt(BubbleService.KEY_BUBBLE_OPACITY, 65)
+                                .putBoolean(BubbleService.KEY_AUTO_DIM_ENABLED, true)
+                                .putInt(BubbleService.KEY_AUTO_DIM_SECONDS, 60)
+                                .putInt(BubbleService.KEY_DIM_OPACITY, 32)
+                                .putBoolean(BubbleService.KEY_AUTO_HIDE_BUBBLE_ENABLED, false)
+                                .putBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, true)
+                                .putInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, 300)
                             visualEdit.putString(BubbleService.KEY_APP_THEME, BubbleService.THEME_DARK)
                         }
                     }
