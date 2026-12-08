@@ -1176,9 +1176,10 @@ class MainActivity : Activity() {
 
     private fun renderTrash() {
         val trash = Store.getTrash(this)
-        listContainer.addView(TextView(this).apply {
+        val selectedSummary = TextView(this).apply {
             text = "Đã chọn: ${selectedTrashIds.size}/${trash.size} • Có thể khôi phục hoặc xóa vĩnh viễn."
-        })
+        }
+        listContainer.addView(selectedSummary)
         val selectRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         selectRow.addView(actionButton("Chọn tất cả") {
             selectedTrashIds.clear()
@@ -1196,19 +1197,19 @@ class MainActivity : Activity() {
                 isChecked = item.id in selectedTrashIds
                 setOnCheckedChangeListener { _, checked ->
                     if (checked) selectedTrashIds.add(item.id) else selectedTrashIds.remove(item.id)
-                    refreshList()
+                    selectedSummary.text = "Đã chọn: ${selectedTrashIds.size}/${trash.size} • Có thể khôi phục hoặc xóa vĩnh viễn."
                 }
             })
         }
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(actionButton("Khôi phục (${selectedTrashIds.size})") {
+        actions.addView(actionButton("Khôi phục mục đã chọn") {
             if (selectedTrashIds.isEmpty()) { toast("Hãy chọn tên."); return@actionButton }
             val n = Store.restoreTrash(this, selectedTrashIds)
             selectedTrashIds.clear()
             toast("Đã khôi phục $n tên.")
             refreshList()
         }, weightParams())
-        actions.addView(actionButton("Xóa vĩnh viễn") {
+        actions.addView(actionButton("Xóa vĩnh viễn mục đã chọn") {
             if (selectedTrashIds.isEmpty()) { toast("Hãy chọn tên."); return@actionButton }
             AlertDialog.Builder(this).setMessage("Không thể hoàn tác việc xóa vĩnh viễn. Tiếp tục?")
                 .setNegativeButton("Hủy", null)
