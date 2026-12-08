@@ -265,7 +265,7 @@ class QuickPanelOverlay(
         }
 
         val width = if (expanded) (context.resources.displayMetrics.widthPixels - dp(28)).coerceAtMost(dp(420)) else dp(292)
-        val height = if (expanded) dp(440) else WindowManager.LayoutParams.WRAP_CONTENT
+        val height = if (expanded) dp(480) else WindowManager.LayoutParams.WRAP_CONTENT
         val lp = params ?: WindowManager.LayoutParams(
             width, height,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -320,6 +320,7 @@ class QuickPanelOverlay(
     private fun hideKeyboard() {
         if (!searchFocused) return
         val input = searchInput
+        query = input?.text?.toString().orEmpty()
         try {
             input?.let {
                 (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
