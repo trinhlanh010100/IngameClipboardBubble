@@ -196,7 +196,7 @@ class QuickPanelOverlay(
             }
             panel.addView(hint)
             val actions = listOf(
-                "Tìm trong ứng dụng" to "open_manager",
+                "Tìm kiếm" to "open_manager",
                 "Yêu thích" to FILTER_FAVORITES,
                 "Danh sách" to FILTER_ALL,
                 "Gần đây" to FILTER_RECENT,
