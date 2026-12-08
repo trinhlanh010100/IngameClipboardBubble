@@ -256,21 +256,14 @@ class BubbleService : Service() {
                         else scheduleAutoCollapse()
                     }
                     if (event.action == MotionEvent.ACTION_UP && !moved && !longPressed) {
-                        val tappedLed = event.x >= container.width - dp(17) && event.y <= dp(17)
-                        if (getMode() == MODE_MANUAL && !isCollapsed && tappedLed) {
+                        mainHandler.removeCallbacks(autoCollapse)
+                        if (secondTapCandidate) {
                             handler.removeCallbacks(singleTap)
                             singleTapPending = false
-                            collapseBubble()
+                            openQuickActions()
                         } else {
-                            mainHandler.removeCallbacks(autoCollapse)
-                            if (secondTapCandidate) {
-                                handler.removeCallbacks(singleTap)
-                                singleTapPending = false
-                                openQuickActions()
-                            } else {
-                                singleTapPending = true
-                                handler.postDelayed(singleTap, doubleTapTimeoutMs)
-                            }
+                            singleTapPending = true
+                            handler.postDelayed(singleTap, doubleTapTimeoutMs)
                         }
                     }
                     true
