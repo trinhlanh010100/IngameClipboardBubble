@@ -1601,6 +1601,21 @@ class MainActivity : Activity() {
             isChecked = lockedValue
         }
         listContainer.addView(locked)
+        val touchGuard = CheckBox(this).apply {
+            text = "Chống chạm nhầm (bỏ qua chạm quá nhanh)"
+            isChecked = settings.getBoolean(BubbleService.KEY_TOUCH_GUARD, false)
+        }
+        listContainer.addView(touchGuard)
+        val oneHand = CheckBox(this).apply {
+            text = "Ưu tiên vị trí thấp, dễ chạm bằng một tay"
+            isChecked = settings.getBoolean(BubbleService.KEY_ONE_HAND, false)
+        }
+        listContainer.addView(oneHand)
+        val haptic = CheckBox(this).apply {
+            text = "Rung nhẹ khi chạm thu thập"
+            isChecked = settings.getBoolean(BubbleService.KEY_BUBBLE_HAPTIC, false)
+        }
+        listContainer.addView(haptic)
 
         section("THAO TÁC & NHÓM NHẬN")
         val defaultGroupName = Store.getDefaultCaptureGroupName(this)
@@ -1619,6 +1634,9 @@ class MainActivity : Activity() {
                 .putInt(BubbleService.KEY_BUBBLE_SIZE, sizeBar.progress + 42)
                 .putInt(BubbleService.KEY_BUBBLE_OPACITY, opacityBar.progress + 30)
                 .putBoolean(BubbleService.KEY_BUBBLE_LOCKED, locked.isChecked)
+                .putBoolean(BubbleService.KEY_TOUCH_GUARD, touchGuard.isChecked)
+                .putBoolean(BubbleService.KEY_ONE_HAND, oneHand.isChecked)
+                .putBoolean(BubbleService.KEY_BUBBLE_HAPTIC, haptic.isChecked)
                 .apply()
             sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
             toast("Đã áp dụng cài đặt bong bóng.")
