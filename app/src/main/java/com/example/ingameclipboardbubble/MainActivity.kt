@@ -149,7 +149,7 @@ class MainActivity : Activity() {
         })
         root.addView(header)
         root.addView(TextView(this).apply {
-            text = "Chạm bóng để thu thập • Nhấn giữ để quản lý"
+            text = "Chạm 1 lần: lưu • Chạm 2 lần: tác vụ nhanh • Giữ: mở app"
             textSize = 12f
             setTextColor(themeColor(0xFF667085.toInt()))
             setPadding(0, dp(2), 0, dp(6))
@@ -882,7 +882,7 @@ class MainActivity : Activity() {
         prefs.edit().putBoolean("first_run_seen", true).apply()
         AlertDialog.Builder(this)
             .setTitle("Chào mừng đến với ICB")
-            .setMessage("Bắt đầu rất đơn giản:\n1. Bật bong bóng và cấp quyền hiển thị nổi.\n2. Trong game, sao chép tên người chơi.\n3. Chạm bóng ICB để lưu tên.\n4. Mở ứng dụng để thấy tên mới cùng nhóm nhận.\n\nNhấn ☰ để mở nhóm, lịch sử, thùng rác, sao lưu và hướng dẫn đầy đủ.")
+            .setMessage("Bắt đầu rất đơn giản:\n1. Bật bong bóng và cấp quyền hiển thị nổi.\n2. Trong game, sao chép tên người chơi.\n3. Chạm ICB 1 lần để thu thập clipboard.\n4. Chạm nhanh 2 lần để mở bảng tác vụ nổi; nhấn giữ để mở ứng dụng chính.\n\nBảng tác vụ có dạng nhỏ, có thể mở rộng và sao chép tên ngay trên game.")
             .setNegativeButton("Để sau", null)
             .setPositiveButton("Xem hướng dẫn") { _, _ -> showPage(PAGE_GUIDE) }
             .show()
@@ -1495,18 +1495,7 @@ class MainActivity : Activity() {
                     refreshList()
                 }.setNegativeButton("Hủy", null).show()
         })
-        val longPressAction = settings.getString(BubbleService.KEY_LONG_PRESS_ACTION, BubbleService.LONG_PRESS_MANAGER) ?: BubbleService.LONG_PRESS_MANAGER
-        listContainer.addView(actionButton("Nhấn giữ bong bóng: " + if (longPressAction == BubbleService.LONG_PRESS_QUICK) "Tác vụ nhanh" else "Mở trình quản lý") {
-            val labels = arrayOf("Mở trình quản lý (mặc định)", "Mở bảng tác vụ nhanh")
-            AlertDialog.Builder(this).setTitle("Tùy chỉnh thao tác nhấn giữ")
-                .setSingleChoiceItems(labels, if (longPressAction == BubbleService.LONG_PRESS_QUICK) 1 else 0) { dialog, which ->
-                    settings.edit().putString(BubbleService.KEY_LONG_PRESS_ACTION,
-                        if (which == 1) BubbleService.LONG_PRESS_QUICK else BubbleService.LONG_PRESS_MANAGER).apply()
-                    dialog.dismiss()
-                    refreshList()
-                }.setNegativeButton("Hủy", null).show()
-        })
-        info("Chạm bong bóng đã thu gọn để mở rộng. Khi đang mở, chạm để thu thập clipboard. Nhấn giữ mặc định mở trình quản lý; có thể đổi sang bảng tác vụ nhanh. Chế độ Thủ công: chạm đèn LED nhỏ để thu gọn/mở rộng.")
+        info("Thao tác mới: chạm 1 lần để thu thập clipboard; chạm nhanh 2 lần để mở bảng tác vụ nổi mà không vào ứng dụng; nhấn giữ để mở ứng dụng chính. Bảng tác vụ có dạng nhỏ và có thể mở rộng.")
 
         section("KIỂU DÁNG BONG BÓNG")
         listContainer.addView(actionButton("Hình dạng: " + when (shape) {

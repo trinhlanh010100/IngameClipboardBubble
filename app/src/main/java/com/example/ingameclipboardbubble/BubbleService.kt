@@ -39,6 +39,7 @@ class BubbleService : Service() {
     private var expandedWidth = 0
     private var expandedHeight = 0
     private var lastStatusColor = COLOR_IDLE
+    private var quickPanel: QuickPanelOverlay? = null
     private val resetStatus = Runnable {
         setBubbleColor(COLOR_IDLE)
         scheduleAutoCollapse()
@@ -53,7 +54,7 @@ class BubbleService : Service() {
             }
             val status = intent?.getStringExtra(EXTRA_CAPTURE_STATUS) ?: return
             val color = when (status) {
-                STATUS_SAVED -> COLOR_SAVED
+                STATUS_SAVED, STATUS_COPIED -> COLOR_SAVED
                 STATUS_DUPLICATE -> COLOR_DUPLICATE
                 else -> COLOR_FAILED
             }
@@ -99,7 +100,7 @@ class BubbleService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_edit)
             .setContentTitle("Ingame Clipboard Bubble đang hoạt động")
-            .setContentText("Chạm bóng để lưu clipboard; nhấn giữ để mở danh sách.")
+            .setContentText("Chạm 1 lần lưu; chạm 2 lần mở tác vụ; nhấn giữ vào ứng dụng.")
             .setContentIntent(openIntent)
             .setOngoing(true)
             .build()
@@ -191,16 +192,29 @@ class BubbleService : Service() {
         var startY = 0
         var moved = false
         var longPressed = false
+        var secondTapCandidate = false
+        var singleTapPending = false
         var downAt = 0L
         val handler = Handler(mainLooper)
-        val longPress = Runnable {
-            if (!isCollapsed) {
-                longPressed = true
-                val action = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
-                    .getString(KEY_LONG_PRESS_ACTION, LONG_PRESS_MANAGER)
-                if (action == LONG_PRESS_QUICK) openQuickActions()
-                else openManager()
+        val doubleTapTimeoutMs = 280L
+        val longPressTimeoutMs = 550L
+        val singleTap = Runnable {
+            singleTapPending = false
+            val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
+            val guarded = prefs.getBoolean(KEY_TOUCH_GUARD, false)
+            val heldMs = System.currentTimeMillis() - downAt
+            if (!guarded || heldMs >= TOUCH_GUARD_MIN_MS) {
+                if (prefs.getBoolean(KEY_BUBBLE_HAPTIC, false)) {
+                    container.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                }
+                openCapture()
             }
+        }
+        val longPress = Runnable {
+            longPressed = true
+            handler.removeCallbacks(singleTap)
+            singleTapPending = false
+            openManager()
         }
 
         container.setOnTouchListener { _, event ->
@@ -212,8 +226,13 @@ class BubbleService : Service() {
                     startY = params.y
                     moved = false
                     longPressed = false
+                    secondTapCandidate = singleTapPending
+                    if (secondTapCandidate) {
+                        handler.removeCallbacks(singleTap)
+                        singleTapPending = false
+                    }
                     downAt = System.currentTimeMillis()
-                    if (!isCollapsed) handler.postDelayed(longPress, 550)
+                    handler.postDelayed(longPress, longPressTimeoutMs)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -237,20 +256,14 @@ class BubbleService : Service() {
                         else scheduleAutoCollapse()
                     }
                     if (event.action == MotionEvent.ACTION_UP && !moved && !longPressed) {
-                        val tappedLed = event.x >= container.width - dp(17) && event.y <= dp(17)
-                        if (isCollapsed) expandBubble()
-                        else if (getMode() == MODE_MANUAL && tappedLed) collapseBubble()
-                        else {
-                            val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
-                            val guarded = prefs.getBoolean(KEY_TOUCH_GUARD, false)
-                            val heldMs = System.currentTimeMillis() - downAt
-                            if (!guarded || heldMs >= TOUCH_GUARD_MIN_MS) {
-                                mainHandler.removeCallbacks(autoCollapse)
-                                if (prefs.getBoolean(KEY_BUBBLE_HAPTIC, false)) {
-                                    container.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                }
-                                openCapture()
-                            }
+                        mainHandler.removeCallbacks(autoCollapse)
+                        if (secondTapCandidate) {
+                            handler.removeCallbacks(singleTap)
+                            singleTapPending = false
+                            openQuickActions()
+                        } else {
+                            singleTapPending = true
+                            handler.postDelayed(singleTap, doubleTapTimeoutMs)
                         }
                     }
                     true
@@ -375,14 +388,16 @@ class BubbleService : Service() {
     }
 
     private fun openQuickActions() {
-        val intent = Intent(this, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra(EXTRA_OPEN_QUICK_PANEL, true)
-        val pending = PendingIntent.getActivity(
-            this, 13, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        try { pending.send() } catch (e: Exception) {
-            android.util.Log.w("ICBBubbleService", "Unable to open quick actions", e)
+        try {
+            if (quickPanel == null) {
+                quickPanel = QuickPanelOverlay(this, windowManager) {
+                    quickPanel = null
+                }
+            }
+            quickPanel?.show()
+        } catch (e: Exception) {
+            android.util.Log.w("ICBBubbleService", "Unable to open floating quick actions", e)
+            setBubbleColor(COLOR_FAILED)
         }
     }
 
@@ -400,6 +415,8 @@ class BubbleService : Service() {
         getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).edit().putBoolean(KEY_BUBBLE_RUNNING, false).apply()
         mainHandler.removeCallbacks(resetStatus)
         mainHandler.removeCallbacks(autoCollapse)
+        quickPanel?.dismiss()
+        quickPanel = null
         try { unregisterReceiver(captureResultReceiver) } catch (_: Exception) {}
         bubble?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         bubble = null
@@ -431,6 +448,10 @@ class BubbleService : Service() {
         const val KEY_TOUCH_GUARD = "bubble_touch_guard"
         const val KEY_ONE_HAND = "bubble_one_hand"
         const val KEY_BUBBLE_HAPTIC = "bubble_haptic"
+        const val KEY_QUICK_PANEL_AUTO_HIDE = "quick_panel_auto_hide"
+        const val KEY_QUICK_PANEL_AUTO_HIDE_SECONDS = "quick_panel_auto_hide_seconds"
+        const val KEY_QUICK_PANEL_X = "quick_panel_x"
+        const val KEY_QUICK_PANEL_Y = "quick_panel_y"
         const val LONG_PRESS_MANAGER = "manager"
         const val LONG_PRESS_QUICK = "quick"
         const val EXTRA_OPEN_QUICK_PANEL = "open_quick_panel"
@@ -448,6 +469,7 @@ class BubbleService : Service() {
         const val EXTRA_CAPTURE_STATUS = "capture_status"
         const val STATUS_SAVED = "saved"
         const val STATUS_DUPLICATE = "duplicate"
+        const val STATUS_COPIED = "copied"
         const val STATUS_FAILED = "failed"
         private const val STATUS_DISPLAY_MS = 1100L
         private const val TOUCH_GUARD_MIN_MS = 120L
