@@ -82,7 +82,7 @@ class ClipboardCaptureActivity : Activity() {
         }
 
         when {
-            result == null || result.isEmpty() -> {
+            result == null || result.isBlank() -> {
                 reportBubbleStatus(BubbleService.STATUS_EMPTY)
                 finish()
             }
@@ -189,6 +189,11 @@ class ClipboardCaptureActivity : Activity() {
     }
 
     private fun saveCapturedText(text: String) {
+        if (text.isBlank()) {
+            reportBubbleStatus(BubbleService.STATUS_EMPTY)
+            finish()
+            return
+        }
         val allowDuplicates = getSharedPreferences(BubbleService.BUBBLE_PREFS, MODE_PRIVATE)
             .getBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, false)
         if (!allowDuplicates && Store.getNames(this).any { it == text }) {
@@ -219,7 +224,7 @@ class ClipboardCaptureActivity : Activity() {
     private fun saveManualText() {
         // Deliberately do not trim or normalize: spaces and Unicode are user data.
         val text = nameInput.text.toString()
-        if (text.isEmpty()) {
+        if (text.isBlank()) {
             statusText.text = "Ô nhập đang trống. Hãy dán tên trước khi lưu."
             return
         }
