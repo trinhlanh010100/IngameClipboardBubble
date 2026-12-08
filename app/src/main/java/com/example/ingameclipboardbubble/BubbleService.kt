@@ -261,12 +261,18 @@ class BubbleService : Service() {
                     if (event.action == MotionEvent.ACTION_UP && moved) {
                         if (isCollapsed) {
                             snapCollapsedToEdge()
+                            val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
                             val screenWidth = resources.displayMetrics.widthPixels
-                            val expandedX = if (params.x == 0) 0 else (screenWidth - expandedWidth).coerceAtLeast(0)
-                            getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).edit()
-                                .putInt(KEY_BUBBLE_X, expandedX)
-                                .putInt(KEY_BUBBLE_Y, params.y)
-                                .apply()
+                            val screenHeight = resources.displayMetrics.heightPixels
+                            val edge = prefs.getString(KEY_COLLAPSE_EDGE, EDGE_AUTO) ?: EDGE_AUTO
+                            val expandedX = if (edge == EDGE_TOP || edge == EDGE_BOTTOM) params.x.coerceIn(0, (screenWidth - expandedWidth).coerceAtLeast(0))
+                                else if (params.x == 0) 0 else (screenWidth - expandedWidth).coerceAtLeast(0)
+                            val expandedY = when (edge) {
+                                EDGE_TOP -> 0
+                                EDGE_BOTTOM -> (screenHeight - expandedHeight).coerceAtLeast(0)
+                                else -> params.y.coerceIn(0, (screenHeight - expandedHeight).coerceAtLeast(0))
+                            }
+                            prefs.edit().putInt(KEY_BUBBLE_X, expandedX).putInt(KEY_BUBBLE_Y, expandedY).apply()
                         } else {
                             saveBubblePosition(params)
                             scheduleAutoCollapse()
@@ -340,13 +346,26 @@ class BubbleService : Service() {
         params.height = dp(if (compact) 52 else 58)
         val screenWidth = resources.displayMetrics.widthPixels
         val preferredSide = prefs.getString(KEY_COLLAPSE_EDGE, EDGE_AUTO) ?: EDGE_AUTO
+        val horizontal = preferredSide == EDGE_AUTO || preferredSide == EDGE_LEFT || preferredSide == EDGE_RIGHT
+        val thickness = dp(if (compact) 14 else 30)
+        val length = dp(if (compact) 52 else 58)
+        params.width = if (horizontal) thickness else length
+        params.height = if (horizontal) length else thickness
         val goLeft = when (preferredSide) {
             EDGE_LEFT -> true
             EDGE_RIGHT -> false
             else -> params.x + expandedWidth / 2 < screenWidth / 2
         }
-        params.x = if (goLeft) 0 else (screenWidth - params.width).coerceAtLeast(0)
-        bubbleLabel?.text = if (compact) "" else if (goLeft) "›" else "‹"
+        when (preferredSide) {
+            EDGE_TOP -> { params.x = params.x.coerceIn(0, (screenWidth - params.width).coerceAtLeast(0)); params.y = 0 }
+            EDGE_BOTTOM -> { params.x = params.x.coerceIn(0, (screenWidth - params.width).coerceAtLeast(0)); params.y = (resources.displayMetrics.heightPixels - params.height).coerceAtLeast(0) }
+            else -> params.x = if (goLeft) 0 else (screenWidth - params.width).coerceAtLeast(0)
+        }
+        bubbleLabel?.text = if (compact) "" else when (preferredSide) {
+            EDGE_TOP -> "⌄"
+            EDGE_BOTTOM -> "⌃"
+            else -> if (goLeft) "›" else "‹"
+        }
         try { windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
     }
 
@@ -360,8 +379,16 @@ class BubbleService : Service() {
             EDGE_RIGHT -> false
             else -> params.x + params.width / 2 < screenWidth / 2
         }
-        params.x = if (goLeft) 0 else (screenWidth - params.width).coerceAtLeast(0)
-        bubbleLabel?.text = if (prefs.getBoolean(KEY_EDGE_HIDE_ENABLED, false)) "" else if (goLeft) "›" else "‹"
+        when (preferredSide) {
+            EDGE_TOP -> { params.x = params.x.coerceIn(0, (screenWidth - params.width).coerceAtLeast(0)); params.y = 0 }
+            EDGE_BOTTOM -> { params.x = params.x.coerceIn(0, (screenWidth - params.width).coerceAtLeast(0)); params.y = (resources.displayMetrics.heightPixels - params.height).coerceAtLeast(0) }
+            else -> params.x = if (goLeft) 0 else (screenWidth - params.width).coerceAtLeast(0)
+        }
+        bubbleLabel?.text = if (prefs.getBoolean(KEY_EDGE_HIDE_ENABLED, false)) "" else when (preferredSide) {
+            EDGE_TOP -> "⌄"
+            EDGE_BOTTOM -> "⌃"
+            else -> if (goLeft) "›" else "‹"
+        }
         try { bubble?.let { windowManager.updateViewLayout(it, params) } } catch (_: Exception) {}
     }
 
@@ -394,8 +421,16 @@ class BubbleService : Service() {
         if (isCollapsed) {
             layoutParams?.let {
                 val compact = settings.getBoolean(KEY_EDGE_HIDE_ENABLED, false)
-                it.width = dp(if (compact) 14 else 30)
-                it.height = dp(if (compact) 52 else 58)
+                val edge = settings.getString(KEY_COLLAPSE_EDGE, EDGE_AUTO) ?: EDGE_AUTO
+                val horizontal = edge == EDGE_AUTO || edge == EDGE_LEFT || edge == EDGE_RIGHT
+                it.width = dp(if (horizontal) if (compact) 14 else 30 else if (compact) 52 else 58)
+                it.height = dp(if (horizontal) if (compact) 52 else 58 else if (compact) 14 else 30)
+                when (edge) {
+                    EDGE_LEFT -> it.x = 0
+                    EDGE_RIGHT -> it.x = (resources.displayMetrics.widthPixels - it.width).coerceAtLeast(0)
+                    EDGE_TOP -> it.y = 0
+                    EDGE_BOTTOM -> it.y = (resources.displayMetrics.heightPixels - it.height).coerceAtLeast(0)
+                }
             }
         } else {
             layoutParams?.let { it.width = expandedWidth; it.height = expandedHeight }
@@ -492,6 +527,8 @@ class BubbleService : Service() {
         const val EDGE_AUTO = "auto"
         const val EDGE_LEFT = "left"
         const val EDGE_RIGHT = "right"
+        const val EDGE_TOP = "top"
+        const val EDGE_BOTTOM = "bottom"
         const val KEY_BUBBLE_SHAPE = "bubble_shape"
         const val KEY_BUBBLE_COLOR = "bubble_color"
         const val KEY_BUBBLE_ICON = "bubble_icon"
