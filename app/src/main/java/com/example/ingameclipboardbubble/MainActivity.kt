@@ -1433,7 +1433,7 @@ class MainActivity : Activity() {
         val opacityValue = settings.getInt(BubbleService.KEY_BUBBLE_OPACITY, 100).coerceIn(30, 100)
         val lockedValue = settings.getBoolean(BubbleService.KEY_BUBBLE_LOCKED, false)
         val mode = settings.getString(BubbleService.KEY_BUBBLE_MODE, BubbleService.MODE_SMART) ?: BubbleService.MODE_SMART
-        val delay = settings.getInt(BubbleService.KEY_SMART_DELAY_SECONDS, 10).coerceIn(2, 10)
+        val delay = settings.getInt(BubbleService.KEY_SMART_DELAY_SECONDS, 10).coerceIn(0, 60)
         val shape = settings.getString(BubbleService.KEY_BUBBLE_SHAPE, BubbleService.SHAPE_ROUND) ?: BubbleService.SHAPE_ROUND
         val appTheme = visual.getString(BubbleService.KEY_APP_THEME, BubbleService.THEME_LIGHT) ?: BubbleService.THEME_LIGHT
 
@@ -1490,9 +1490,9 @@ class MainActivity : Activity() {
                     refreshList()
                 }.setNegativeButton("Hủy", null).show()
         })
-        listContainer.addView(actionButton("Thời gian tự thu gọn: $delay giây") {
-            val choices = arrayOf("2 giây", "3 giây", "5 giây", "10 giây")
-            val values = intArrayOf(2, 3, 5, 10)
+        listContainer.addView(actionButton("Thời gian tự thu gọn: " + if (delay == 0) "Không tự thu gọn" else "$delay giây") {
+            val values = intArrayOf(2, 3, 5, 10, 15, 20, 30, 45, 60, 0)
+            val choices = arrayOf("2 giây", "3 giây", "5 giây", "10 giây", "15 giây", "20 giây", "30 giây", "45 giây", "60 giây", "Không tự thu gọn")
             AlertDialog.Builder(this).setTitle("Thời gian không thao tác")
                 .setSingleChoiceItems(choices, values.indexOf(delay).coerceAtLeast(0)) { dialog, which ->
                     settings.edit().putInt(BubbleService.KEY_SMART_DELAY_SECONDS, values[which]).apply()
@@ -1516,6 +1516,7 @@ class MainActivity : Activity() {
                     settings.edit().putString(BubbleService.KEY_BUBBLE_SHAPE, values[which]).apply()
                     sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
                     dialog.dismiss()
+                    refreshList()
                 }.setNegativeButton("Hủy", null).show()
         })
         val colorLabels = arrayOf("Xanh dương", "Tím", "Đen", "Xanh ngọc")
@@ -1546,6 +1547,10 @@ class MainActivity : Activity() {
             isChecked = settings.getBoolean(BubbleService.KEY_LED_ENABLED, true)
         }
         listContainer.addView(ledEnabled)
+        ledEnabled.setOnCheckedChangeListener { _, checked ->
+            settings.edit().putBoolean(BubbleService.KEY_LED_ENABLED, checked).apply()
+            sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
+        }
         info("Đèn LED trạng thái độc lập với màu nền: xanh lá = đã lưu, vàng = trùng, đỏ = thất bại, xanh dương = chờ/sẵn sàng.")
 
         section("HỒ SƠ SỬ DỤNG NHANH")
@@ -1619,6 +1624,26 @@ class MainActivity : Activity() {
             isChecked = lockedValue
         }
         listContainer.addView(locked)
+        val edgeHidden = CheckBox(this).apply {
+            text = "Thu ẩn sát mép (chỉ để lại dải 14dp để chạm mở)"
+            isChecked = settings.getBoolean(BubbleService.KEY_EDGE_HIDE_ENABLED, false)
+        }
+        listContainer.addView(edgeHidden)
+        listContainer.addView(actionButton("Cạnh thu gọn: " + when (settings.getString(BubbleService.KEY_COLLAPSE_EDGE, BubbleService.EDGE_AUTO)) {
+            BubbleService.EDGE_LEFT -> "Trái"
+            BubbleService.EDGE_RIGHT -> "Phải"
+            else -> "Tự động theo vị trí"
+        }) {
+            val labels = arrayOf("Tự động theo vị trí", "Cạnh trái", "Cạnh phải")
+            val values = arrayOf(BubbleService.EDGE_AUTO, BubbleService.EDGE_LEFT, BubbleService.EDGE_RIGHT)
+            AlertDialog.Builder(this).setTitle("Chọn cạnh thu gọn")
+                .setSingleChoiceItems(labels, values.indexOf(settings.getString(BubbleService.KEY_COLLAPSE_EDGE, BubbleService.EDGE_AUTO)).coerceAtLeast(0)) { dialog, which ->
+                    settings.edit().putString(BubbleService.KEY_COLLAPSE_EDGE, values[which]).apply()
+                    sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
+                    dialog.dismiss()
+                    refreshList()
+                }.setNegativeButton("Hủy", null).show()
+        })
         val touchGuard = CheckBox(this).apply {
             text = "Chống chạm nhầm (bỏ qua chạm quá nhanh)"
             isChecked = settings.getBoolean(BubbleService.KEY_TOUCH_GUARD, false)
@@ -1656,6 +1681,7 @@ class MainActivity : Activity() {
                 .putBoolean(BubbleService.KEY_ONE_HAND, oneHand.isChecked)
                 .putBoolean(BubbleService.KEY_BUBBLE_HAPTIC, haptic.isChecked)
                 .putBoolean(BubbleService.KEY_LED_ENABLED, ledEnabled.isChecked)
+                .putBoolean(BubbleService.KEY_EDGE_HIDE_ENABLED, edgeHidden.isChecked)
                 .apply()
             sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
             toast("Đã áp dụng cài đặt bong bóng.")
