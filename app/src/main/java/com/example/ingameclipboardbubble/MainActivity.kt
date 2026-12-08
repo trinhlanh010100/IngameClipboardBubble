@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private val pageStack = java.util.ArrayDeque<String>()
     private var selectedIds = linkedSetOf<String>()
     private val selectedRecentIds = linkedSetOf<String>()
+    private val selectedTrashIds = linkedSetOf<String>()
     private var historySelectionMode = false
     private var historyFilter = "all"
     private var selectedGroup = "all"
@@ -190,6 +191,7 @@ class MainActivity : Activity() {
             historySelectionMode = false
             selectedRecentIds.clear()
         }
+        if (page != PAGE_TRASH) selectedTrashIds.clear()
         searchBox.visibility = if (page == PAGE_LIST || page == PAGE_GUIDE || page == PAGE_HISTORY) View.VISIBLE else View.GONE
         refreshList()
     }
@@ -273,6 +275,12 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginEnd = dp(4) })
         row2.addView(stat("Thùng rác", trash.size) { showPage(PAGE_TRASH) }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginStart = dp(4) })
         listContainer.addView(row2)
+        val primaryDestinations = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        primaryDestinations.addView(actionButton("☷ Danh sách tên") {
+            selectedGroup = "all"; favoriteOnly = false; showPage(PAGE_LIST)
+        }, weightParams())
+        primaryDestinations.addView(actionButton("▦ Quản lý nhóm") { showPage(PAGE_GROUPS) }, weightParams())
+        listContainer.addView(primaryDestinations)
         // The status panel lives on the dashboard only; the menu remains the single
         // navigation entry point for full screens, avoiding duplicate destinations.
         listContainer.addView(statusPanel, LinearLayout.LayoutParams(
@@ -458,10 +466,19 @@ class MainActivity : Activity() {
             }, weightParams())
             selectionBar.addView(selectionRow)
             if (selectedIds.isNotEmpty()) {
-                val actionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                actionRow.addView(actionButton("Chuyển nhóm") { moveSelected() }, weightParams())
-                actionRow.addView(actionButton("Sao chép") { copySelected() }, weightParams())
-                actionRow.addView(actionButton("Xóa (${selectedIds.size})") {
+                val selectedEntries = all.filter { it.id in selectedIds }
+                val allFavorite = selectedEntries.isNotEmpty() && selectedEntries.all { it.favorite }
+                val actionRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                actionRow1.addView(actionButton("Chuyển nhóm") { moveSelected() }, weightParams())
+                actionRow1.addView(actionButton("Sao chép") { copySelected() }, weightParams())
+                selectionBar.addView(actionRow1)
+                val actionRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                actionRow2.addView(actionButton(if (allFavorite) "Bỏ yêu thích" else "Thêm yêu thích") {
+                    val count = Store.setFavorites(this, selectedIds, !allFavorite)
+                    toast(if (allFavorite) "Đã bỏ yêu thích $count tên." else "Đã thêm yêu thích $count tên.")
+                    refreshList()
+                }, weightParams())
+                actionRow2.addView(actionButton("Xóa (${selectedIds.size})") {
                     AlertDialog.Builder(this).setMessage("Chuyển ${selectedIds.size} tên vào thùng rác?")
                         .setNegativeButton("Hủy", null)
                         .setPositiveButton("Xóa") { _, _ ->
@@ -471,7 +488,7 @@ class MainActivity : Activity() {
                             refreshList()
                         }.show()
                 }, weightParams())
-                selectionBar.addView(actionRow)
+                selectionBar.addView(actionRow2)
             }
             listContainer.addView(selectionBar)
         }
@@ -720,11 +737,11 @@ class MainActivity : Activity() {
         val lessons = listOf(
             Pair("01 • Làm quen với bóng ICB", "CHẠM MỘT LẦN: ICB thử đọc nội dung clipboard hiện tại và lưu tên.\nNHẤN GIỮ: mở màn hình quản lý.\nKÉO BÓNG: đổi vị trí nếu chưa khóa.\nMàu xanh lá báo lưu thành công; vàng báo tên trùng; đỏ báo không đọc hoặc lưu được; xanh dương là trạng thái chờ."),
             Pair("02 • Thu thập tên trong game", "1. Mở ZingSpeed Mobile.\n2. Sao chép chính xác tên người chơi.\n3. Chạm bóng ICB một lần.\n4. Quan sát màu phản hồi.\n5. Mở ICB: tên mới nằm ở đầu danh sách và thẻ Mới thu thập cho biết nhóm nhận.\nNếu Android không cho đọc clipboard, ICB mới mở màn hình dán thủ công. Dán tên rồi nhấn Lưu tên."),
-            Pair("03 • Nhóm và nhóm nhận mặc định", "Tên mới ban đầu được lưu vào Chưa phân nhóm. Vào ☰ > Cài đặt bóng và nhóm nhận > Nhóm nhận tên mới để đổi sang nhóm khác. Cài đặt này chỉ áp dụng cho tên thu thập về sau, không chuyển các tên cũ.\nVào ☰ > Quản lý nhóm để tạo hoặc đổi tên nhóm. Khi xóa nhóm tự tạo, các tên trong đó được chuyển về Chưa phân nhóm."),
+            Pair("03 • Nhóm và nhóm nhận mặc định", "Tên mới ban đầu được lưu vào Chưa phân nhóm. Vào ☰ > Cài đặt bóng và nhóm nhận > Nhóm nhận tên mới để đổi sang nhóm khác. Cài đặt này chỉ áp dụng cho tên thu thập về sau, không chuyển các tên cũ.\nVào ☰ > Quản lý nhóm, chạm tên nhóm hoặc nút Mở để xem danh sách tên bên trong; tại đó có thể thao tác từng tên hoặc chọn nhiều. Khi xóa nhóm tự tạo, các tên trong đó được chuyển về Chưa phân nhóm."),
             Pair("04 • Xem và thao tác với một tên", "Chạm vào một dòng tên để mở các thao tác: Sao chép tên, Chuyển nhóm, Thêm/sửa ghi chú, Yêu thích, Chọn hàng loạt hoặc chuyển vào thùng rác. Chạm dòng không tự sao chép nữa, nhờ vậy bạn không vô tình thay clipboard khi đang quản lý."),
-            Pair("05 • Chọn nhiều tên", "Bấm Chọn nhiều trên thanh thao tác nhanh. Đánh dấu từng dòng hoặc dùng Chọn tất cả. Khi có tên được chọn, thanh thao tác sẽ hiện Chuyển nhóm, Sao chép và Xóa. Bấm Bỏ chọn để kết thúc. Bộ lọc nhóm và tìm kiếm giúp thu hẹp danh sách trước khi chọn."),
+            Pair("05 • Chọn nhiều tên", "Bấm Chọn nhiều trên thanh thao tác nhanh. Đánh dấu từng dòng hoặc dùng Chọn tất cả. Khi có tên được chọn, thanh thao tác sẽ hiện Chuyển nhóm, Sao chép, Thêm/Bỏ yêu thích và Xóa. Bấm Bỏ chọn để kết thúc. Bộ lọc nhóm và tìm kiếm giúp thu hẹp danh sách trước khi chọn."),
             Pair("06 • Tìm kiếm và sắp xếp", "Gõ một phần tên vào ô tìm kiếm. Dùng bộ lọc nhóm để chỉ xem một nhóm. Nút Yêu thích lọc các tên đã đánh dấu. Sắp xếp cho phép A–Z, mới thêm trước hoặc cũ thêm trước. Có thể nhấn giữ một dòng rồi thả lên dòng khác để đổi thứ tự."),
-            Pair("07 • Lịch sử, thùng rác, hoàn tác", "Lịch sử có thể tìm kiếm, chọn nhiều bản ghi, sao chép tên, xóa nhật ký riêng mà không xóa danh sách chính. Chạm một bản ghi để sao chép, mở tên trong danh sách hoặc khôi phục nếu tên đang ở thùng rác. Thùng rác giữ tên đã xóa để có thể khôi phục. Hoàn tác/Làm lại nằm trong menu ☰ và hỗ trợ nhiều bước."),
+            Pair("07 • Lịch sử, thùng rác, hoàn tác", "Lịch sử có thể tìm kiếm, chọn nhiều bản ghi, sao chép tên, mở tên trong danh sách hoặc khôi phục nếu tên đang ở thùng rác. Xóa nhật ký không xóa danh sách chính. Thùng rác có Chọn tất cả, Bỏ chọn, khôi phục và xóa vĩnh viễn. Hoàn tác/Làm lại nằm trong menu ☰ và hỗ trợ nhiều bước."),
             Pair("08 • Nhập và xuất TXT, Excel, JSON", "Vào ☰ > Nhập / Xuất dữ liệu. TXT phù hợp danh sách tên mỗi dòng; Excel lưu bảng Tên ingame, Nhóm, Ghi chú, Yêu thích; JSON sao lưu đầy đủ cấu trúc ứng dụng. Khi nhập TXT/Excel, ICB xem trước, cho chọn từng mục hoặc chọn tất cả, phát hiện tên trùng và cho phép Gộp hoặc Thay thế. Tệp lỗi hoặc thao tác Hủy không được làm thay đổi dữ liệu hiện tại."),
             Pair("09 • Sao lưu và khôi phục", "ICB tự tạo điểm sao lưu trước thay đổi dữ liệu quan trọng và giữ tối đa 10 điểm gần nhất. Bạn cũng có thể xuất JSON thủ công. Khi khôi phục, hãy đọc kỹ cảnh báo vì dữ liệu hiện tại sẽ được thay bằng bản sao đã chọn; trạng thái hiện tại được sao lưu trước khi khôi phục."),
             Pair("10 • Cài đặt bóng và xử lý lỗi", "Trong Cài đặt, điều chỉnh kích thước, độ trong suốt, khóa vị trí và nhóm nhận tên mới. Nếu không thấy bóng, kiểm tra quyền Hiển thị trên ứng dụng khác và bật dịch vụ. Nếu tên không xuất hiện, kiểm tra bộ lọc nhóm, ô tìm kiếm, thẻ Mới thu thập và lịch sử. Android 10 trở lên có thể hạn chế đọc clipboard; ICB không thể đọc toàn bộ lịch sử clipboard của bàn phím."),
@@ -934,10 +951,14 @@ class MainActivity : Activity() {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             val count = Store.getEntries(this).count { it.groupId == group.id }
             row.addView(TextView(this).apply {
-                text = "${group.name}  ($count)"
+                text = "${group.name}  ($count)  ›"
                 textSize = 16f
                 setPadding(dp(4), dp(12), dp(4), dp(12))
+                setOnClickListener { selectedGroup = group.id; favoriteOnly = false; searchBox.setText(""); showPage(PAGE_LIST) }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(actionButton("Mở") {
+                selectedGroup = group.id; favoriteOnly = false; searchBox.setText(""); showPage(PAGE_LIST)
+            })
             if (!group.isDefault) {
                 row.addView(actionButton("Đổi tên") { promptGroupName(group.id, group.name) })
                 row.addView(actionButton("Xóa nhóm") {
@@ -1155,27 +1176,47 @@ class MainActivity : Activity() {
 
     private fun renderTrash() {
         val trash = Store.getTrash(this)
-        val selected = linkedSetOf<String>()
-        listContainer.addView(TextView(this).apply { text = "Tên đã xóa có thể khôi phục hoặc xóa vĩnh viễn." })
+        listContainer.addView(TextView(this).apply {
+            text = "Đã chọn: ${selectedTrashIds.size}/${trash.size} • Có thể khôi phục hoặc xóa vĩnh viễn."
+        })
+        val selectRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        selectRow.addView(actionButton("Chọn tất cả") {
+            selectedTrashIds.clear()
+            selectedTrashIds.addAll(trash.map { it.id })
+            refreshList()
+        }, weightParams())
+        selectRow.addView(actionButton("Bỏ chọn") {
+            selectedTrashIds.clear()
+            refreshList()
+        }, weightParams())
+        listContainer.addView(selectRow)
         trash.forEach { item ->
             listContainer.addView(CheckBox(this).apply {
                 text = item.value
+                isChecked = item.id in selectedTrashIds
                 setOnCheckedChangeListener { _, checked ->
-                    if (checked) selected.add(item.id) else selected.remove(item.id)
+                    if (checked) selectedTrashIds.add(item.id) else selectedTrashIds.remove(item.id)
+                    refreshList()
                 }
             })
         }
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(actionButton("Khôi phục đã chọn") {
-            val n = Store.restoreTrash(this, selected); toast("Đã khôi phục $n tên."); refreshList()
+        actions.addView(actionButton("Khôi phục (${selectedTrashIds.size})") {
+            if (selectedTrashIds.isEmpty()) { toast("Hãy chọn tên."); return@actionButton }
+            val n = Store.restoreTrash(this, selectedTrashIds)
+            selectedTrashIds.clear()
+            toast("Đã khôi phục $n tên.")
+            refreshList()
         }, weightParams())
         actions.addView(actionButton("Xóa vĩnh viễn") {
-            if (selected.isEmpty()) { toast("Hãy chọn tên."); return@actionButton }
+            if (selectedTrashIds.isEmpty()) { toast("Hãy chọn tên."); return@actionButton }
             AlertDialog.Builder(this).setMessage("Không thể hoàn tác việc xóa vĩnh viễn. Tiếp tục?")
                 .setNegativeButton("Hủy", null)
                 .setPositiveButton("Xóa") { _, _ ->
-                    val n = Store.permanentlyDeleteTrash(this, selected)
-                    toast("Đã xóa vĩnh viễn $n tên."); refreshList()
+                    val n = Store.permanentlyDeleteTrash(this, selectedTrashIds)
+                    selectedTrashIds.clear()
+                    toast("Đã xóa vĩnh viễn $n tên.")
+                    refreshList()
                 }.show()
         }, weightParams())
         listContainer.addView(actions)
