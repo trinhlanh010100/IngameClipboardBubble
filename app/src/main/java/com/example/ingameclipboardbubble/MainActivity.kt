@@ -98,7 +98,19 @@ class MainActivity : Activity() {
             )
         }
         refreshList()
-        root.post { showFirstRunGuide() }
+        root.post {
+            showFirstRunGuide()
+            if (intent.getBooleanExtra(BubbleService.EXTRA_OPEN_QUICK_PANEL, false)) showQuickActionsDialog()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        if (intent == null) return
+        setIntent(intent)
+        if (intent.getBooleanExtra(BubbleService.EXTRA_OPEN_QUICK_PANEL, false)) {
+            root.post { showQuickActionsDialog() }
+        }
     }
 
     override fun onResume() {
@@ -730,6 +742,21 @@ class MainActivity : Activity() {
 
 
 
+    private fun showQuickActionsDialog() {
+        val actions = arrayOf("Tìm tên", "Tên yêu thích", "Quản lý nhóm", "Lịch sử hoạt động", "Sao lưu dữ liệu", "Cài đặt")
+        AlertDialog.Builder(this).setTitle("Tác vụ nhanh")
+            .setItems(actions) { _, which ->
+                when (which) {
+                    0 -> { selectedGroup = "all"; favoriteOnly = false; showPage(PAGE_LIST) }
+                    1 -> { selectedGroup = "all"; favoriteOnly = true; showPage(PAGE_LIST) }
+                    2 -> showPage(PAGE_GROUPS)
+                    3 -> showPage(PAGE_HISTORY)
+                    4 -> showPage(PAGE_BACKUP)
+                    5 -> showPage(PAGE_SETTINGS)
+                }
+            }.show()
+    }
+
     private fun showTaskMenu() {
         val items = arrayOf(
             "Danh sách tên",
@@ -1078,7 +1105,7 @@ class MainActivity : Activity() {
             .setView(input)
             .setNegativeButton("Hủy", null)
             .setPositiveButton("Thêm") { _, _ ->
-                val lines = input.text.toString().split(Regex("\\r?\\n"))
+                val lines = input.text.toString().split(Regex("\\r?\n"))
                 val count = Store.addNames(this, lines)
                 toast("Đã thêm $count tên mới.")
                 refreshList()
@@ -1462,7 +1489,18 @@ class MainActivity : Activity() {
                     refreshList()
                 }.setNegativeButton("Hủy", null).show()
         })
-        info("Chạm bong bóng đã thu gọn để mở rộng. Khi đang mở, chạm để thu thập clipboard; nhấn giữ để mở trình quản lý. Chế độ Thủ công: chạm đèn LED nhỏ để thu gọn/mở rộng.")
+        val longPressAction = settings.getString(BubbleService.KEY_LONG_PRESS_ACTION, BubbleService.LONG_PRESS_MANAGER) ?: BubbleService.LONG_PRESS_MANAGER
+        listContainer.addView(actionButton("Nhấn giữ bong bóng: " + if (longPressAction == BubbleService.LONG_PRESS_QUICK) "Tác vụ nhanh" else "Mở trình quản lý") {
+            val labels = arrayOf("Mở trình quản lý (mặc định)", "Mở bảng tác vụ nhanh")
+            AlertDialog.Builder(this).setTitle("Tùy chỉnh thao tác nhấn giữ")
+                .setSingleChoiceItems(labels, if (longPressAction == BubbleService.LONG_PRESS_QUICK) 1 else 0) { dialog, which ->
+                    settings.edit().putString(BubbleService.KEY_LONG_PRESS_ACTION,
+                        if (which == 1) BubbleService.LONG_PRESS_QUICK else BubbleService.LONG_PRESS_MANAGER).apply()
+                    dialog.dismiss()
+                    refreshList()
+                }.setNegativeButton("Hủy", null).show()
+        })
+        info("Chạm bong bóng đã thu gọn để mở rộng. Khi đang mở, chạm để thu thập clipboard. Nhấn giữ mặc định mở trình quản lý; có thể đổi sang bảng tác vụ nhanh. Chế độ Thủ công: chạm đèn LED nhỏ để thu gọn/mở rộng.")
 
         section("KIỂU DÁNG BONG BÓNG")
         listContainer.addView(actionButton("Hình dạng: " + when (shape) {
@@ -1598,7 +1636,7 @@ class MainActivity : Activity() {
         val entryCount = Store.getEntries(this).size
         val groupCount = Store.getGroups(this).size
         listContainer.addView(TextView(this).apply {
-            text = "TRUNG TÂM BẢO VỆ DỮ LIỆU\\n$entryCount tên • $groupCount nhóm • ${backupLabels.size} điểm khôi phục\\nBản sao gần nhất: ${backupLabels.firstOrNull() ?: "Chưa có bản sao tự động"}"
+            text = "TRUNG TÂM BẢO VỆ DỮ LIỆU\n$entryCount tên • $groupCount nhóm • ${backupLabels.size} điểm khôi phục\nBản sao gần nhất: ${backupLabels.firstOrNull() ?: "Chưa có bản sao tự động"}"
             textSize = 13f
             setTextColor(themeColor(0xFF182235.toInt()))
             setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -1611,7 +1649,7 @@ class MainActivity : Activity() {
         listContainer.addView(actionButton("Kiểm tra an toàn dữ liệu") {
             AlertDialog.Builder(this)
                 .setTitle("Tình trạng dữ liệu")
-                .setMessage("Hiện có $entryCount tên, $groupCount nhóm và ${Store.getRecent(this).size} hoạt động gần đây.\\n\\nBản sao tự động: ${backupLabels.size}/10.\\n\\nKhuyến nghị: xuất JSON định kỳ và xem trước tệp trước khi gộp hoặc thay thế.")
+                .setMessage("Hiện có $entryCount tên, $groupCount nhóm và ${Store.getRecent(this).size} hoạt động gần đây.\n\nBản sao tự động: ${backupLabels.size}/10.\n\nKhuyến nghị: xuất JSON định kỳ và xem trước tệp trước khi gộp hoặc thay thế.")
                 .setPositiveButton("Đã hiểu", null).show()
         })
         listContainer.addView(TextView(this).apply {
