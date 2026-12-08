@@ -30,6 +30,8 @@ import androidx.core.content.ContextCompat
 class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private lateinit var listContainer: LinearLayout
+    private lateinit var listScroll: ScrollView
+    private lateinit var selectionActionContainer: LinearLayout
     private lateinit var searchBox: EditText
     private lateinit var backButton: Button
     private lateinit var statusPanel: LinearLayout
@@ -137,12 +139,21 @@ class MainActivity : Activity() {
         root.addView(searchBox)
 
         listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(this).apply {
+        listScroll = ScrollView(this).apply {
             isFillViewport = true
             addView(listContainer)
         }
-        root.addView(scroll, LinearLayout.LayoutParams(
+        root.addView(listScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+
+        selectionActionContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, dp(2), 0, dp(2))
+        }
+        root.addView(selectionActionContainer, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
 
         val bottomBar = LinearLayout(this).apply {
@@ -358,7 +369,12 @@ class MainActivity : Activity() {
 
     private fun refreshList() {
         if (!::listContainer.isInitialized) return
+        val previousScrollY = if (::listScroll.isInitialized) listScroll.scrollY else 0
         listContainer.removeAllViews()
+        if (::selectionActionContainer.isInitialized) {
+            selectionActionContainer.removeAllViews()
+            selectionActionContainer.visibility = View.GONE
+        }
         when (activePage) {
             PAGE_DASHBOARD -> renderDashboard()
             PAGE_LIST -> renderNames()
@@ -370,6 +386,12 @@ class MainActivity : Activity() {
             PAGE_GUIDE -> renderGuide()
         }
         if (::statusSummary.isInitialized) refreshStatusPanel()
+        if (::listScroll.isInitialized) {
+            listScroll.post {
+                val maxScroll = (listContainer.height - listScroll.height).coerceAtLeast(0)
+                listScroll.scrollTo(0, previousScrollY.coerceAtMost(maxScroll))
+            }
+        }
     }
 
     private fun renderNames() {
@@ -475,6 +497,8 @@ class MainActivity : Activity() {
                 val actionRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 actionRow2.addView(actionButton(if (allFavorite) "Bỏ yêu thích" else "Thêm yêu thích") {
                     val count = Store.setFavorites(this, selectedIds, !allFavorite)
+                    selectedIds.clear()
+                    selectionMode = false
                     toast(if (allFavorite) "Đã bỏ yêu thích $count tên." else "Đã thêm yêu thích $count tên.")
                     refreshList()
                 }, weightParams())
@@ -490,7 +514,8 @@ class MainActivity : Activity() {
                 }, weightParams())
                 selectionBar.addView(actionRow2)
             }
-            listContainer.addView(selectionBar)
+            selectionActionContainer.addView(selectionBar)
+            selectionActionContainer.visibility = View.VISIBLE
         }
 
         if (filtered.isEmpty()) {
@@ -552,7 +577,12 @@ class MainActivity : Activity() {
                         refreshList()
                     } else showEntryActions(entry)
                 }
-                setOnLongClickListener { row.performLongClick() }
+                setOnLongClickListener {
+                    selectionMode = true
+                    selectedIds.add(entry.id)
+                    refreshList()
+                    true
+                }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(TextView(this).apply {
                 text = if (entry.favorite) "★" else ""
@@ -739,7 +769,7 @@ class MainActivity : Activity() {
             Pair("02 • Thu thập tên trong game", "1. Mở ZingSpeed Mobile.\n2. Sao chép chính xác tên người chơi.\n3. Chạm bóng ICB một lần.\n4. Quan sát màu phản hồi.\n5. Mở ICB: tên mới nằm ở đầu danh sách và thẻ Mới thu thập cho biết nhóm nhận.\nNếu Android không cho đọc clipboard, ICB mới mở màn hình dán thủ công. Dán tên rồi nhấn Lưu tên."),
             Pair("03 • Nhóm và nhóm nhận mặc định", "Tên mới ban đầu được lưu vào Chưa phân nhóm. Vào ☰ > Cài đặt bóng và nhóm nhận > Nhóm nhận tên mới để đổi sang nhóm khác. Cài đặt này chỉ áp dụng cho tên thu thập về sau, không chuyển các tên cũ.\nVào ☰ > Quản lý nhóm, chạm tên nhóm hoặc nút Mở để xem danh sách tên bên trong; tại đó có thể thao tác từng tên hoặc chọn nhiều. Khi xóa nhóm tự tạo, các tên trong đó được chuyển về Chưa phân nhóm."),
             Pair("04 • Xem và thao tác với một tên", "Chạm vào một dòng tên để mở các thao tác: Sao chép tên, Chuyển nhóm, Thêm/sửa ghi chú, Yêu thích, Chọn hàng loạt hoặc chuyển vào thùng rác. Chạm dòng không tự sao chép nữa, nhờ vậy bạn không vô tình thay clipboard khi đang quản lý."),
-            Pair("05 • Chọn nhiều tên", "Bấm Chọn nhiều trên thanh thao tác nhanh. Đánh dấu từng dòng hoặc dùng Chọn tất cả. Khi có tên được chọn, thanh thao tác sẽ hiện Chuyển nhóm, Sao chép, Thêm/Bỏ yêu thích và Xóa. Bấm Bỏ chọn để kết thúc. Bộ lọc nhóm và tìm kiếm giúp thu hẹp danh sách trước khi chọn."),
+            Pair("05 • Chọn nhiều tên", "Có thể bấm Chọn nhiều hoặc nhấn giữ trực tiếp một tên để bật chế độ chọn; tên vừa nhấn giữ sẽ tự được tích. Khi chọn nhiều, thanh thao tác cố định ở cuối màn hình nên vẫn dùng được khi cuộn danh sách dài. Chạm các dòng để thêm/bỏ chọn hoặc dùng Chọn tất cả. Sau khi Thêm/Bỏ yêu thích, chế độ chọn tự kết thúc và checkbox tự ẩn. Bấm Bỏ chọn để thoát thủ công. Bộ lọc nhóm và tìm kiếm giúp thu hẹp danh sách trước khi chọn."),
             Pair("06 • Tìm kiếm và sắp xếp", "Gõ một phần tên vào ô tìm kiếm. Dùng bộ lọc nhóm để chỉ xem một nhóm. Nút Yêu thích lọc các tên đã đánh dấu. Sắp xếp cho phép A–Z, mới thêm trước hoặc cũ thêm trước. Có thể nhấn giữ một dòng rồi thả lên dòng khác để đổi thứ tự."),
             Pair("07 • Lịch sử, thùng rác, hoàn tác", "Lịch sử có thể tìm kiếm, chọn nhiều bản ghi, sao chép tên, mở tên trong danh sách hoặc khôi phục nếu tên đang ở thùng rác. Xóa nhật ký không xóa danh sách chính. Thùng rác có Chọn tất cả, Bỏ chọn, khôi phục và xóa vĩnh viễn. Hoàn tác/Làm lại nằm trong menu ☰ và hỗ trợ nhiều bước."),
             Pair("08 • Nhập và xuất TXT, Excel, JSON", "Vào ☰ > Nhập / Xuất dữ liệu. TXT phù hợp danh sách tên mỗi dòng; Excel lưu bảng Tên ingame, Nhóm, Ghi chú, Yêu thích; JSON sao lưu đầy đủ cấu trúc ứng dụng. Khi nhập TXT/Excel, ICB xem trước, cho chọn từng mục hoặc chọn tất cả, phát hiện tên trùng và cho phép Gộp hoặc Thay thế. Tệp lỗi hoặc thao tác Hủy không được làm thay đổi dữ liệu hiện tại."),
