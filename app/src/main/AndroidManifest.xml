@@ -16,13 +16,6 @@
         android:theme="@style/AppTheme">
 
         <activity
-            android:name=".ClipboardCaptureActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:taskAffinity="${applicationId}.capture"
-            android:theme="@style/CaptureTheme" />
-
-        <activity
             android:name=".MainActivity"
             android:exported="true">
             <intent-filter>
