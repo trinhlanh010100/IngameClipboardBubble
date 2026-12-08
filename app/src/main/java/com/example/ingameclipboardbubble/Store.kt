@@ -133,7 +133,7 @@ object Store {
             val stableLegacyId = UUID.nameUUIDFromBytes(
                 "icb-recent:$i:$recentValue:$recentTime:$recentResult".toByteArray(Charsets.UTF_8)
             ).toString()
-            val recentId = o.optString("id").takeIf { it.isNotEmpty() } ?: stableLegacyId
+            val recentId = o.optString("id").takeIf { it.isNotBlank() && it != "null" } ?: stableLegacyId
             state.recent.add(IcbRecent(
                 recentValue, recentTime, recentResult, recentId, o.optString("detail", "")
             ))
@@ -542,7 +542,7 @@ object Store {
                 // Exact-name duplicates in the incoming backup must not create duplicate rows.
                 current.names.addAll(replacementNames)
                 current.groups.clear(); current.groups.addAll(incoming.groups)
-                current.recent.clear(); current.recent.addAll(incoming.recent)
+                current.recent.clear(); current.recent.addAll(incoming.recent.distinctBy { it.id })
                 current.trash.clear(); current.trash.addAll(incoming.trash)
                 replacementNames.forEach { item ->
                     current.recent.add(IcbRecent(item.value, System.currentTimeMillis(), "imported"))
@@ -568,7 +568,8 @@ object Store {
                         newlyAdded.add(added)
                     }
                 }
-                incoming.recent.forEach(current.recent::add)
+                incoming.recent.filter { incomingItem -> current.recent.none { it.id == incomingItem.id } }
+                    .forEach(current.recent::add)
                 newlyAdded.forEach { item ->
                     current.recent.add(IcbRecent(item.value, System.currentTimeMillis(), "imported"))
                 }
