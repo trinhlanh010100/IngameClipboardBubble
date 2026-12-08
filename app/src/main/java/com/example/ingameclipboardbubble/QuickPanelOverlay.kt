@@ -8,6 +8,7 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
@@ -101,6 +102,39 @@ class QuickPanelOverlay(
             setTypeface(null, Typeface.BOLD)
         }
         header.addView(title, LinearLayout.LayoutParams(0, dp(42), 1f))
+        var dragRawX = 0f
+        var dragRawY = 0f
+        var dragStartX = 0
+        var dragStartY = 0
+        title.setOnTouchListener { _, event ->
+            val lp = params
+            if (lp == null) return@setOnTouchListener false
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    dragRawX = event.rawX
+                    dragRawY = event.rawY
+                    dragStartX = lp.x
+                    dragStartY = lp.y
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    lp.x = (dragStartX + event.rawX - dragRawX).toInt()
+                        .coerceIn(0, (context.resources.displayMetrics.widthPixels - lp.width).coerceAtLeast(0))
+                    lp.y = (dragStartY + event.rawY - dragRawY).toInt()
+                        .coerceIn(0, (context.resources.displayMetrics.heightPixels - lp.height).coerceAtLeast(0))
+                    try { root?.let { windowManager.updateViewLayout(it, lp) } } catch (_: Exception) {}
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE).edit()
+                        .putInt(BubbleService.KEY_QUICK_PANEL_X, lp.x)
+                        .putInt(BubbleService.KEY_QUICK_PANEL_Y, lp.y)
+                        .apply()
+                    true
+                }
+                else -> true
+            }
+        }
         header.addView(actionText("←") { collapseOrDismiss() })
         header.addView(actionText(if (expanded) "Thu nhỏ" else "Mở rộng") {
             if (expanded) {
@@ -266,6 +300,7 @@ class QuickPanelOverlay(
 
         val width = if (expanded) (context.resources.displayMetrics.widthPixels - dp(28)).coerceAtMost(dp(420)) else dp(292)
         val height = if (expanded) dp(480) else WindowManager.LayoutParams.WRAP_CONTENT
+        val positionPrefs = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
         val lp = params ?: WindowManager.LayoutParams(
             width, height,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -274,11 +309,15 @@ class QuickPanelOverlay(
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = dp(72)
+            gravity = Gravity.TOP or Gravity.START
+            x = positionPrefs.getInt(BubbleService.KEY_QUICK_PANEL_X,
+                ((context.resources.displayMetrics.widthPixels - width) / 2).coerceAtLeast(0))
+            y = positionPrefs.getInt(BubbleService.KEY_QUICK_PANEL_Y, dp(72))
         }
         lp.width = width
         lp.height = height
+        lp.x = lp.x.coerceIn(0, (context.resources.displayMetrics.widthPixels - width).coerceAtLeast(0))
+        lp.y = lp.y.coerceIn(0, (context.resources.displayMetrics.heightPixels - height).coerceAtLeast(0))
         params = lp
         try {
             if (panel.parent == null) windowManager.addView(panel, lp)
