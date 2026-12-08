@@ -33,6 +33,8 @@ class ClipboardCaptureActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
 
         // Keep this Activity focusable, but never dim or paint over the game.
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
@@ -43,6 +45,12 @@ class ClipboardCaptureActivity : Activity() {
         setContentView(View(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
         })
+    }
+
+    override fun finish() {
+        super.finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -63,17 +71,21 @@ class ClipboardCaptureActivity : Activity() {
             } else null
         } catch (e: SecurityException) {
             Log.w(TAG, "Clipboard access was denied while capture Activity was focused.", e)
-            showManualScreen("Android hiện không cho ứng dụng đọc clipboard tự động. Hãy dán thủ công vào ô bên dưới.")
+            reportBubbleStatus(BubbleService.STATUS_FAILED)
+            finish()
             return
         } catch (e: Exception) {
             Log.w(TAG, "Unexpected clipboard read failure.", e)
-            showManualScreen("Không đọc được clipboard tự động. Hãy dán thủ công vào ô bên dưới.")
+            reportBubbleStatus(BubbleService.STATUS_FAILED)
+            finish()
             return
         }
 
         when {
-            result == null -> showManualScreen("Clipboard đang trống hoặc Android chưa cho phép đọc. Hãy dán thủ công vào ô bên dưới.")
-            result.isEmpty() -> showManualScreen("Clipboard chứa chuỗi rỗng. Hãy dán tên vào ô bên dưới.")
+            result == null || result.isBlank() -> {
+                reportBubbleStatus(BubbleService.STATUS_EMPTY)
+                finish()
+            }
             else -> saveCapturedText(result)
         }
     }
@@ -177,7 +189,14 @@ class ClipboardCaptureActivity : Activity() {
     }
 
     private fun saveCapturedText(text: String) {
-        if (Store.getNames(this).any { it == text }) {
+        if (text.isBlank()) {
+            reportBubbleStatus(BubbleService.STATUS_EMPTY)
+            finish()
+            return
+        }
+        val allowDuplicates = getSharedPreferences(BubbleService.BUBBLE_PREFS, MODE_PRIVATE)
+            .getBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, false)
+        if (!allowDuplicates && Store.getNames(this).any { it == text }) {
             Log.i(TAG, "Exact duplicate clipboard text ignored.")
             Store.recordRecent(this, text, "duplicate")
             reportBubbleStatus(BubbleService.STATUS_DUPLICATE)
@@ -186,7 +205,7 @@ class ClipboardCaptureActivity : Activity() {
         }
 
         val saved = try {
-            Store.addName(this, text)
+            Store.addName(this, text, allowDuplicate = allowDuplicates)
         } catch (e: Exception) {
             Log.e(TAG, "Could not store clipboard text.", e)
             false
@@ -197,14 +216,15 @@ class ClipboardCaptureActivity : Activity() {
             reportBubbleStatus(BubbleService.STATUS_SAVED)
             finish()
         } else {
-            showManualScreen("Chưa lưu được tên tự động. Bạn có thể thử lại hoặc lưu thủ công.", text)
+            reportBubbleStatus(BubbleService.STATUS_FAILED)
+            finish()
         }
     }
 
     private fun saveManualText() {
         // Deliberately do not trim or normalize: spaces and Unicode are user data.
         val text = nameInput.text.toString()
-        if (text.isEmpty()) {
+        if (text.isBlank()) {
             statusText.text = "Ô nhập đang trống. Hãy dán tên trước khi lưu."
             return
         }

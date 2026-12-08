@@ -88,6 +88,12 @@ class MainActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val themePrefs = getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE)
+        val selectedTheme = themePrefs.getString(BubbleService.KEY_APP_THEME, BubbleService.THEME_LIGHT)
+        val useDarkTheme = selectedTheme == BubbleService.THEME_DARK ||
+            (selectedTheme == BubbleService.THEME_SYSTEM &&
+                (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES)
+        setTheme(if (useDarkTheme) R.style.AppThemeDark else R.style.AppTheme)
         super.onCreate(savedInstanceState)
         buildScreen()
         searchBox.visibility = View.GONE
@@ -149,7 +155,7 @@ class MainActivity : Activity() {
         })
         root.addView(header)
         root.addView(TextView(this).apply {
-            text = "Chạm 1 lần: lưu • Chạm 2 lần: tác vụ nhanh • Giữ: mở app"
+            text = "Chạm 1 lần: lưu clipboard • Chạm 2 lần: tác vụ nhanh • Giữ + kéo: di chuyển"
             textSize = 12f
             setTextColor(themeColor(0xFF667085.toInt()))
             setPadding(0, dp(2), 0, dp(6))
@@ -882,7 +888,7 @@ class MainActivity : Activity() {
         prefs.edit().putBoolean("first_run_seen", true).apply()
         AlertDialog.Builder(this)
             .setTitle("Chào mừng đến với ICB")
-            .setMessage("Bắt đầu rất đơn giản:\n1. Bật bong bóng và cấp quyền hiển thị nổi.\n2. Trong game, sao chép tên người chơi.\n3. Chạm ICB 1 lần để thu thập clipboard.\n4. Chạm nhanh 2 lần để mở bảng tác vụ nổi; nhấn giữ để mở ứng dụng chính.\n\nBảng tác vụ có dạng nhỏ, có thể mở rộng và sao chép tên ngay trên game.")
+            .setMessage("Bắt đầu rất đơn giản:\n1. Bật bong bóng và cấp quyền hiển thị nổi.\n2. Sao chép bất kỳ nội dung nào trên điện thoại.\n3. Chạm ICB 1 lần để lưu clipboard; nếu clipboard trống, ICB chỉ báo đèn.\n4. Chạm nhanh 2 lần để mở bảng tác vụ; nhấn giữ và kéo để di chuyển bong bóng.\n\nMuốn mở ứng dụng chính, dùng nút riêng trong bảng tác vụ.")
             .setNegativeButton("Để sau", null)
             .setPositiveButton("Xem hướng dẫn") { _, _ -> showPage(PAGE_GUIDE) }
             .show()
@@ -930,7 +936,7 @@ class MainActivity : Activity() {
 
     private fun renderGuide() {
         val lessons = listOf(
-            Pair("01 • Làm quen với bóng ICB", "CHẠM MỘT LẦN: ICB thử đọc nội dung clipboard hiện tại và lưu tên.\nNHẤN GIỮ: mở màn hình quản lý.\nKÉO BÓNG: đổi vị trí nếu chưa khóa.\nMàu xanh lá báo lưu thành công; vàng báo tên trùng; đỏ báo không đọc hoặc lưu được; xanh dương là trạng thái chờ."),
+            Pair("01 • Làm quen với bóng ICB", "CHẠM MỘT LẦN: ICB lưu nội dung clipboard hiện tại (tên, số điện thoại, địa chỉ, liên kết hoặc văn bản). Clipboard trống thì chỉ báo đèn.\nCHẠM HAI LẦN: mở bảng tác vụ nhanh.\nNHẤN GIỮ + KÉO: di chuyển bong bóng. Nhấn giữ đứng yên không mở ứng dụng. Muốn vào ứng dụng chính, nhấn nút Mở ứng dụng chính trong bảng tác vụ."),
             Pair("02 • Thu thập tên trong game", "1. Mở ZingSpeed Mobile.\n2. Sao chép chính xác tên người chơi.\n3. Chạm bóng ICB một lần.\n4. Quan sát màu phản hồi.\n5. Mở ICB: tên mới nằm ở đầu danh sách và thẻ Mới thu thập cho biết nhóm nhận.\nNếu Android không cho đọc clipboard, ICB mới mở màn hình dán thủ công. Dán tên rồi nhấn Lưu tên."),
             Pair("03 • Nhóm và nhóm nhận mặc định", "Tên mới ban đầu được lưu vào Chưa phân nhóm. Vào ☰ > Cài đặt bóng và nhóm nhận > Nhóm nhận tên mới để đổi sang nhóm khác. Cài đặt này chỉ áp dụng cho tên thu thập về sau, không chuyển các tên cũ.\nVào ☰ > Quản lý nhóm, chạm tên nhóm hoặc nút Mở để xem danh sách tên bên trong; tại đó có thể thao tác từng tên hoặc chọn nhiều. Khi xóa nhóm tự tạo, các tên trong đó được chuyển về Chưa phân nhóm."),
             Pair("04 • Xem và thao tác với một tên", "Chạm vào một dòng tên để mở các thao tác: Sao chép tên, Chuyển nhóm, Thêm/sửa ghi chú, Yêu thích, Chọn hàng loạt hoặc chuyển vào thùng rác. Chạm dòng không tự sao chép nữa, nhờ vậy bạn không vô tình thay clipboard khi đang quản lý."),
@@ -1427,7 +1433,7 @@ class MainActivity : Activity() {
         val opacityValue = settings.getInt(BubbleService.KEY_BUBBLE_OPACITY, 100).coerceIn(30, 100)
         val lockedValue = settings.getBoolean(BubbleService.KEY_BUBBLE_LOCKED, false)
         val mode = settings.getString(BubbleService.KEY_BUBBLE_MODE, BubbleService.MODE_SMART) ?: BubbleService.MODE_SMART
-        val delay = settings.getInt(BubbleService.KEY_SMART_DELAY_SECONDS, 10).coerceIn(2, 10)
+        val delay = settings.getInt(BubbleService.KEY_SMART_DELAY_SECONDS, 10).coerceIn(0, 60)
         val shape = settings.getString(BubbleService.KEY_BUBBLE_SHAPE, BubbleService.SHAPE_ROUND) ?: BubbleService.SHAPE_ROUND
         val appTheme = visual.getString(BubbleService.KEY_APP_THEME, BubbleService.THEME_LIGHT) ?: BubbleService.THEME_LIGHT
 
@@ -1484,9 +1490,9 @@ class MainActivity : Activity() {
                     refreshList()
                 }.setNegativeButton("Hủy", null).show()
         })
-        listContainer.addView(actionButton("Thời gian tự thu gọn: $delay giây") {
-            val choices = arrayOf("2 giây", "3 giây", "5 giây", "10 giây")
-            val values = intArrayOf(2, 3, 5, 10)
+        listContainer.addView(actionButton("Thời gian tự thu gọn: " + if (delay == 0) "Không tự thu gọn" else "$delay giây") {
+            val values = intArrayOf(2, 3, 5, 10, 15, 20, 30, 45, 60, 0)
+            val choices = arrayOf("2 giây", "3 giây", "5 giây", "10 giây", "15 giây", "20 giây", "30 giây", "45 giây", "60 giây", "Không tự thu gọn")
             AlertDialog.Builder(this).setTitle("Thời gian không thao tác")
                 .setSingleChoiceItems(choices, values.indexOf(delay).coerceAtLeast(0)) { dialog, which ->
                     settings.edit().putInt(BubbleService.KEY_SMART_DELAY_SECONDS, values[which]).apply()
@@ -1495,7 +1501,7 @@ class MainActivity : Activity() {
                     refreshList()
                 }.setNegativeButton("Hủy", null).show()
         })
-        info("Thao tác mới: chạm 1 lần để thu thập clipboard; chạm nhanh 2 lần để mở bảng tác vụ nổi mà không vào ứng dụng; nhấn giữ để mở ứng dụng chính. Bảng tác vụ có dạng nhỏ và có thể mở rộng.")
+        info("Thao tác: chạm 1 lần để lưu nội dung clipboard; chạm nhanh 2 lần để mở bảng tác vụ; nhấn giữ + kéo để di chuyển bong bóng. Nhấn giữ đứng yên không mở ứng dụng. Dùng nút riêng trong bảng tác vụ để mở ứng dụng chính.")
 
         section("KIỂU DÁNG BONG BÓNG")
         listContainer.addView(actionButton("Hình dạng: " + when (shape) {
@@ -1510,6 +1516,7 @@ class MainActivity : Activity() {
                     settings.edit().putString(BubbleService.KEY_BUBBLE_SHAPE, values[which]).apply()
                     sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
                     dialog.dismiss()
+                    refreshList()
                 }.setNegativeButton("Hủy", null).show()
         })
         val colorLabels = arrayOf("Xanh dương", "Tím", "Đen", "Xanh ngọc")
@@ -1540,6 +1547,10 @@ class MainActivity : Activity() {
             isChecked = settings.getBoolean(BubbleService.KEY_LED_ENABLED, true)
         }
         listContainer.addView(ledEnabled)
+        ledEnabled.setOnCheckedChangeListener { _, checked ->
+            settings.edit().putBoolean(BubbleService.KEY_LED_ENABLED, checked).apply()
+            sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
+        }
         info("Đèn LED trạng thái độc lập với màu nền: xanh lá = đã lưu, vàng = trùng, đỏ = thất bại, xanh dương = chờ/sẵn sàng.")
 
         section("HỒ SƠ SỬ DỤNG NHANH")
@@ -1579,6 +1590,22 @@ class MainActivity : Activity() {
         })
         info("Hồ sơ chỉ thay đổi giao diện và cách hiển thị bong bóng; không đụng tới danh sách tên hay dữ liệu đã lưu.")
 
+        section("HỒ SƠ CÁ NHÂN")
+        listContainer.addView(actionButton("Lưu phong cách hiện tại thành hồ sơ") {
+            val nameInput = EditText(this).apply { hint = "Tên hồ sơ, ví dụ: Game ngang" }
+            AlertDialog.Builder(this).setTitle("Lưu hồ sơ cá nhân")
+                .setView(nameInput).setNegativeButton("Hủy", null)
+                .setPositiveButton("Lưu") { _, _ ->
+                    val name = nameInput.text.toString().trim()
+                    if (name.isEmpty()) toast("Hãy nhập tên hồ sơ.") else saveStyleProfile(name)
+                }.show()
+        })
+        val savedProfileCount = settings.getStringSet(BubbleService.KEY_STYLE_PROFILE_KEYS, emptySet())?.size ?: 0
+        listContainer.addView(actionButton("Quản lý / chuyển hồ sơ đã lưu ($savedProfileCount)") {
+            showStyleProfiles()
+        })
+        info("Hồ sơ cá nhân lưu riêng cách hiển thị, cử chỉ và tự động; không thay đổi danh sách tên clipboard.")
+
         section("KÍCH THƯỚC & ĐỘ TRONG SUỐT")
         val sizeLabel = TextView(this).apply { text = "Kích thước: $sizeValue dp"; setTextColor(themeColor(themeColor(0xFF182235.toInt()))) }
         listContainer.addView(sizeLabel)
@@ -1613,6 +1640,28 @@ class MainActivity : Activity() {
             isChecked = lockedValue
         }
         listContainer.addView(locked)
+        val edgeHidden = CheckBox(this).apply {
+            text = "Thu ẩn sát mép (chỉ để lại dải 14dp để chạm mở)"
+            isChecked = settings.getBoolean(BubbleService.KEY_EDGE_HIDE_ENABLED, false)
+        }
+        listContainer.addView(edgeHidden)
+        listContainer.addView(actionButton("Cạnh thu gọn: " + when (settings.getString(BubbleService.KEY_COLLAPSE_EDGE, BubbleService.EDGE_AUTO)) {
+            BubbleService.EDGE_LEFT -> "Trái"
+            BubbleService.EDGE_RIGHT -> "Phải"
+            BubbleService.EDGE_TOP -> "Trên"
+            BubbleService.EDGE_BOTTOM -> "Dưới"
+            else -> "Tự động theo vị trí"
+        }) {
+            val labels = arrayOf("Tự động theo vị trí", "Cạnh trái", "Cạnh phải", "Cạnh trên", "Cạnh dưới")
+            val values = arrayOf(BubbleService.EDGE_AUTO, BubbleService.EDGE_LEFT, BubbleService.EDGE_RIGHT, BubbleService.EDGE_TOP, BubbleService.EDGE_BOTTOM)
+            AlertDialog.Builder(this).setTitle("Chọn cạnh thu gọn")
+                .setSingleChoiceItems(labels, values.indexOf(settings.getString(BubbleService.KEY_COLLAPSE_EDGE, BubbleService.EDGE_AUTO)).coerceAtLeast(0)) { dialog, which ->
+                    settings.edit().putString(BubbleService.KEY_COLLAPSE_EDGE, values[which]).apply()
+                    sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
+                    dialog.dismiss()
+                    refreshList()
+                }.setNegativeButton("Hủy", null).show()
+        })
         val touchGuard = CheckBox(this).apply {
             text = "Chống chạm nhầm (bỏ qua chạm quá nhanh)"
             isChecked = settings.getBoolean(BubbleService.KEY_TOUCH_GUARD, false)
@@ -1650,6 +1699,7 @@ class MainActivity : Activity() {
                 .putBoolean(BubbleService.KEY_ONE_HAND, oneHand.isChecked)
                 .putBoolean(BubbleService.KEY_BUBBLE_HAPTIC, haptic.isChecked)
                 .putBoolean(BubbleService.KEY_LED_ENABLED, ledEnabled.isChecked)
+                .putBoolean(BubbleService.KEY_EDGE_HIDE_ENABLED, edgeHidden.isChecked)
                 .apply()
             sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
             toast("Đã áp dụng cài đặt bong bóng.")
@@ -1660,6 +1710,78 @@ class MainActivity : Activity() {
             toast("Đã đặt lại vị trí.")
         })
         info("Kéo bong bóng để đổi vị trí. Vị trí được ghi nhớ tự động sau khi thả.")
+    }
+
+    private fun saveStyleProfile(name: String) {
+        val prefs = getSharedPreferences(BubbleService.BUBBLE_PREFS, MODE_PRIVATE)
+        val visual = getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE)
+        val keys = arrayOf(
+            BubbleService.KEY_BUBBLE_MODE, BubbleService.KEY_SMART_DELAY_SECONDS,
+            BubbleService.KEY_BUBBLE_SIZE, BubbleService.KEY_BUBBLE_OPACITY,
+            BubbleService.KEY_BUBBLE_SHAPE, BubbleService.KEY_BUBBLE_COLOR,
+            BubbleService.KEY_BUBBLE_ICON, BubbleService.KEY_LED_ENABLED,
+            BubbleService.KEY_BUBBLE_LOCKED, BubbleService.KEY_TOUCH_GUARD,
+            BubbleService.KEY_ONE_HAND, BubbleService.KEY_BUBBLE_HAPTIC,
+            BubbleService.KEY_EDGE_HIDE_ENABLED, BubbleService.KEY_COLLAPSE_EDGE
+        )
+        val profile = org.json.JSONObject().put("name", name)
+            .put("app_theme", visual.getString(BubbleService.KEY_APP_THEME, BubbleService.THEME_LIGHT))
+        keys.forEach { key -> prefs.all[key]?.let { profile.put(key, it) } }
+        val ids = prefs.getStringSet(BubbleService.KEY_STYLE_PROFILE_KEYS, emptySet())?.toMutableSet() ?: mutableSetOf()
+        val id = "style_profile_${System.currentTimeMillis()}"
+        ids.add(id)
+        prefs.edit().putString(id, profile.toString())
+            .putStringSet(BubbleService.KEY_STYLE_PROFILE_KEYS, ids).apply()
+        toast("Đã lưu hồ sơ “$name”.")
+        refreshList()
+    }
+
+    private fun showStyleProfiles() {
+        val prefs = getSharedPreferences(BubbleService.BUBBLE_PREFS, MODE_PRIVATE)
+        val visual = getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE)
+        val ids = prefs.getStringSet(BubbleService.KEY_STYLE_PROFILE_KEYS, emptySet())?.toList() ?: emptyList()
+        val profiles = ids.mapNotNull { id ->
+            try { id to org.json.JSONObject(prefs.getString(id, null) ?: return@mapNotNull null) }
+            catch (_: Exception) { null }
+        }
+        if (profiles.isEmpty()) {
+            toast("Chưa có hồ sơ cá nhân. Hãy lưu phong cách hiện tại trước.")
+            return
+        }
+        AlertDialog.Builder(this).setTitle("Hồ sơ cá nhân")
+            .setItems(profiles.map { it.second.optString("name", "Hồ sơ") }.toTypedArray()) { _, which ->
+                val (id, profile) = profiles[which]
+                AlertDialog.Builder(this).setTitle(profile.optString("name", "Hồ sơ"))
+                    .setItems(arrayOf("Áp dụng hồ sơ", "Xóa hồ sơ")) { _, action ->
+                        if (action == 0) {
+                            val edit = prefs.edit()
+                            val iterator = profile.keys()
+                            while (iterator.hasNext()) {
+                                val key = iterator.next()
+                                if (key == "name" || key == "app_theme") continue
+                                when (val value = profile.opt(key)) {
+                                    is Boolean -> edit.putBoolean(key, value)
+                                    is Int -> edit.putInt(key, value)
+                                    is Long -> edit.putLong(key, value)
+                                    is Float -> edit.putFloat(key, value)
+                                    is String -> edit.putString(key, value)
+                                }
+                            }
+                            edit.apply()
+                            visual.edit().putString(BubbleService.KEY_APP_THEME,
+                                profile.optString("app_theme", BubbleService.THEME_LIGHT)).apply()
+                            sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
+                            toast("Đã áp dụng hồ sơ.")
+                            recreate()
+                        } else {
+                            val next = ids.toMutableSet().apply { remove(id) }
+                            prefs.edit().remove(id)
+                                .putStringSet(BubbleService.KEY_STYLE_PROFILE_KEYS, next).apply()
+                            toast("Đã xóa hồ sơ.")
+                            refreshList()
+                        }
+                    }.setNegativeButton("Đóng", null).show()
+            }.setNegativeButton("Đóng", null).show()
     }
 
     private fun renderBackup() {

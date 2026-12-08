@@ -33,7 +33,7 @@ class BubbleService : Service() {
     private var bubbleLabel: TextView? = null
     private var statusLed: View? = null
     private var layoutParams: WindowManager.LayoutParams? = null
-    private val touchSlop by lazy { (12 * resources.displayMetrics.density).toInt() }
+    private val touchSlop by lazy { (8 * resources.displayMetrics.density).toInt() }
     private val mainHandler = Handler(Looper.getMainLooper())
     private var isCollapsed = false
     private var expandedWidth = 0
@@ -56,6 +56,7 @@ class BubbleService : Service() {
             val color = when (status) {
                 STATUS_SAVED, STATUS_COPIED -> COLOR_SAVED
                 STATUS_DUPLICATE -> COLOR_DUPLICATE
+                STATUS_EMPTY -> COLOR_IDLE
                 else -> COLOR_FAILED
             }
             setBubbleColor(color)
@@ -100,8 +101,10 @@ class BubbleService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_edit)
             .setContentTitle("Ingame Clipboard Bubble đang hoạt động")
-            .setContentText("Chạm 1 lần lưu; chạm 2 lần mở tác vụ; nhấn giữ vào ứng dụng.")
+            .setContentText("Chạm 1 lần lưu clipboard; chạm 2 lần mở tác vụ; giữ + kéo để di chuyển.")
             .setContentIntent(openIntent)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
             .build()
     }
@@ -197,7 +200,7 @@ class BubbleService : Service() {
         var downAt = 0L
         val handler = Handler(mainLooper)
         val doubleTapTimeoutMs = 280L
-        val longPressTimeoutMs = 550L
+        val longPressTimeoutMs = 250L
         val singleTap = Runnable {
             singleTapPending = false
             val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
@@ -210,11 +213,11 @@ class BubbleService : Service() {
                 openCapture()
             }
         }
+        // Long press only arms drag mode. It must never launch the main app.
         val longPress = Runnable {
             longPressed = true
             handler.removeCallbacks(singleTap)
             singleTapPending = false
-            openManager()
         }
 
         container.setOnTouchListener { _, event ->
@@ -241,9 +244,14 @@ class BubbleService : Service() {
                     val dy = (event.rawY - downY).toInt()
                     if (abs(dx) > touchSlop || abs(dy) > touchSlop) {
                         moved = true
+                        longPressed = true
                         handler.removeCallbacks(longPress)
-                        params.x = startX + dx
-                        params.y = startY + dy
+                        handler.removeCallbacks(singleTap)
+                        singleTapPending = false
+                        val screenWidth = resources.displayMetrics.widthPixels
+                        val screenHeight = resources.displayMetrics.heightPixels
+                        params.x = (startX + dx).coerceIn(0, (screenWidth - params.width).coerceAtLeast(0))
+                        params.y = (startY + dy).coerceIn(0, (screenHeight - params.height).coerceAtLeast(0))
                         try { windowManager.updateViewLayout(container, params) } catch (_: Exception) {}
                     }
                     true
@@ -251,19 +259,41 @@ class BubbleService : Service() {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     handler.removeCallbacks(longPress)
                     if (event.action == MotionEvent.ACTION_UP && moved) {
-                        saveBubblePosition(params)
-                        if (isCollapsed) snapCollapsedToEdge()
-                        else scheduleAutoCollapse()
+                        if (isCollapsed) {
+                            snapCollapsedToEdge()
+                            val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
+                            val screenWidth = resources.displayMetrics.widthPixels
+                            val screenHeight = resources.displayMetrics.heightPixels
+                            val edge = prefs.getString(KEY_COLLAPSE_EDGE, EDGE_AUTO) ?: EDGE_AUTO
+                            val expandedX = if (edge == EDGE_TOP || edge == EDGE_BOTTOM) params.x.coerceIn(0, (screenWidth - expandedWidth).coerceAtLeast(0))
+                                else if (params.x == 0) 0 else (screenWidth - expandedWidth).coerceAtLeast(0)
+                            val expandedY = when (edge) {
+                                EDGE_TOP -> 0
+                                EDGE_BOTTOM -> (screenHeight - expandedHeight).coerceAtLeast(0)
+                                else -> params.y.coerceIn(0, (screenHeight - expandedHeight).coerceAtLeast(0))
+                            }
+                            prefs.edit().putInt(KEY_BUBBLE_X, expandedX).putInt(KEY_BUBBLE_Y, expandedY).apply()
+                        } else {
+                            saveBubblePosition(params)
+                            scheduleAutoCollapse()
+                        }
                     }
                     if (event.action == MotionEvent.ACTION_UP && !moved && !longPressed) {
-                        mainHandler.removeCallbacks(autoCollapse)
-                        if (secondTapCandidate) {
+                        if (isCollapsed) {
                             handler.removeCallbacks(singleTap)
                             singleTapPending = false
-                            openQuickActions()
+                            mainHandler.removeCallbacks(autoCollapse)
+                            expandBubble()
                         } else {
-                            singleTapPending = true
-                            handler.postDelayed(singleTap, doubleTapTimeoutMs)
+                            mainHandler.removeCallbacks(autoCollapse)
+                            if (secondTapCandidate) {
+                                handler.removeCallbacks(singleTap)
+                                singleTapPending = false
+                                openQuickActions()
+                            } else {
+                                singleTapPending = true
+                                handler.postDelayed(singleTap, doubleTapTimeoutMs)
+                            }
                         }
                     }
                     true
@@ -296,8 +326,8 @@ class BubbleService : Service() {
     private fun scheduleAutoCollapse() {
         mainHandler.removeCallbacks(autoCollapse)
         if (getMode() != MODE_SMART && getMode() != MODE_EDGE) return
-        val seconds = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).getInt(KEY_SMART_DELAY_SECONDS, 10).coerceIn(2, 10)
-        mainHandler.postDelayed(autoCollapse, seconds * 1000L)
+        val seconds = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).getInt(KEY_SMART_DELAY_SECONDS, 10).coerceIn(0, 60)
+        if (seconds > 0) mainHandler.postDelayed(autoCollapse, seconds * 1000L)
     }
 
     private fun collapseBubble() {
@@ -307,21 +337,58 @@ class BubbleService : Service() {
         if (getMode() == MODE_MANUAL && !isCollapsed) {
             // Manual mode is collapsed only by tapping the LED.
         }
+        saveBubblePosition(params)
         isCollapsed = true
         mainHandler.removeCallbacks(autoCollapse)
-        params.width = dp(30)
-        params.height = dp(58)
+        val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
+        val compact = prefs.getBoolean(KEY_EDGE_HIDE_ENABLED, false)
+        params.width = dp(if (compact) 14 else 30)
+        params.height = dp(if (compact) 52 else 58)
         val screenWidth = resources.displayMetrics.widthPixels
-        params.x = if (params.x + expandedWidth / 2 < screenWidth / 2) 0 else (screenWidth - params.width).coerceAtLeast(0)
-        bubbleLabel?.text = if (params.x == 0) "›" else "‹"
+        val preferredSide = prefs.getString(KEY_COLLAPSE_EDGE, EDGE_AUTO) ?: EDGE_AUTO
+        val horizontal = preferredSide == EDGE_AUTO || preferredSide == EDGE_LEFT || preferredSide == EDGE_RIGHT
+        val thickness = dp(if (compact) 14 else 30)
+        val length = dp(if (compact) 52 else 58)
+        params.width = if (horizontal) thickness else length
+        params.height = if (horizontal) length else thickness
+        val goLeft = when (preferredSide) {
+            EDGE_LEFT -> true
+            EDGE_RIGHT -> false
+            else -> params.x + expandedWidth / 2 < screenWidth / 2
+        }
+        when (preferredSide) {
+            EDGE_TOP -> { params.x = params.x.coerceIn(0, (screenWidth - params.width).coerceAtLeast(0)); params.y = 0 }
+            EDGE_BOTTOM -> { params.x = params.x.coerceIn(0, (screenWidth - params.width).coerceAtLeast(0)); params.y = (resources.displayMetrics.heightPixels - params.height).coerceAtLeast(0) }
+            else -> params.x = if (goLeft) 0 else (screenWidth - params.width).coerceAtLeast(0)
+        }
+        bubbleLabel?.text = if (compact) "" else when (preferredSide) {
+            EDGE_TOP -> "⌄"
+            EDGE_BOTTOM -> "⌃"
+            else -> if (goLeft) "›" else "‹"
+        }
         try { windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
     }
 
     private fun snapCollapsedToEdge() {
         val params = layoutParams ?: return
         val screenWidth = resources.displayMetrics.widthPixels
-        params.x = if (params.x + params.width / 2 < screenWidth / 2) 0 else (screenWidth - params.width).coerceAtLeast(0)
-        bubbleLabel?.text = if (params.x == 0) "›" else "‹"
+        val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
+        val preferredSide = prefs.getString(KEY_COLLAPSE_EDGE, EDGE_AUTO) ?: EDGE_AUTO
+        val goLeft = when (preferredSide) {
+            EDGE_LEFT -> true
+            EDGE_RIGHT -> false
+            else -> params.x + params.width / 2 < screenWidth / 2
+        }
+        when (preferredSide) {
+            EDGE_TOP -> { params.x = params.x.coerceIn(0, (screenWidth - params.width).coerceAtLeast(0)); params.y = 0 }
+            EDGE_BOTTOM -> { params.x = params.x.coerceIn(0, (screenWidth - params.width).coerceAtLeast(0)); params.y = (resources.displayMetrics.heightPixels - params.height).coerceAtLeast(0) }
+            else -> params.x = if (goLeft) 0 else (screenWidth - params.width).coerceAtLeast(0)
+        }
+        bubbleLabel?.text = if (prefs.getBoolean(KEY_EDGE_HIDE_ENABLED, false)) "" else when (preferredSide) {
+            EDGE_TOP -> "⌄"
+            EDGE_BOTTOM -> "⌃"
+            else -> if (goLeft) "›" else "‹"
+        }
         try { bubble?.let { windowManager.updateViewLayout(it, params) } } catch (_: Exception) {}
     }
 
@@ -347,10 +414,24 @@ class BubbleService : Service() {
         expandedHeight = dp(size)
         bubble?.alpha = settings.getInt(KEY_BUBBLE_OPACITY, 100).coerceIn(30, 100) / 100f
         bubble?.background = bubbleBackground()
-        bubbleLabel?.text = settings.getString(KEY_BUBBLE_ICON, "▣") ?: "▣"
+        bubbleLabel?.text = if (isCollapsed) {
+            if (settings.getBoolean(KEY_EDGE_HIDE_ENABLED, false)) "" else if ((layoutParams?.x ?: 0) <= 0) "›" else "‹"
+        } else settings.getString(KEY_BUBBLE_ICON, "▣") ?: "▣"
         statusLed?.visibility = if (settings.getBoolean(KEY_LED_ENABLED, true)) View.VISIBLE else View.GONE
         if (isCollapsed) {
-            layoutParams?.let { it.width = dp(30); it.height = dp(58) }
+            layoutParams?.let {
+                val compact = settings.getBoolean(KEY_EDGE_HIDE_ENABLED, false)
+                val edge = settings.getString(KEY_COLLAPSE_EDGE, EDGE_AUTO) ?: EDGE_AUTO
+                val horizontal = edge == EDGE_AUTO || edge == EDGE_LEFT || edge == EDGE_RIGHT
+                it.width = dp(if (horizontal) if (compact) 14 else 30 else if (compact) 52 else 58)
+                it.height = dp(if (horizontal) if (compact) 52 else 58 else if (compact) 14 else 30)
+                when (edge) {
+                    EDGE_LEFT -> it.x = 0
+                    EDGE_RIGHT -> it.x = (resources.displayMetrics.widthPixels - it.width).coerceAtLeast(0)
+                    EDGE_TOP -> it.y = 0
+                    EDGE_BOTTOM -> it.y = (resources.displayMetrics.heightPixels - it.height).coerceAtLeast(0)
+                }
+            }
         } else {
             layoutParams?.let { it.width = expandedWidth; it.height = expandedHeight }
         }
@@ -440,6 +521,14 @@ class BubbleService : Service() {
         const val KEY_BUBBLE_RUNNING = "bubble_running"
         const val KEY_BUBBLE_MODE = "bubble_mode"
         const val KEY_SMART_DELAY_SECONDS = "smart_delay_seconds"
+        const val KEY_EDGE_HIDE_ENABLED = "edge_hide_enabled"
+        const val KEY_COLLAPSE_EDGE = "collapse_edge"
+        const val KEY_STYLE_PROFILE_KEYS = "style_profile_keys"
+        const val EDGE_AUTO = "auto"
+        const val EDGE_LEFT = "left"
+        const val EDGE_RIGHT = "right"
+        const val EDGE_TOP = "top"
+        const val EDGE_BOTTOM = "bottom"
         const val KEY_BUBBLE_SHAPE = "bubble_shape"
         const val KEY_BUBBLE_COLOR = "bubble_color"
         const val KEY_BUBBLE_ICON = "bubble_icon"
@@ -452,6 +541,7 @@ class BubbleService : Service() {
         const val KEY_QUICK_PANEL_AUTO_HIDE_SECONDS = "quick_panel_auto_hide_seconds"
         const val KEY_QUICK_PANEL_X = "quick_panel_x"
         const val KEY_QUICK_PANEL_Y = "quick_panel_y"
+        const val KEY_ALLOW_DUPLICATE_CLIPBOARD = "allow_duplicate_clipboard"
         const val LONG_PRESS_MANAGER = "manager"
         const val LONG_PRESS_QUICK = "quick"
         const val EXTRA_OPEN_QUICK_PANEL = "open_quick_panel"
@@ -470,6 +560,7 @@ class BubbleService : Service() {
         const val STATUS_SAVED = "saved"
         const val STATUS_DUPLICATE = "duplicate"
         const val STATUS_COPIED = "copied"
+        const val STATUS_EMPTY = "empty"
         const val STATUS_FAILED = "failed"
         private const val STATUS_DISPLAY_MS = 1100L
         private const val TOUCH_GUARD_MIN_MS = 120L
