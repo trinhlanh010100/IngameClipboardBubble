@@ -17,6 +17,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -105,6 +106,11 @@ class BubbleService : Service() {
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    private fun defaultBubbleY(settings: android.content.SharedPreferences): Int {
+        val ratio = if (settings.getBoolean(KEY_ONE_HAND, false)) 0.72f else 0.35f
+        return (resources.displayMetrics.heightPixels * ratio).toInt()
+    }
+
 
     private fun bubbleBackground(): GradientDrawable {
         val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
@@ -175,7 +181,7 @@ class BubbleService : Service() {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = settings.getInt(KEY_BUBBLE_X, (resources.displayMetrics.widthPixels - width - dp(12)))
-            y = settings.getInt(KEY_BUBBLE_Y, (resources.displayMetrics.heightPixels * 0.35f).toInt())
+            y = settings.getInt(KEY_BUBBLE_Y, defaultBubbleY(settings))
         }
         layoutParams = params
 
@@ -185,6 +191,7 @@ class BubbleService : Service() {
         var startY = 0
         var moved = false
         var longPressed = false
+        var downAt = 0L
         val handler = Handler(mainLooper)
         val longPress = Runnable {
             if (!isCollapsed) {
@@ -205,6 +212,7 @@ class BubbleService : Service() {
                     startY = params.y
                     moved = false
                     longPressed = false
+                    downAt = System.currentTimeMillis()
                     if (!isCollapsed) handler.postDelayed(longPress, 550)
                     true
                 }
@@ -233,8 +241,16 @@ class BubbleService : Service() {
                         if (isCollapsed) expandBubble()
                         else if (getMode() == MODE_MANUAL && tappedLed) collapseBubble()
                         else {
-                            mainHandler.removeCallbacks(autoCollapse)
-                            openCapture()
+                            val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
+                            val guarded = prefs.getBoolean(KEY_TOUCH_GUARD, false)
+                            val heldMs = System.currentTimeMillis() - downAt
+                            if (!guarded || heldMs >= TOUCH_GUARD_MIN_MS) {
+                                mainHandler.removeCallbacks(autoCollapse)
+                                if (prefs.getBoolean(KEY_BUBBLE_HAPTIC, false)) {
+                                    container.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                }
+                                openCapture()
+                            }
                         }
                     }
                     true
@@ -328,7 +344,7 @@ class BubbleService : Service() {
         layoutParams?.let { params ->
             if (!settings.contains(KEY_BUBBLE_X) || !settings.contains(KEY_BUBBLE_Y)) {
                 params.x = (resources.displayMetrics.widthPixels - params.width - dp(12)).coerceAtLeast(0)
-                params.y = (resources.displayMetrics.heightPixels * 0.35f).toInt()
+                params.y = defaultBubbleY(settings)
             } else if (!isCollapsed) {
                 params.x = settings.getInt(KEY_BUBBLE_X, params.x)
                 params.y = settings.getInt(KEY_BUBBLE_Y, params.y)
@@ -412,6 +428,9 @@ class BubbleService : Service() {
         const val KEY_BUBBLE_ICON = "bubble_icon"
         const val KEY_LED_ENABLED = "led_enabled"
         const val KEY_LONG_PRESS_ACTION = "bubble_long_press_action"
+        const val KEY_TOUCH_GUARD = "bubble_touch_guard"
+        const val KEY_ONE_HAND = "bubble_one_hand"
+        const val KEY_BUBBLE_HAPTIC = "bubble_haptic"
         const val LONG_PRESS_MANAGER = "manager"
         const val LONG_PRESS_QUICK = "quick"
         const val EXTRA_OPEN_QUICK_PANEL = "open_quick_panel"
@@ -431,6 +450,7 @@ class BubbleService : Service() {
         const val STATUS_DUPLICATE = "duplicate"
         const val STATUS_FAILED = "failed"
         private const val STATUS_DISPLAY_MS = 1100L
+        private const val TOUCH_GUARD_MIN_MS = 120L
         private const val COLOR_IDLE = 0xFF356AE6.toInt()
         private const val COLOR_SAVED = 0xFF20A45A.toInt()
         private const val COLOR_FAILED = 0xFFE5484D.toInt()
