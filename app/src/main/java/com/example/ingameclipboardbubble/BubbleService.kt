@@ -100,7 +100,7 @@ class BubbleService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_edit)
             .setContentTitle("Ingame Clipboard Bubble đang hoạt động")
-            .setContentText("Chạm bóng để lưu clipboard; nhấn giữ để mở danh sách.")
+            .setContentText("Chạm 1 lần lưu; chạm 2 lần mở tác vụ; nhấn giữ vào ứng dụng.")
             .setContentIntent(openIntent)
             .setOngoing(true)
             .build()
