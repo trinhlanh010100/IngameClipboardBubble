@@ -436,7 +436,7 @@ class MainActivity : Activity() {
         if (quickOrder.isEmpty()) quickRows.visibility = View.GONE
         val customizeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         customizeRow.addView(actionButton("⚙ Tùy chỉnh thao tác nhanh") { customizeQuickActions() },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
         controls.addView(quickRows)
         controls.addView(customizeRow)
         listContainer.addView(controls)
