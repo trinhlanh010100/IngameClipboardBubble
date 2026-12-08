@@ -200,7 +200,7 @@ class BubbleService : Service() {
         var downAt = 0L
         val handler = Handler(mainLooper)
         val doubleTapTimeoutMs = 280L
-        val longPressTimeoutMs = 550L
+        val longPressTimeoutMs = 250L
         val singleTap = Runnable {
             singleTapPending = false
             val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
@@ -244,14 +244,15 @@ class BubbleService : Service() {
                     val dy = (event.rawY - downY).toInt()
                     if (abs(dx) > touchSlop || abs(dy) > touchSlop) {
                         moved = true
-                        handler.removeCallbacks(longPress)
                         handler.removeCallbacks(singleTap)
                         singleTapPending = false
-                        val screenWidth = resources.displayMetrics.widthPixels
-                        val screenHeight = resources.displayMetrics.heightPixels
-                        params.x = (startX + dx).coerceIn(0, (screenWidth - params.width).coerceAtLeast(0))
-                        params.y = (startY + dy).coerceIn(0, (screenHeight - params.height).coerceAtLeast(0))
-                        try { windowManager.updateViewLayout(container, params) } catch (_: Exception) {}
+                        if (longPressed) {
+                            val screenWidth = resources.displayMetrics.widthPixels
+                            val screenHeight = resources.displayMetrics.heightPixels
+                            params.x = (startX + dx).coerceIn(0, (screenWidth - params.width).coerceAtLeast(0))
+                            params.y = (startY + dy).coerceIn(0, (screenHeight - params.height).coerceAtLeast(0))
+                            try { windowManager.updateViewLayout(container, params) } catch (_: Exception) {}
+                        }
                     }
                     true
                 }
