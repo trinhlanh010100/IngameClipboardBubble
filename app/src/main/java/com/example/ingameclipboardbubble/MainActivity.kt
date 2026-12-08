@@ -778,7 +778,7 @@ class MainActivity : Activity() {
                 if (value) enabled.add(which) else enabled.remove(which)
             }
             .setNeutralButton("Sắp xếp thứ tự") { _, _ ->
-                prefs.edit().putString("enabled", enabled.sorted().joinToString(",")).apply()
+                // Do not persist checkbox edits until the user confirms the order dialog.
                 showQuickActionOrder(enabled.sorted())
             }
             .setNegativeButton("Mặc định") { _, _ ->
@@ -838,7 +838,10 @@ class MainActivity : Activity() {
             .setNegativeButton("Hủy", null).setPositiveButton("Lưu", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                prefs.edit().putString("order", order.joinToString(",")).apply()
+                prefs.edit()
+                    .putString("enabled", enabled.sorted().joinToString(","))
+                    .putString("order", order.joinToString(","))
+                    .apply()
                 dialog.dismiss()
                 refreshList()
             }
@@ -971,23 +974,25 @@ class MainActivity : Activity() {
             textSize = 14f
             setPadding(0, dp(8), 0, dp(8))
         })
-        val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        toolbar.addView(actionButton(if (historySelectionMode) "Đang chọn" else "Chọn") {
+        val toolbar = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val toolbarRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        toolbarRow.addView(actionButton(if (historySelectionMode) "Đang chọn" else "Chọn") {
             historySelectionMode = !historySelectionMode
             selectedRecentIds.clear()
             refreshList()
         }, weightParams())
-        toolbar.addView(actionButton("Chọn tất cả") {
+        toolbarRow.addView(actionButton("Chọn tất cả") {
             historySelectionMode = true
             recent.forEach { selectedRecentIds.add(it.id) }
             refreshList()
         }, weightParams())
-        toolbar.addView(actionButton(if (historyFilter == "all") "Lọc loại" else "Đang lọc") {
+        toolbarRow.addView(actionButton(if (historyFilter == "all") "Lọc loại" else "Đang lọc") {
             val labels = arrayOf("Tất cả hoạt động", "Thu thập", "Tên trùng", "Chuyển nhóm", "Đã xóa", "Khôi phục", "Đã nhập", "Yêu thích", "Ghi chú")
             val values = arrayOf("all", "saved", "duplicate", "moved", "deleted", "restored", "imported", "favorited", "note_updated")
             AlertDialog.Builder(this).setTitle("Lọc lịch sử")
                 .setItems(labels) { _, which -> historyFilter = values[which]; refreshList() }.show()
         }, weightParams())
+        toolbar.addView(toolbarRow)
         toolbar.addView(actionButton("Xóa toàn bộ nhật ký") {
             AlertDialog.Builder(this).setMessage("Xóa toàn bộ nhật ký? Danh sách tên chính không bị ảnh hưởng.")
                 .setNegativeButton("Hủy", null)
@@ -997,21 +1002,25 @@ class MainActivity : Activity() {
                     toast("Đã xóa $n bản ghi lịch sử.")
                     refreshList()
                 }.show()
-        }, weightParams())
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
         listContainer.addView(toolbar)
         listContainer.addView(actionButton("Xuất lịch sử hoạt động") { launchHistoryExport() })
         if (historySelectionMode && selectedRecentIds.isNotEmpty()) {
-            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            actions.addView(actionButton("Sao chép") { copySelectedHistory() }, weightParams())
-            actions.addView(actionButton("Chuyển nhóm") { moveSelectedHistory() }, weightParams())
-            actions.addView(actionButton("Khôi phục") { restoreSelectedHistory() }, weightParams())
-            actions.addView(actionButton("Xóa mục đã chọn") {
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val actionRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            actionRow1.addView(actionButton("Sao chép") { copySelectedHistory() }, weightParams())
+            actionRow1.addView(actionButton("Chuyển nhóm") { moveSelectedHistory() }, weightParams())
+            actions.addView(actionRow1)
+            val actionRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            actionRow2.addView(actionButton("Khôi phục") { restoreSelectedHistory() }, weightParams())
+            actionRow2.addView(actionButton("Xóa mục đã chọn") {
                 val n = Store.deleteRecent(this, selectedRecentIds)
                 selectedRecentIds.clear()
                 historySelectionMode = false
                 toast("Đã xóa $n bản ghi.")
                 refreshList()
             }, weightParams())
+            actions.addView(actionRow2)
             listContainer.addView(actions)
         }
         recent.forEach { item ->
