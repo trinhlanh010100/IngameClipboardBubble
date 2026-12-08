@@ -9,6 +9,9 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import android.view.View
@@ -55,7 +58,6 @@ class MainActivity : Activity() {
                 OnBackInvokedCallback { handleBack() }
             )
         }
-        requestNotificationPermissionIfNeeded()
         refreshList()
         root.post { showFirstRunGuide() }
     }
@@ -561,7 +563,19 @@ class MainActivity : Activity() {
         val overlayGranted = Settings.canDrawOverlays(this)
         val notificationGranted = Build.VERSION.SDK_INT < 33 ||
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        statusSummary.text = "TRẠNG THÁI & QUYỀN  " + (if (statusExpanded) "▴" else "▾")
+        val summary = SpannableStringBuilder()
+        fun appendLight(label: String, color: Int) {
+            val start = summary.length
+            summary.append("●")
+            summary.setSpan(ForegroundColorSpan(color), start, summary.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            summary.append(" ").append(label).append("   ")
+        }
+        appendLight(if (running) "ICB BẬT" else "ICB TẮT",
+            if (running) 0xFF22C55E.toInt() else 0xFFEF4444.toInt())
+        appendLight(if (overlayGranted) "Quyền nổi OK" else "Thiếu quyền nổi",
+            if (overlayGranted) 0xFF22C55E.toInt() else 0xFFEF4444.toInt())
+        summary.append(if (statusExpanded) "▴" else "▾")
+        statusSummary.text = summary
         statusDetails.visibility = if (statusExpanded) View.VISIBLE else View.GONE
         statusDetails.removeAllViews()
         addStatusIndicator("Bóng nổi ICB", if (running) "Đang hoạt động" else "Đang tắt",
