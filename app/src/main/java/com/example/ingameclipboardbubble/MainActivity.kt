@@ -429,24 +429,14 @@ class MainActivity : Activity() {
             "Yêu thích" to { favoriteOnly = !favoriteOnly; refreshList() },
             "Sắp xếp" to { showSortOptions() }
         )
-        val quickRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        quickOrder.forEachIndexed { position, index ->
-            if (position % 3 == 0) {
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                quickRows.addView(row)
-            }
-            val row = quickRows.getChildAt(quickRows.childCount - 1) as LinearLayout
-            quickActions.getOrNull(index)?.let { row.addView(actionButton(it.first, it.second), weightParams()) }
+        val quickRows = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        quickOrder.forEach { index ->
+            quickActions.getOrNull(index)?.let { quickRows.addView(actionButton(it.first, it.second), weightParams()) }
         }
-        if (quickOrder.isNotEmpty()) {
-            val lastQuickRow = quickRows.getChildAt(quickRows.childCount - 1) as LinearLayout
-            while (lastQuickRow.childCount < 3) lastQuickRow.addView(View(this), weightParams())
-        } else {
-            quickRows.visibility = View.GONE
-        }
+        if (quickOrder.isEmpty()) quickRows.visibility = View.GONE
         val customizeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        customizeRow.addView(actionButton("⚙ Tùy chỉnh thao tác nhanh") { customizeQuickActions() }, weightParams())
-        customizeRow.addView(View(this), weightParams())
+        customizeRow.addView(actionButton("⚙ Tùy chỉnh thao tác nhanh") { customizeQuickActions() },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
         controls.addView(quickRows)
         controls.addView(customizeRow)
         listContainer.addView(controls)
