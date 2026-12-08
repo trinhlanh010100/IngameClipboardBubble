@@ -17,6 +17,10 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.os.Handler
+import android.os.Looper
+import android.text.Editable
+import android.text.TextWatcher
 
 /**
  * Non-focusable-by-default quick panel. It stays above the game without
@@ -37,6 +41,10 @@ class QuickPanelOverlay(
     private var filter = FILTER_ALL
     private var query = ""
     private var searchFocused = false
+    private val panelHandler = Handler(Looper.getMainLooper())
+    private val autoHideRunnable = Runnable {
+        if (!searchFocused) dismiss()
+    }
 
     private val dark: Boolean
         get() = when (prefs.getString(BubbleService.KEY_APP_THEME, BubbleService.THEME_LIGHT)) {
@@ -57,6 +65,7 @@ class QuickPanelOverlay(
     }
 
     fun dismiss() {
+        panelHandler.removeCallbacks(autoHideRunnable)
         hideKeyboard()
         root?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         root = null
@@ -148,7 +157,12 @@ class QuickPanelOverlay(
                 setPadding(dp(10), 0, dp(10), 0)
                 background = rounded(secondarySurface, dp(10))
                 setText(query)
-                setOnClickListener { focusSearch() }
+                setOnClickListener { noteInteraction(); focusSearch() }
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { noteInteraction() }
+                    override fun afterTextChanged(s: Editable?) {}
+                })
                 setOnEditorActionListener { _, actionId, _ ->
                     if (actionId == EditorInfo.IME_ACTION_SEARCH) {
                         query = text?.toString().orEmpty()
@@ -171,7 +185,12 @@ class QuickPanelOverlay(
                 }
             panel.addView(filters)
 
-            val scroll = ScrollView(context)
+            val scroll = ScrollView(context).apply {
+                setOnTouchListener { _, event ->
+                    if (event.action == android.view.MotionEvent.ACTION_DOWN) noteInteraction()
+                    false
+                }
+            }
             val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             val entries = Store.getEntries(context)
             val recentValues = Store.getRecent(context).asReversed().map { it.value }.distinct()
@@ -219,13 +238,30 @@ class QuickPanelOverlay(
                 }
             }
             scroll.addView(list)
-            panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(270)))
+            panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(238)))
             panel.addView(TextView(context).apply {
                 text = "${filtered.size} tên · Chạm Sao chép để đưa tên vào clipboard"
                 textSize = 11f
                 setTextColor(secondary)
                 setPadding(dp(2), dp(7), dp(2), 0)
             })
+            val autoHideEnabled = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, false)
+            val autoHideSeconds = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
+                .getInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, 30).coerceIn(10, 120)
+            val settingsRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            settingsRow.addView(actionText(if (autoHideEnabled) "Tự ẩn: Bật" else "Tự ẩn: Tắt") {
+                val store = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
+                store.edit().putBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, !autoHideEnabled).apply()
+                render()
+            }, LinearLayout.LayoutParams(0, dp(38), 1f))
+            settingsRow.addView(actionText("Sau ${autoHideSeconds}s") {
+                val next = when (autoHideSeconds) { 15 -> 30; 30 -> 60; 60 -> 90; else -> 15 }
+                context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE).edit()
+                    .putInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, next).apply()
+                render()
+            }, LinearLayout.LayoutParams(0, dp(38), 1f))
+            panel.addView(settingsRow)
         }
 
         val width = if (expanded) (context.resources.displayMetrics.widthPixels - dp(28)).coerceAtMost(dp(420)) else dp(292)
@@ -246,10 +282,24 @@ class QuickPanelOverlay(
         params = lp
         try {
             if (panel.parent == null) windowManager.addView(panel, lp)
+            scheduleAutoHide()
         } catch (_: Exception) {
             root = null
             Toast.makeText(context, "Không thể hiển thị cửa sổ ICB. Hãy kiểm tra quyền hiển thị trên ứng dụng khác.", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun noteInteraction() {
+        panelHandler.removeCallbacks(autoHideRunnable)
+        scheduleAutoHide()
+    }
+
+    private fun scheduleAutoHide() {
+        panelHandler.removeCallbacks(autoHideRunnable)
+        val settings = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
+        if (!settings.getBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, false) || searchFocused) return
+        val seconds = settings.getInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, 30).coerceIn(10, 120)
+        panelHandler.postDelayed(autoHideRunnable, seconds * 1000L)
     }
 
     private fun focusSearch() {
@@ -281,6 +331,7 @@ class QuickPanelOverlay(
             lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             try { root?.let { windowManager.updateViewLayout(it, lp) } } catch (_: Exception) {}
         }
+        scheduleAutoHide()
     }
 
     private fun copyName(value: String) {
@@ -304,7 +355,7 @@ class QuickPanelOverlay(
             background = rounded(secondarySurface, dp(10))
             isClickable = true
             isFocusable = false
-            setOnClickListener { action() }
+            setOnClickListener { noteInteraction(); action() }
         }
 
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
