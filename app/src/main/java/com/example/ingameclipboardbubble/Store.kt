@@ -281,13 +281,18 @@ object Store {
     @Synchronized fun getTrash(context: Context): List<IcbName> =
         read(context).trash.toList()
 
-    @Synchronized fun addName(context: Context, value: String, targetGroupId: String = getDefaultCaptureGroupId(context)): Boolean {
+    @Synchronized fun addName(
+        context: Context,
+        value: String,
+        targetGroupId: String = getDefaultCaptureGroupId(context),
+        allowDuplicate: Boolean = false
+    ): Boolean {
         if (value.isEmpty()) {
             recordRecent(context, value, "failed")
             return false
         }
         val state = read(context)
-        if (state.names.any { it.value == value }) {
+        if (!allowDuplicate && state.names.any { it.value == value }) {
             recordRecent(context, value, "duplicate")
             return false
         }
