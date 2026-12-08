@@ -39,6 +39,7 @@ class BubbleService : Service() {
     private var expandedWidth = 0
     private var expandedHeight = 0
     private var lastStatusColor = COLOR_IDLE
+    private var quickPanel: QuickPanelOverlay? = null
     private val resetStatus = Runnable {
         setBubbleColor(COLOR_IDLE)
         scheduleAutoCollapse()
@@ -53,7 +54,7 @@ class BubbleService : Service() {
             }
             val status = intent?.getStringExtra(EXTRA_CAPTURE_STATUS) ?: return
             val color = when (status) {
-                STATUS_SAVED -> COLOR_SAVED
+                STATUS_SAVED, STATUS_COPIED -> COLOR_SAVED
                 STATUS_DUPLICATE -> COLOR_DUPLICATE
                 else -> COLOR_FAILED
             }
@@ -399,14 +400,16 @@ class BubbleService : Service() {
     }
 
     private fun openQuickActions() {
-        val intent = Intent(this, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra(EXTRA_OPEN_QUICK_PANEL, true)
-        val pending = PendingIntent.getActivity(
-            this, 13, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        try { pending.send() } catch (e: Exception) {
-            android.util.Log.w("ICBBubbleService", "Unable to open quick actions", e)
+        try {
+            if (quickPanel == null) {
+                quickPanel = QuickPanelOverlay(this, windowManager) {
+                    quickPanel = null
+                }
+            }
+            quickPanel?.show()
+        } catch (e: Exception) {
+            android.util.Log.w("ICBBubbleService", "Unable to open floating quick actions", e)
+            setBubbleColor(COLOR_FAILED)
         }
     }
 
@@ -424,6 +427,8 @@ class BubbleService : Service() {
         getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).edit().putBoolean(KEY_BUBBLE_RUNNING, false).apply()
         mainHandler.removeCallbacks(resetStatus)
         mainHandler.removeCallbacks(autoCollapse)
+        quickPanel?.dismiss()
+        quickPanel = null
         try { unregisterReceiver(captureResultReceiver) } catch (_: Exception) {}
         bubble?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         bubble = null
@@ -472,6 +477,7 @@ class BubbleService : Service() {
         const val EXTRA_CAPTURE_STATUS = "capture_status"
         const val STATUS_SAVED = "saved"
         const val STATUS_DUPLICATE = "duplicate"
+        const val STATUS_COPIED = "copied"
         const val STATUS_FAILED = "failed"
         private const val STATUS_DISPLAY_MS = 1100L
         private const val TOUCH_GUARD_MIN_MS = 120L
