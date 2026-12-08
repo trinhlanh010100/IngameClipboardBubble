@@ -16,6 +16,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.HorizontalScrollView
 import android.widget.TextView
 import android.widget.Toast
 import android.os.Handler
@@ -40,6 +41,7 @@ class QuickPanelOverlay(
     private var searchInput: EditText? = null
     private var expanded = false
     private var filter = FILTER_ALL
+    private var selectedGroupId: String? = null
     private var query = ""
     private var searchFocused = false
     private val panelHandler = Handler(Looper.getMainLooper())
@@ -209,15 +211,27 @@ class QuickPanelOverlay(
             searchInput = search
             panel.addView(search, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(8) })
 
+            val filterStrip = HorizontalScrollView(context).apply {
+                isHorizontalScrollBarEnabled = false
+            }
             val filters = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
             listOf("Tất cả" to FILTER_ALL, "Yêu thích" to FILTER_FAVORITES, "Gần đây" to FILTER_RECENT)
                 .forEach { (label, value) ->
                     filters.addView(actionText(label) {
                         filter = value
+                        selectedGroupId = null
                         render()
-                    }, LinearLayout.LayoutParams(0, dp(38), 1f))
+                    }, LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(5) })
                 }
-            panel.addView(filters)
+            Store.getGroups(context).forEach { group ->
+                filters.addView(actionText(group.name) {
+                    filter = FILTER_GROUP
+                    selectedGroupId = group.id
+                    render()
+                }, LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(5) })
+            }
+            filterStrip.addView(filters)
+            panel.addView(filterStrip)
 
             val scroll = ScrollView(context).apply {
                 setOnTouchListener { _, event ->
@@ -231,6 +245,7 @@ class QuickPanelOverlay(
             val filtered = when (filter) {
                 FILTER_FAVORITES -> entries.filter { it.favorite }
                 FILTER_RECENT -> entries.filter { it.value in recentValues }.sortedBy { recentValues.indexOf(it.value) }
+                FILTER_GROUP -> entries.filter { it.groupId == selectedGroupId }
                 else -> entries
             }.filter { it.value.contains(query, ignoreCase = true) || it.note.contains(query, ignoreCase = true) }
 
@@ -407,5 +422,6 @@ class QuickPanelOverlay(
         private const val FILTER_ALL = "all"
         private const val FILTER_FAVORITES = "favorites"
         private const val FILTER_RECENT = "recent"
+        private const val FILTER_GROUP = "group"
     }
 }
