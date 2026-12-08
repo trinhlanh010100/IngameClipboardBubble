@@ -177,7 +177,7 @@ class QuickPanelOverlay(
         header.addView(actionText("←") { collapseOrDismiss() })
         header.addView(actionText(if (expanded) "Thu nhỏ" else "Mở rộng") {
             if (expanded) {
-                    expanded = false
+                expanded = false
                 render()
             } else {
                 expanded = true
