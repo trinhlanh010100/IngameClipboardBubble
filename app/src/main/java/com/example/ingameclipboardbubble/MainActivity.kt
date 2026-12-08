@@ -1632,7 +1632,7 @@ class MainActivity : Activity() {
                     when (which) {
                         0 -> {
                             bubbleEdit.putString(BubbleService.KEY_BUBBLE_MODE, BubbleService.MODE_SMART)
-                                .putInt(BubbleService.KEY_SMART_DELAY_SECONDS, 10)
+                                .putInt(BubbleService.KEY_SMART_DELAY_SECONDS, 120)
                                 .putInt(BubbleService.KEY_BUBBLE_SIZE, 48)
                                 .putInt(BubbleService.KEY_BUBBLE_OPACITY, 72)
                             visualEdit.putString(BubbleService.KEY_APP_THEME, BubbleService.THEME_SYSTEM)
@@ -1645,7 +1645,7 @@ class MainActivity : Activity() {
                         }
                         else -> {
                             bubbleEdit.putString(BubbleService.KEY_BUBBLE_MODE, BubbleService.MODE_SMART)
-                                .putInt(BubbleService.KEY_SMART_DELAY_SECONDS, 10)
+                                .putInt(BubbleService.KEY_SMART_DELAY_SECONDS, 300)
                                 .putInt(BubbleService.KEY_BUBBLE_SIZE, 46)
                                 .putInt(BubbleService.KEY_BUBBLE_OPACITY, 65)
                             visualEdit.putString(BubbleService.KEY_APP_THEME, BubbleService.THEME_DARK)
@@ -1657,7 +1657,10 @@ class MainActivity : Activity() {
                     recreate()
                 }.show()
         })
-        info("Hồ sơ chỉ thay đổi giao diện và cách hiển thị bong bóng; không đụng tới danh sách tên hay dữ liệu đã lưu.")
+        listContainer.addView(actionButton("Lưu cấu hình hiện tại thành hồ sơ cá nhân") { saveCustomProfile() })
+        listContainer.addView(actionButton("Áp dụng hồ sơ cá nhân đã lưu") { applyCustomProfile() })
+        listContainer.addView(actionButton("Xóa hồ sơ cá nhân") { deleteCustomProfile() })
+        info("Hồ sơ mẫu là điểm bắt đầu, không khóa cài đặt. Có thể chỉnh từng mục rồi lưu nhiều hồ sơ cá nhân; hồ sơ chỉ chứa thiết lập, không chứa danh sách tên hay lịch sử.")
 
         section("KÍCH THƯỚC & ĐỘ TRONG SUỐT")
         val sizeLabel = TextView(this).apply { text = "Kích thước: $sizeValue dp"; setTextColor(themeColor(themeColor(0xFF182235.toInt()))) }
@@ -1772,6 +1775,82 @@ class MainActivity : Activity() {
         val labels = arrayOf("5 giây", "10 giây", "15 giây", "30 giây", "1 phút", "2 phút", "5 phút", "10 phút", "30 phút", "1 giờ", "Không giới hạn")
         AlertDialog.Builder(this).setTitle(title).setItems(labels) { _, which -> onSelected(values[which]) }
             .setNegativeButton("Hủy", null).show()
+    }
+
+    private fun saveCustomProfile() {
+        val input = EditText(this).apply { hint = "Tên hồ sơ"; inputType = InputType.TYPE_CLASS_TEXT }
+        AlertDialog.Builder(this).setTitle("Lưu hồ sơ cá nhân").setMessage("Lưu các cài đặt hiện tại của bóng nổi và giao diện.")
+            .setView(input).setNegativeButton("Hủy", null).setPositiveButton("Lưu") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isEmpty()) { toast("Hãy nhập tên hồ sơ."); return@setPositiveButton }
+                val bubblePrefs = getSharedPreferences(BubbleService.BUBBLE_PREFS, MODE_PRIVATE)
+                val visualPrefs = getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE)
+                val bubbleSnapshot = JSONObject()
+                bubblePrefs.all.forEach { (key, value) ->
+                    if (key !in setOf(BubbleService.KEY_BUBBLE_X, BubbleService.KEY_BUBBLE_Y, BubbleService.KEY_BUBBLE_RUNNING, BubbleService.KEY_BUBBLE_HIDDEN)) {
+                        bubbleSnapshot.put(key, value)
+                    }
+                }
+                val visualSnapshot = JSONObject()
+                visualPrefs.all.forEach { (key, value) -> visualSnapshot.put(key, value) }
+                val prefs = getSharedPreferences("icb_personal_profiles", MODE_PRIVATE)
+                val profiles = try { JSONArray(prefs.getString("profiles", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+                val item = JSONObject().put("name", name).put("bubble", bubbleSnapshot).put("visual", visualSnapshot)
+                val updated = JSONArray()
+                for (i in 0 until profiles.length()) {
+                    val old = profiles.optJSONObject(i) ?: continue
+                    if (!old.optString("name").equals(name, true)) updated.put(old)
+                }
+                updated.put(item)
+                prefs.edit().putString("profiles", updated.toString()).apply()
+                toast("Đã lưu hồ sơ: $name")
+            }.show()
+    }
+
+    private fun applyCustomProfile() {
+        val profiles = try { JSONArray(getSharedPreferences("icb_personal_profiles", MODE_PRIVATE).getString("profiles", "[]") ?: "[]") }
+            catch (_: Exception) { JSONArray() }
+        if (profiles.length() == 0) { toast("Chưa có hồ sơ cá nhân."); return }
+        val items = (0 until profiles.length()).mapNotNull { profiles.optJSONObject(it) }
+        AlertDialog.Builder(this).setTitle("Chọn hồ sơ cá nhân")
+            .setItems(items.map { it.optString("name") }.toTypedArray()) { _, which ->
+                val item = items[which]
+                applyProfileObject(getSharedPreferences(BubbleService.BUBBLE_PREFS, MODE_PRIVATE), item.optJSONObject("bubble"))
+                applyProfileObject(getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE), item.optJSONObject("visual"))
+                sendSettingsChanged()
+                recreate()
+            }.setNegativeButton("Hủy", null).show()
+    }
+
+    private fun applyProfileObject(prefs: android.content.SharedPreferences, values: JSONObject?) {
+        if (values == null) return
+        val edit = prefs.edit()
+        val keys = values.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            when (val value = values.opt(key)) {
+                is Boolean -> edit.putBoolean(key, value)
+                is Int -> edit.putInt(key, value)
+                is Long -> edit.putLong(key, value)
+                is Number -> edit.putFloat(key, value.toFloat())
+                is String -> edit.putString(key, value)
+            }
+        }
+        edit.apply()
+    }
+
+    private fun deleteCustomProfile() {
+        val prefs = getSharedPreferences("icb_personal_profiles", MODE_PRIVATE)
+        val profiles = try { JSONArray(prefs.getString("profiles", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+        if (profiles.length() == 0) { toast("Chưa có hồ sơ cá nhân."); return }
+        val items = (0 until profiles.length()).mapNotNull { profiles.optJSONObject(it) }
+        AlertDialog.Builder(this).setTitle("Xóa hồ sơ cá nhân")
+            .setItems(items.map { it.optString("name") }.toTypedArray()) { _, which ->
+                val next = JSONArray()
+                items.forEachIndexed { index, item -> if (index != which) next.put(item) }
+                prefs.edit().putString("profiles", next.toString()).apply()
+                toast("Đã xóa hồ sơ.")
+            }.setNegativeButton("Hủy", null).show()
     }
 
     private fun renderBackup() {
