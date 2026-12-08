@@ -211,11 +211,10 @@ class BubbleService : Service() {
             }
         }
         val longPress = Runnable {
-            if (!isCollapsed) {
-                longPressed = true
-                handler.removeCallbacks(singleTap)
-                openManager()
-            }
+            longPressed = true
+            handler.removeCallbacks(singleTap)
+            singleTapPending = false
+            openManager()
         }
 
         container.setOnTouchListener { _, event ->
@@ -233,7 +232,7 @@ class BubbleService : Service() {
                         singleTapPending = false
                     }
                     downAt = System.currentTimeMillis()
-                    if (!isCollapsed) handler.postDelayed(longPress, longPressTimeoutMs)
+                    handler.postDelayed(longPress, longPressTimeoutMs)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -258,11 +257,7 @@ class BubbleService : Service() {
                     }
                     if (event.action == MotionEvent.ACTION_UP && !moved && !longPressed) {
                         val tappedLed = event.x >= container.width - dp(17) && event.y <= dp(17)
-                        if (isCollapsed) {
-                            handler.removeCallbacks(singleTap)
-                            singleTapPending = false
-                            expandBubble()
-                        } else if (getMode() == MODE_MANUAL && tappedLed) {
+                        if (getMode() == MODE_MANUAL && !isCollapsed && tappedLed) {
                             handler.removeCallbacks(singleTap)
                             singleTapPending = false
                             collapseBubble()
