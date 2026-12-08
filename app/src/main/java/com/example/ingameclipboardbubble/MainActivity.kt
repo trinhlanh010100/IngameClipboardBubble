@@ -4,6 +4,9 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -24,6 +27,9 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import android.text.InputType
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
@@ -49,6 +55,14 @@ class MainActivity : Activity() {
     private var selectedGroup = "all"
     private var selectionMode = false
     private var favoriteOnly = false
+    private val captureResultReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != BubbleService.ACTION_CAPTURE_RESULT) return
+            if (::listContainer.isInitialized) refreshList()
+            if (::statusSummary.isInitialized && ::statusDetails.isInitialized) refreshStatusPanel()
+        }
+    }
+    private var captureReceiverRegistered = false
     private val density by lazy { resources.displayMetrics.density }
     private fun dp(value: Int) = (value * density).toInt()
 
@@ -111,6 +125,24 @@ class MainActivity : Activity() {
         if (intent.getBooleanExtra(BubbleService.EXTRA_OPEN_QUICK_PANEL, false)) {
             root.post { showQuickActionsDialog() }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!captureReceiverRegistered) {
+            val filter = IntentFilter(BubbleService.ACTION_CAPTURE_RESULT)
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(captureResultReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            else @Suppress("DEPRECATION") registerReceiver(captureResultReceiver, filter)
+            captureReceiverRegistered = true
+        }
+    }
+
+    override fun onStop() {
+        if (captureReceiverRegistered) {
+            try { unregisterReceiver(captureResultReceiver) } catch (_: Exception) {}
+            captureReceiverRegistered = false
+        }
+        super.onStop()
     }
 
     override fun onResume() {
@@ -1427,7 +1459,7 @@ class MainActivity : Activity() {
         val opacityValue = settings.getInt(BubbleService.KEY_BUBBLE_OPACITY, 100).coerceIn(30, 100)
         val lockedValue = settings.getBoolean(BubbleService.KEY_BUBBLE_LOCKED, false)
         val mode = settings.getString(BubbleService.KEY_BUBBLE_MODE, BubbleService.MODE_SMART) ?: BubbleService.MODE_SMART
-        val delay = settings.getInt(BubbleService.KEY_SMART_DELAY_SECONDS, 10).coerceIn(2, 10)
+        val delay = settings.getInt(BubbleService.KEY_SMART_DELAY_SECONDS, 120).coerceAtLeast(0)
         val shape = settings.getString(BubbleService.KEY_BUBBLE_SHAPE, BubbleService.SHAPE_ROUND) ?: BubbleService.SHAPE_ROUND
         val appTheme = visual.getString(BubbleService.KEY_APP_THEME, BubbleService.THEME_LIGHT) ?: BubbleService.THEME_LIGHT
 
@@ -1484,18 +1516,31 @@ class MainActivity : Activity() {
                     refreshList()
                 }.setNegativeButton("Hủy", null).show()
         })
-        listContainer.addView(actionButton("Thời gian tự thu gọn: $delay giây") {
-            val choices = arrayOf("2 giây", "3 giây", "5 giây", "10 giây")
-            val values = intArrayOf(2, 3, 5, 10)
-            AlertDialog.Builder(this).setTitle("Thời gian không thao tác")
-                .setSingleChoiceItems(choices, values.indexOf(delay).coerceAtLeast(0)) { dialog, which ->
-                    settings.edit().putInt(BubbleService.KEY_SMART_DELAY_SECONDS, values[which]).apply()
-                    sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
+        listContainer.addView(actionButton("Thời gian tự thu gọn: " + formatDuration(delay)) {
+            val values = intArrayOf(5, 10, 15, 30, 60, 120, 180, 300, 600, 900, 1800, 3600, 7200, 18000, 43200, 86400, 0)
+            val labels = arrayOf("5 giây", "10 giây", "15 giây", "30 giây", "1 phút", "2 phút", "3 phút", "5 phút", "10 phút", "15 phút", "30 phút", "1 giờ", "2 giờ", "5 giờ", "12 giờ", "24 giờ", "Không giới hạn", "Tùy chỉnh...")
+            AlertDialog.Builder(this).setTitle("Tự thu gọn khi không thao tác")
+                .setItems(labels) { dialog, which ->
+                    if (which == values.size) {
+                        val input = EditText(this).apply {
+                            inputType = InputType.TYPE_CLASS_NUMBER
+                            hint = "Số giây (0 = không giới hạn)"
+                            setText(delay.toString())
+                        }
+                        AlertDialog.Builder(this).setTitle("Thời gian tùy chỉnh")
+                            .setMessage("Nhập số giây. Có thể đặt thời gian dài hoặc nhập 0 để tắt tự thu gọn.")
+                            .setView(input)
+                            .setNegativeButton("Hủy", null)
+                            .setPositiveButton("Lưu") { _, _ ->
+                                val seconds = input.text.toString().toLongOrNull()
+                                if (seconds == null || seconds < 0 || seconds > 604800) toast("Nhập từ 0 đến 604800 giây (7 ngày).")
+                                else saveSmartDelay(seconds.toInt())
+                            }.show()
+                    } else saveSmartDelay(values[which])
                     dialog.dismiss()
-                    refreshList()
                 }.setNegativeButton("Hủy", null).show()
         })
-        info("Thao tác: chạm 1 lần để lưu nội dung clipboard; chạm nhanh 2 lần để mở bảng tác vụ; nhấn giữ + kéo để di chuyển bong bóng. Nhấn giữ đứng yên không mở ứng dụng. Dùng nút riêng trong bảng tác vụ để mở ứng dụng chính.")
+        info("Thời gian tự thu gọn không còn giới hạn 10 giây: có thể chọn nhiều phút/giờ, tự nhập tối đa 7 ngày hoặc chọn Không giới hạn. Thời gian này độc lập với tự làm mờ và tự ẩn.")
 
         section("KIỂU DÁNG BONG BÓNG")
         listContainer.addView(actionButton("Hình dạng: " + when (shape) {
@@ -1537,11 +1582,46 @@ class MainActivity : Activity() {
         })
         val ledEnabled = CheckBox(this).apply {
             text = "Hiển thị đèn LED trạng thái độc lập"
+            setTextColor(themeColor(0xFF182235.toInt()))
             isChecked = settings.getBoolean(BubbleService.KEY_LED_ENABLED, true)
         }
         listContainer.addView(ledEnabled)
         info("Đèn LED trạng thái độc lập với màu nền: xanh lá = đã lưu, vàng = trùng, đỏ = thất bại, xanh dương = chờ/sẵn sàng.")
 
+        section("TỰ ĐỘNG LÀM MỜ & ẨN")
+        val autoDim = CheckBox(this).apply {
+            text = "Tự làm mờ bóng sau một khoảng không thao tác"
+            setTextColor(themeColor(0xFF182235.toInt()))
+            isChecked = settings.getBoolean(BubbleService.KEY_AUTO_DIM_ENABLED, false)
+        }
+        listContainer.addView(autoDim)
+        listContainer.addView(actionButton("Thời gian làm mờ: ${settings.getInt(BubbleService.KEY_AUTO_DIM_SECONDS, 30)} giây") {
+            chooseSeconds("Chọn thời gian tự làm mờ", settings.getInt(BubbleService.KEY_AUTO_DIM_SECONDS, 30)) {
+                settings.edit().putInt(BubbleService.KEY_AUTO_DIM_SECONDS, it).apply()
+                sendSettingsChanged()
+                refreshList()
+            }
+        })
+        val autoHide = CheckBox(this).apply {
+            text = "Tự ẩn bóng hoàn toàn sau một khoảng không thao tác"
+            setTextColor(themeColor(0xFF182235.toInt()))
+            isChecked = settings.getBoolean(BubbleService.KEY_AUTO_HIDE_BUBBLE_ENABLED, false)
+        }
+        listContainer.addView(autoHide)
+        listContainer.addView(actionButton("Thời gian tự ẩn: ${settings.getInt(BubbleService.KEY_AUTO_HIDE_BUBBLE_SECONDS, 300)} giây") {
+            chooseSeconds("Chọn thời gian tự ẩn", settings.getInt(BubbleService.KEY_AUTO_HIDE_BUBBLE_SECONDS, 300)) {
+                settings.edit().putInt(BubbleService.KEY_AUTO_HIDE_BUBBLE_SECONDS, it).apply()
+                sendSettingsChanged()
+                refreshList()
+            }
+        })
+        listContainer.addView(actionButton("Hiện lại bóng nổi") {
+            settings.edit().putBoolean(BubbleService.KEY_BUBBLE_HIDDEN, false).apply()
+            sendSettingsChanged()
+            toast("Đã yêu cầu hiện lại bóng nổi.")
+        })
+        info("Tự làm mờ, tự ẩn và tự thu gọn hoạt động độc lập. Chạm/kéo bóng sẽ hủy bộ đếm và khôi phục độ trong suốt.")
+        
         section("HỒ SƠ SỬ DỤNG NHANH")
         listContainer.addView(actionButton("Áp dụng hồ sơ: Chơi game / Quản lý / Ban đêm") {
             val labels = arrayOf("Chơi game – gọn, trong suốt", "Quản lý – dễ nhìn, thao tác", "Ban đêm – tối, dịu mắt")
@@ -1610,21 +1690,25 @@ class MainActivity : Activity() {
         listContainer.addView(opacityBar)
         val locked = CheckBox(this).apply {
             text = "Khóa vị trí (không cho kéo bong bóng)"
+            setTextColor(themeColor(0xFF182235.toInt()))
             isChecked = lockedValue
         }
         listContainer.addView(locked)
         val touchGuard = CheckBox(this).apply {
             text = "Chống chạm nhầm (bỏ qua chạm quá nhanh)"
+            setTextColor(themeColor(0xFF182235.toInt()))
             isChecked = settings.getBoolean(BubbleService.KEY_TOUCH_GUARD, false)
         }
         listContainer.addView(touchGuard)
         val oneHand = CheckBox(this).apply {
             text = "Ưu tiên vị trí thấp, dễ chạm bằng một tay"
+            setTextColor(themeColor(0xFF182235.toInt()))
             isChecked = settings.getBoolean(BubbleService.KEY_ONE_HAND, false)
         }
         listContainer.addView(oneHand)
         val haptic = CheckBox(this).apply {
             text = "Rung nhẹ khi chạm thu thập"
+            setTextColor(themeColor(0xFF182235.toInt()))
             isChecked = settings.getBoolean(BubbleService.KEY_BUBBLE_HAPTIC, false)
         }
         listContainer.addView(haptic)
@@ -1643,6 +1727,8 @@ class MainActivity : Activity() {
         })
         listContainer.addView(actionButton("Áp dụng cài đặt bong bóng") {
             settings.edit()
+                .putBoolean(BubbleService.KEY_AUTO_DIM_ENABLED, autoDim.isChecked)
+                .putBoolean(BubbleService.KEY_AUTO_HIDE_BUBBLE_ENABLED, autoHide.isChecked)
                 .putInt(BubbleService.KEY_BUBBLE_SIZE, sizeBar.progress + 42)
                 .putInt(BubbleService.KEY_BUBBLE_OPACITY, opacityBar.progress + 30)
                 .putBoolean(BubbleService.KEY_BUBBLE_LOCKED, locked.isChecked)
@@ -1659,7 +1745,33 @@ class MainActivity : Activity() {
             sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
             toast("Đã đặt lại vị trí.")
         })
-        info("Kéo bong bóng để đổi vị trí. Vị trí được ghi nhớ tự động sau khi thả.")
+        info("Kéo bóng là di chuyển ngay khi vượt ngưỡng cảm ứng; không cần chờ giữ 550 ms. Khi kéo, vùng × xuất hiện phía dưới: thả vào đó để ẩn bóng. Có thể hiện lại từ nút Hiện lại bóng nổi.")
+    }
+
+    private fun formatDuration(seconds: Int): String = when {
+        seconds <= 0 -> "Không giới hạn"
+        seconds < 60 -> "$seconds giây"
+        seconds % 3600 == 0 -> "${seconds / 3600} giờ"
+        seconds % 60 == 0 -> "${seconds / 60} phút"
+        else -> "$seconds giây"
+    }
+
+    private fun saveSmartDelay(seconds: Int) {
+        getSharedPreferences(BubbleService.BUBBLE_PREFS, MODE_PRIVATE).edit()
+            .putInt(BubbleService.KEY_SMART_DELAY_SECONDS, seconds).apply()
+        sendSettingsChanged()
+        refreshList()
+    }
+
+    private fun sendSettingsChanged() {
+        sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
+    }
+
+    private fun chooseSeconds(title: String, current: Int, onSelected: (Int) -> Unit) {
+        val values = intArrayOf(5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600, 0)
+        val labels = arrayOf("5 giây", "10 giây", "15 giây", "30 giây", "1 phút", "2 phút", "5 phút", "10 phút", "30 phút", "1 giờ", "Không giới hạn")
+        AlertDialog.Builder(this).setTitle(title).setItems(labels) { _, which -> onSelected(values[which]) }
+            .setNegativeButton("Hủy", null).show()
     }
 
     private fun renderBackup() {
