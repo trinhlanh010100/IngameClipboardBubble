@@ -496,7 +496,6 @@ class MainActivity : Activity() {
 
     private fun showTaskMenu() {
         val items = arrayOf(
-            "Trang tổng quan",
             "Danh sách tên",
             "Quản lý nhóm",
             "Lịch sử hoạt động",
@@ -510,16 +509,15 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle("☰ Tác vụ")
             .setItems(items) { _, which ->
                 when (which) {
-                    0 -> showPage(PAGE_DASHBOARD)
-                    1 -> showPage(PAGE_LIST)
-                    2 -> showPage(PAGE_GROUPS)
-                    3 -> showPage(PAGE_HISTORY)
-                    4 -> showPage(PAGE_TRASH)
-                    5 -> { toast(if (Store.undo(this)) "Đã hoàn tác." else "Không còn thao tác để hoàn tác."); refreshList() }
-                    6 -> { toast(if (Store.redo(this)) "Đã làm lại." else "Không còn thao tác để làm lại."); refreshList() }
-                    7 -> showPage(PAGE_BACKUP)
-                    8 -> showPage(PAGE_SETTINGS)
-                    9 -> showPage(PAGE_GUIDE)
+                    0 -> showPage(PAGE_LIST)
+                    1 -> showPage(PAGE_GROUPS)
+                    2 -> showPage(PAGE_HISTORY)
+                    3 -> showPage(PAGE_TRASH)
+                    4 -> { toast(if (Store.undo(this)) "Đã hoàn tác." else "Không còn thao tác để hoàn tác."); refreshList() }
+                    5 -> { toast(if (Store.redo(this)) "Đã làm lại." else "Không còn thao tác để làm lại."); refreshList() }
+                    6 -> showPage(PAGE_BACKUP)
+                    7 -> showPage(PAGE_SETTINGS)
+                    8 -> showPage(PAGE_GUIDE)
                 }
             }.show()
     }
@@ -931,7 +929,7 @@ class MainActivity : Activity() {
             AlertDialog.Builder(this).setTitle("Lọc lịch sử")
                 .setItems(labels) { _, which -> historyFilter = values[which]; refreshList() }.show()
         }, weightParams())
-        toolbar.addView(actionButton("Xóa nhật ký") {
+        toolbar.addView(actionButton("Xóa toàn bộ nhật ký") {
             AlertDialog.Builder(this).setMessage("Xóa toàn bộ nhật ký? Danh sách tên chính không bị ảnh hưởng.")
                 .setNegativeButton("Hủy", null)
                 .setPositiveButton("Xóa") { _, _ ->
@@ -948,7 +946,7 @@ class MainActivity : Activity() {
             actions.addView(actionButton("Sao chép") { copySelectedHistory() }, weightParams())
             actions.addView(actionButton("Chuyển nhóm") { moveSelectedHistory() }, weightParams())
             actions.addView(actionButton("Khôi phục") { restoreSelectedHistory() }, weightParams())
-            actions.addView(actionButton("Xóa nhật ký") {
+            actions.addView(actionButton("Xóa mục đã chọn") {
                 val n = Store.deleteRecent(this, selectedRecentIds)
                 selectedRecentIds.clear()
                 historySelectionMode = false
@@ -993,7 +991,7 @@ class MainActivity : Activity() {
                     if (historySelectionMode) {
                         if (item.id in selectedRecentIds) selectedRecentIds.remove(item.id) else selectedRecentIds.add(item.id)
                         refreshList()
-                    } else showHistoryActions(item.value)
+                    } else showHistoryActions(item)
                 }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             listContainer.addView(row)
@@ -1051,7 +1049,8 @@ class MainActivity : Activity() {
         toast("Đã sao chép ${values.size} tên.")
     }
 
-    private fun showHistoryActions(value: String) {
+    private fun showHistoryActions(item: IcbRecent) {
+        val value = item.value
         val entry = Store.getEntries(this).firstOrNull { it.value == value }
         val trashEntry = Store.getTrash(this).firstOrNull { it.value == value }
         val options = mutableListOf("Sao chép tên")
@@ -1081,7 +1080,7 @@ class MainActivity : Activity() {
                     toast("Đã xử lý khôi phục tên.")
                     refreshList()
                 }
-                "Chọn bản ghi để thao tác" -> { historySelectionMode = true; refreshList() }
+                "Chọn bản ghi để thao tác" -> { historySelectionMode = true; selectedRecentIds.add(item.id); refreshList() }
             }
         }.show()
     }
