@@ -1568,17 +1568,44 @@ class MainActivity : Activity() {
                     dialog.dismiss()
                 }.setNegativeButton("Hủy", null).show()
         })
+        listContainer.addView(actionButton("Nhập mã màu tùy chỉnh") {
+            val input = EditText(this).apply { hint = "#356AE6"; setText(String.format("#%06X", 0xFFFFFF and currentColor)) }
+            AlertDialog.Builder(this).setTitle("Màu bong bóng tùy chỉnh")
+                .setMessage("Nhập mã HEX dạng #RRGGBB.")
+                .setView(input).setNegativeButton("Hủy", null)
+                .setPositiveButton("Áp dụng") { _, _ ->
+                    try {
+                        val color = android.graphics.Color.parseColor(input.text.toString().trim())
+                        settings.edit().putInt(BubbleService.KEY_BUBBLE_COLOR, color).apply()
+                        sendSettingsChanged()
+                    } catch (_: Exception) { toast("Mã màu không hợp lệ.") }
+                }.show()
+        })
         val iconValues = arrayOf("▣", "ICB", "✦", "●")
         val iconLabels = arrayOf("Clipboard", "Chữ ICB", "Ngôi sao", "Chấm tròn")
         val currentIcon = settings.getString(BubbleService.KEY_BUBBLE_ICON, "▣") ?: "▣"
-        listContainer.addView(actionButton("Biểu tượng: " + (iconLabels.getOrNull(iconValues.indexOf(currentIcon)) ?: "Clipboard")) {
+        listContainer.addView(actionButton("Biểu tượng: " + (iconLabels.getOrNull(iconValues.indexOf(currentIcon)) ?: currentIcon)) {
             AlertDialog.Builder(this).setTitle("Chọn biểu tượng bong bóng")
                 .setSingleChoiceItems(iconLabels, iconValues.indexOf(currentIcon).coerceAtLeast(0)) { dialog, which ->
                     settings.edit().putString(BubbleService.KEY_BUBBLE_ICON, iconValues[which]).apply()
-                    sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
+                    sendSettingsChanged()
                     dialog.dismiss()
                     refreshList()
                 }.setNegativeButton("Hủy", null).show()
+        })
+        listContainer.addView(actionButton("Nhập biểu tượng / ký tự riêng") {
+            val input = EditText(this).apply { hint = "Ví dụ: ✦, ♡, ICB"; setText(currentIcon) }
+            AlertDialog.Builder(this).setTitle("Biểu tượng cá nhân")
+                .setMessage("Nhập 1–4 ký tự hoặc emoji.")
+                .setView(input).setNegativeButton("Hủy", null)
+                .setPositiveButton("Lưu") { _, _ ->
+                    val icon = input.text.toString()
+                    if (icon.isBlank() || icon.length > 8) toast("Biểu tượng cần từ 1 đến 8 ký tự.")
+                    else {
+                        settings.edit().putString(BubbleService.KEY_BUBBLE_ICON, icon).apply()
+                        sendSettingsChanged()
+                    }
+                }.show()
         })
         val ledEnabled = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()));
             text = "Hiển thị đèn LED trạng thái độc lập"
@@ -1588,6 +1615,23 @@ class MainActivity : Activity() {
         listContainer.addView(ledEnabled)
         info("Đèn LED trạng thái độc lập với màu nền: xanh lá = đã lưu, vàng = trùng, đỏ = thất bại, xanh dương = chờ/sẵn sàng.")
 
+        section("BẢNG TÁC VỤ NHANH")
+        val quickPanelAutoHide = CheckBox(this).apply {
+            text = "Tự ẩn Quick Panel khi không thao tác"
+            setTextColor(themeColor(0xFF182235.toInt()))
+            buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()))
+            isChecked = settings.getBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, false)
+        }
+        listContainer.addView(quickPanelAutoHide)
+        listContainer.addView(actionButton("Thời gian tự ẩn Quick Panel: " + formatDuration(settings.getInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, 30))) {
+            chooseSeconds("Thời gian tự ẩn Quick Panel", settings.getInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, 30)) {
+                settings.edit().putInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, it).apply()
+                sendSettingsChanged()
+                refreshList()
+            }
+        })
+        info("Quick Panel luôn không lấy focus và không tự mở bàn phím. Có thể tắt tự ẩn hoặc đặt thời gian dài riêng.")
+        
         section("TỰ ĐỘNG LÀM MỜ & ẨN")
         val autoDim = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()));
             text = "Tự làm mờ bóng sau một khoảng không thao tác"
@@ -1732,6 +1776,7 @@ class MainActivity : Activity() {
             settings.edit()
                 .putBoolean(BubbleService.KEY_AUTO_DIM_ENABLED, autoDim.isChecked)
                 .putBoolean(BubbleService.KEY_AUTO_HIDE_BUBBLE_ENABLED, autoHide.isChecked)
+                .putBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, quickPanelAutoHide.isChecked)
                 .putInt(BubbleService.KEY_BUBBLE_SIZE, sizeBar.progress + 42)
                 .putInt(BubbleService.KEY_BUBBLE_OPACITY, opacityBar.progress + 30)
                 .putBoolean(BubbleService.KEY_BUBBLE_LOCKED, locked.isChecked)
