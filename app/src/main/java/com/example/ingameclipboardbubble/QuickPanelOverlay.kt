@@ -35,7 +35,7 @@ class QuickPanelOverlay(
     private var root: LinearLayout? = null
     private var params: WindowManager.LayoutParams? = null
     private var expanded = false
-    private var filter = FILTER_ALL
+    private var filter = FILTER_NONE
     private var selectedGroupId: String? = null
     private val panelHandler = Handler(Looper.getMainLooper())
     private val autoHideRunnable = Runnable { dismiss() }
@@ -355,6 +355,7 @@ class QuickPanelOverlay(
         val entries = Store.getEntries(context)
         val recentValues = Store.getRecent(context).asReversed().map { it.value }.distinct()
         val filtered = when (filter) {
+            FILTER_NONE -> emptyList()
             FILTER_FAVORITES -> entries.filter { it.favorite }
             FILTER_RECENT -> entries.filter { it.value in recentValues }.sortedBy { recentValues.indexOf(it.value) }
             FILTER_GROUP -> entries.filter { it.groupId == selectedGroupId }
@@ -362,7 +363,7 @@ class QuickPanelOverlay(
         }
         if (filtered.isEmpty()) {
             target.addView(TextView(context).apply {
-                text = "Danh mục này chưa có tên."
+                text = if (filter == FILTER_NONE) "Chọn danh mục ở phía trên để xem tên." else "Danh mục này chưa có tên."
                 setTextColor(secondary)
                 textSize = 13f
                 setPadding(dp(8), dp(18), dp(8), dp(18))
@@ -489,6 +490,7 @@ class QuickPanelOverlay(
     }
 
     companion object {
+        private const val FILTER_NONE = "none"
         private const val FILTER_ALL = "all"
         private const val FILTER_FAVORITES = "favorites"
         private const val FILTER_RECENT = "recent"
