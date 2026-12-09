@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -93,7 +92,7 @@ class BubbleService : Service() {
                     STATUS_COPIED -> "Đã sao chép tên."
                     STATUS_DUPLICATE -> "Tên đã tồn tại."
                     STATUS_EMPTY -> "Clipboard không có văn bản."
-                    STATUS_UNAVAILABLE -> "Android không cho ICB đọc clipboard khi game đang giữ focus."
+                    STATUS_UNAVAILABLE -> "Không thể truy cập clipboard lúc này. ICB chưa lưu dữ liệu."
                     else -> "Không thể lưu nội dung clipboard."
                 }
                 Toast.makeText(this@BubbleService, message, Toast.LENGTH_SHORT).show()
@@ -254,7 +253,7 @@ class BubbleService : Service() {
                     container.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 }
                 // Keep clipboard read on the service main looper, matching the last tested working implementation.
-                captureClipboardWithoutFocus()
+                openCapture()
             }
             if (isCollapsed) expandBubble()
             scheduleAutomaticVisualTimers()
@@ -559,70 +558,27 @@ class BubbleService : Service() {
     }
 
     /**
-     * Reads clipboard directly from the non-focusable foreground service.
-     * Android 10+ may return null when another app (such as the game) owns focus.
-     * A null result is therefore UNKNOWN/UNAVAILABLE, never proof of an empty clipboard.
+     * Opens a transparent, focusable Activity for the brief clipboard read.
+     * The bubble/service itself remains non-focusable; no keyboard or manager UI is opened.
      */
-    private fun captureClipboardWithoutFocus() {
-        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clip = try {
-            clipboard.primaryClip
-        } catch (e: SecurityException) {
-            android.util.Log.w("ICBBubbleService", "Clipboard access denied without input focus.", e)
-            Store.recordRecent(this, "", "failed", "Android không cho phép ICB truy cập clipboard khi game đang giữ focus.")
-            reportCaptureStatus(STATUS_UNAVAILABLE)
-            return
+    private fun openCapture() {
+        val intent = Intent(this, ClipboardCaptureActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_NO_ANIMATION or
+                    Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+            )
+        }
+        val pending = PendingIntent.getActivity(
+            this, 11, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        try {
+            pending.send()
         } catch (e: Exception) {
-            android.util.Log.w("ICBBubbleService", "Unexpected clipboard read failure.", e)
-            Store.recordRecent(this, "", "failed", "Không thể đọc clipboard do lỗi không xác định.")
+            android.util.Log.w("ICBBubbleService", "Unable to open clipboard capture Activity.", e)
+            Store.recordRecent(this, "", "failed", "Không mở được cửa sổ đọc clipboard; chưa lưu dữ liệu.")
             reportCaptureStatus(STATUS_UNAVAILABLE)
-            return
-        }
-
-        if (clip == null) {
-            Store.recordRecent(this, "", "failed", "Không thể xác nhận clipboard: Android có thể đang chặn ứng dụng không có focus.")
-            reportCaptureStatus(STATUS_UNAVAILABLE)
-            return
-        }
-        if (clip.itemCount <= 0) {
-            Store.recordRecent(this, "", "failed", "Clipboard hiện không có mục dữ liệu.")
-            reportCaptureStatus(STATUS_EMPTY)
-            return
-        }
-
-        val value = try {
-            clip.getItemAt(0).coerceToText(this)?.toString().orEmpty()
-        } catch (e: Exception) {
-            android.util.Log.w("ICBBubbleService", "Could not convert clipboard item to text.", e)
-            Store.recordRecent(this, "", "failed", "Không thể chuyển nội dung clipboard thành văn bản.")
-            reportCaptureStatus(STATUS_UNAVAILABLE)
-            return
-        }
-        if (value.isEmpty()) {
-            Store.recordRecent(this, "", "failed", "Mục clipboard không chứa văn bản.")
-            reportCaptureStatus(STATUS_EMPTY)
-            return
-        }
-
-        val allowDuplicates = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
-            .getBoolean(KEY_ALLOW_DUPLICATE_CLIPBOARD, false)
-        if (!allowDuplicates && Store.getNames(this).any { it == value }) {
-            Store.recordRecent(this, value, "duplicate")
-            reportCaptureStatus(STATUS_DUPLICATE)
-            return
-        }
-
-        val saved = try {
-            Store.addName(this, value, allowDuplicate = allowDuplicates)
-        } catch (e: Exception) {
-            android.util.Log.e("ICBBubbleService", "Could not persist clipboard text.", e)
-            false
-        }
-        if (saved) {
-            reportCaptureStatus(STATUS_SAVED)
-        } else {
-            Store.recordRecent(this, value, "failed", "Đã đọc được clipboard nhưng không thể lưu dữ liệu.")
-            reportCaptureStatus(STATUS_FAILED)
         }
     }
 
