@@ -626,7 +626,6 @@ class BubbleService : Service() {
 
     override fun onDestroy() {
         getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).edit().putBoolean(KEY_BUBBLE_RUNNING, false).apply()
-        broadcastServiceState(false)
         mainHandler.removeCallbacks(resetStatus)
         mainHandler.removeCallbacks(autoCollapse)
         captureExecutor.shutdownNow()
@@ -638,6 +637,7 @@ class BubbleService : Service() {
         mainHandler.removeCallbacks(autoCollapse); mainHandler.removeCallbacks(autoDim); mainHandler.removeCallbacks(autoHideBubble)
         bubble?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         bubble = null
+        broadcastServiceState(false)
         super.onDestroy()
     }
 
