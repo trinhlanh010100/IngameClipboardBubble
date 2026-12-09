@@ -216,6 +216,7 @@ class BubbleService : Service() {
                 captureClipboardWithoutFocus()
             }
             if (isCollapsed) expandBubble()
+            scheduleAutomaticVisualTimers()
         }
 
         container.setOnTouchListener { _, event ->
