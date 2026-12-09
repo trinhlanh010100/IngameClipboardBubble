@@ -32,6 +32,6 @@
         <item name="android:backgroundDimEnabled">false</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <!-- Do not force a light-status-bar mode from this transparent capture window. -->
     </style>
 </resources>
