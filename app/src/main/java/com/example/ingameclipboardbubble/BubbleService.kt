@@ -41,16 +41,19 @@ class BubbleService : Service() {
     private var expandedHeight = 0
     private var lastStatusColor = COLOR_IDLE
     private var quickPanel: QuickPanelOverlay? = null
+    private var dismissTarget: TextView? = null
+    private val autoDim = Runnable { bubble?.alpha = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).getInt(KEY_DIM_OPACITY, 28).coerceIn(5, 80) / 100f }
+    private val autoHideBubble = Runnable { bubble?.visibility = View.GONE }
     private val resetStatus = Runnable {
         setBubbleColor(COLOR_IDLE)
-        scheduleAutoCollapse()
+        scheduleAutomaticVisualTimers()
     }
     private val autoCollapse = Runnable { collapseBubble() }
 
     private val captureResultReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == ACTION_SETTINGS_CHANGED) {
-                applyBubbleSettings()
+                if (bubble == null) showBubble() else applyBubbleSettings()
                 return
             }
             val status = intent?.getStringExtra(EXTRA_CAPTURE_STATUS) ?: return
@@ -145,6 +148,7 @@ class BubbleService : Service() {
     private fun showBubble() {
         if (bubble != null) return
         val settings = getSharedPreferences(BUBBLE_PREFS, Context.MODE_PRIVATE)
+        if (settings.getBoolean(KEY_BUBBLE_HIDDEN, false)) return
         val size = settings.getInt(KEY_BUBBLE_SIZE, 54).coerceIn(42, 80)
         val opacity = settings.getInt(KEY_BUBBLE_OPACITY, 100).coerceIn(30, 100) / 100f
         expandedWidth = dp(size)
@@ -193,13 +197,11 @@ class BubbleService : Service() {
         var startX = 0
         var startY = 0
         var moved = false
-        var longPressed = false
         var secondTapCandidate = false
         var singleTapPending = false
         var downAt = 0L
         val handler = Handler(mainLooper)
         val doubleTapTimeoutMs = 280L
-        val longPressTimeoutMs = 550L
         val singleTap = Runnable {
             singleTapPending = false
             val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
@@ -211,12 +213,7 @@ class BubbleService : Service() {
                 }
                 captureClipboardWithoutFocus()
             }
-        }
-        // Long press only arms drag mode. It must never launch the main app.
-        val longPress = Runnable {
-            longPressed = true
-            handler.removeCallbacks(singleTap)
-            singleTapPending = false
+            if (isCollapsed) expandBubble()
         }
 
         container.setOnTouchListener { _, event ->
@@ -227,14 +224,13 @@ class BubbleService : Service() {
                     startX = params.x
                     startY = params.y
                     moved = false
-                    longPressed = false
+                    cancelAutomaticVisualTimers()
                     secondTapCandidate = singleTapPending
                     if (secondTapCandidate) {
                         handler.removeCallbacks(singleTap)
                         singleTapPending = false
                     }
                     downAt = System.currentTimeMillis()
-                    handler.postDelayed(longPress, longPressTimeoutMs)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -245,29 +241,31 @@ class BubbleService : Service() {
                         moved = true
                         handler.removeCallbacks(singleTap)
                         singleTapPending = false
-                        if (longPressed) {
-                            val screenWidth = resources.displayMetrics.widthPixels
-                            val screenHeight = resources.displayMetrics.heightPixels
-                            params.x = (startX + dx).coerceIn(0, (screenWidth - params.width).coerceAtLeast(0))
-                            params.y = (startY + dy).coerceIn(0, (screenHeight - params.height).coerceAtLeast(0))
-                            try { windowManager.updateViewLayout(container, params) } catch (_: Exception) {}
-                        }
+                        showDismissTarget()
+                        val screenWidth = resources.displayMetrics.widthPixels
+                        val screenHeight = resources.displayMetrics.heightPixels
+                        params.x = (startX + dx).coerceIn(0, (screenWidth - params.width).coerceAtLeast(0))
+                        params.y = (startY + dy).coerceIn(0, (screenHeight - params.height).coerceAtLeast(0))
+                        try { windowManager.updateViewLayout(container, params) } catch (_: Exception) {}
                     }
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    handler.removeCallbacks(longPress)
                     if (event.action == MotionEvent.ACTION_UP && moved) {
-                        if (longPressed) {
+                        if (isOverDismissTarget(event.rawX, event.rawY)) hideBubbleTemporarily() else {
+                            hideDismissTarget()
                             saveBubblePosition(params)
-                            if (!isCollapsed) scheduleAutoCollapse()
+                            if (!isCollapsed) scheduleAutomaticVisualTimers()
                         }
+                    } else if (event.action == MotionEvent.ACTION_CANCEL) {
+                        hideDismissTarget()
                     }
-                    if (event.action == MotionEvent.ACTION_UP && !moved && !longPressed) {
+                    if (event.action == MotionEvent.ACTION_UP && !moved) {
                         mainHandler.removeCallbacks(autoCollapse)
                         if (secondTapCandidate) {
                             handler.removeCallbacks(singleTap)
                             singleTapPending = false
+                            if (isCollapsed) expandBubble()
                             openQuickActions()
                         } else {
                             singleTapPending = true
@@ -283,7 +281,7 @@ class BubbleService : Service() {
         try {
             windowManager.addView(container, params)
             if (getMode() == MODE_EDGE) collapseBubble()
-            else scheduleAutoCollapse()
+            scheduleAutomaticVisualTimers()
         } catch (_: Exception) {
             bubble = null
             stopSelf()
@@ -304,8 +302,54 @@ class BubbleService : Service() {
     private fun scheduleAutoCollapse() {
         mainHandler.removeCallbacks(autoCollapse)
         if (getMode() != MODE_SMART && getMode() != MODE_EDGE) return
-        val seconds = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).getInt(KEY_SMART_DELAY_SECONDS, 10).coerceIn(2, 10)
-        mainHandler.postDelayed(autoCollapse, seconds * 1000L)
+        val seconds = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).getInt(KEY_SMART_DELAY_SECONDS, 120).coerceAtLeast(0)
+        if (seconds > 0) mainHandler.postDelayed(autoCollapse, seconds * 1000L)
+    }
+
+    private fun cancelAutomaticVisualTimers() {
+        mainHandler.removeCallbacks(autoCollapse)
+        mainHandler.removeCallbacks(autoDim)
+        mainHandler.removeCallbacks(autoHideBubble)
+        bubble?.alpha = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).getInt(KEY_BUBBLE_OPACITY, 100).coerceIn(30, 100) / 100f
+        bubble?.visibility = if (getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).getBoolean(KEY_BUBBLE_HIDDEN, false)) View.GONE else View.VISIBLE
+    }
+
+    private fun scheduleAutomaticVisualTimers() {
+        cancelAutomaticVisualTimers()
+        val p = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
+        if (getMode() == MODE_SMART || getMode() == MODE_EDGE) scheduleAutoCollapse()
+        if (p.getBoolean(KEY_AUTO_DIM_ENABLED, false)) {
+            val seconds = p.getInt(KEY_AUTO_DIM_SECONDS, 30).coerceAtLeast(0)
+            if (seconds > 0) mainHandler.postDelayed(autoDim, seconds * 1000L)
+        }
+        if (p.getBoolean(KEY_AUTO_HIDE_BUBBLE_ENABLED, false)) {
+            val seconds = p.getInt(KEY_AUTO_HIDE_BUBBLE_SECONDS, 300).coerceAtLeast(0)
+            if (seconds > 0) mainHandler.postDelayed(autoHideBubble, seconds * 1000L)
+        }
+    }
+
+    private fun showDismissTarget() {
+        if (dismissTarget != null) return
+        val v = TextView(this).apply {
+            text = "×"; textSize = 34f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFFE5484D.toInt()); setStroke(dp(2), Color.WHITE) }
+        }
+        val lp = WindowManager.LayoutParams(dp(64), dp(64), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = dp(48) }
+        try { windowManager.addView(v, lp); dismissTarget = v } catch (_: Exception) { dismissTarget = null }
+    }
+
+    private fun hideDismissTarget() { dismissTarget?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }; dismissTarget = null }
+    private fun isOverDismissTarget(x: Float, y: Float): Boolean {
+        val w = resources.displayMetrics.widthPixels; val h = resources.displayMetrics.heightPixels
+        return x in (w / 2f - dp(44))..(w / 2f + dp(44)) && y >= h - dp(112)
+    }
+    private fun hideBubbleTemporarily() {
+        hideDismissTarget()
+        cancelAutomaticVisualTimers()
+        getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).edit().putBoolean(KEY_BUBBLE_HIDDEN, true).apply()
+        bubble?.visibility = View.GONE
     }
 
     private fun collapseBubble() {
@@ -345,7 +389,7 @@ class BubbleService : Service() {
         params.y = prefs.getInt(KEY_BUBBLE_Y, params.y)
         bubbleLabel?.text = prefs.getString(KEY_BUBBLE_ICON, "▣") ?: "▣"
         try { windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
-        scheduleAutoCollapse()
+        scheduleAutomaticVisualTimers()
     }
 
     private fun applyBubbleSettings() {
@@ -353,6 +397,7 @@ class BubbleService : Service() {
         val size = settings.getInt(KEY_BUBBLE_SIZE, 54).coerceIn(42, 80)
         expandedWidth = dp(size)
         expandedHeight = dp(size)
+        bubble?.visibility = if (settings.getBoolean(KEY_BUBBLE_HIDDEN, false)) View.GONE else View.VISIBLE
         bubble?.alpha = settings.getInt(KEY_BUBBLE_OPACITY, 100).coerceIn(30, 100) / 100f
         bubble?.background = bubbleBackground()
         bubbleLabel?.text = settings.getString(KEY_BUBBLE_ICON, "▣") ?: "▣"
@@ -376,8 +421,9 @@ class BubbleService : Service() {
             MODE_EDGE -> if (!isCollapsed) collapseBubble()
             MODE_NORMAL -> { isCollapsed = false; layoutParams?.let { it.width = expandedWidth; it.height = expandedHeight }; bubbleLabel?.text = settings.getString(KEY_BUBBLE_ICON, "▣") ?: "▣" }
             MODE_MANUAL -> mainHandler.removeCallbacks(autoCollapse)
-            MODE_SMART -> if (!isCollapsed) scheduleAutoCollapse()
+            MODE_SMART -> Unit
         }
+        scheduleAutomaticVisualTimers()
         setBubbleColor(lastStatusColor)
     }
 
@@ -488,6 +534,8 @@ class BubbleService : Service() {
         quickPanel?.dismiss()
         quickPanel = null
         try { unregisterReceiver(captureResultReceiver) } catch (_: Exception) {}
+        hideDismissTarget()
+        mainHandler.removeCallbacks(autoCollapse); mainHandler.removeCallbacks(autoDim); mainHandler.removeCallbacks(autoHideBubble)
         bubble?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         bubble = null
         super.onDestroy()
@@ -508,6 +556,12 @@ class BubbleService : Service() {
         const val KEY_BUBBLE_X = "bubble_x"
         const val KEY_BUBBLE_Y = "bubble_y"
         const val KEY_BUBBLE_RUNNING = "bubble_running"
+        const val KEY_BUBBLE_HIDDEN = "bubble_hidden"
+        const val KEY_AUTO_DIM_ENABLED = "auto_dim_enabled"
+        const val KEY_AUTO_DIM_SECONDS = "auto_dim_seconds"
+        const val KEY_DIM_OPACITY = "dim_opacity"
+        const val KEY_AUTO_HIDE_BUBBLE_ENABLED = "auto_hide_bubble_enabled"
+        const val KEY_AUTO_HIDE_BUBBLE_SECONDS = "auto_hide_bubble_seconds"
         const val KEY_BUBBLE_MODE = "bubble_mode"
         const val KEY_SMART_DELAY_SECONDS = "smart_delay_seconds"
         const val KEY_BUBBLE_SHAPE = "bubble_shape"

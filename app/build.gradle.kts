@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.ingameclipboardbubble"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "3.5.2"
+        versionCode = 17
+        versionName = "3.6.0"
     }
 
     // Debug APKs are Preview builds so they can be installed alongside the
