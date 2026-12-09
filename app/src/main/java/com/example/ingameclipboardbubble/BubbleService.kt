@@ -25,6 +25,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import kotlin.math.abs
 import java.util.concurrent.Executors
@@ -68,14 +69,37 @@ class BubbleService : Service() {
                 }
                 return
             }
+            val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
+            val feedbackMode = prefs.getString(KEY_FEEDBACK_MODE, FEEDBACK_BOTH) ?: FEEDBACK_BOTH
+            if (intent?.action == ACTION_LED_FEEDBACK) {
+                if ((feedbackMode == FEEDBACK_BOTH || feedbackMode == FEEDBACK_LED) &&
+                    prefs.getBoolean(KEY_LED_ENABLED, true)) {
+                    setBubbleColor(COLOR_IDLE)
+                    mainHandler.removeCallbacks(resetStatus)
+                    mainHandler.postDelayed(resetStatus, STATUS_DISPLAY_MS)
+                }
+                return
+            }
             val status = intent?.getStringExtra(EXTRA_CAPTURE_STATUS) ?: return
             val color = when (status) {
                 STATUS_SAVED, STATUS_COPIED -> COLOR_SAVED
                 STATUS_DUPLICATE -> COLOR_DUPLICATE
+                STATUS_UNAVAILABLE -> COLOR_INFO
                 STATUS_EMPTY -> COLOR_IDLE
                 else -> COLOR_FAILED
             }
-            setBubbleColor(color)
+            if (feedbackMode == FEEDBACK_BOTH || feedbackMode == FEEDBACK_LED) setBubbleColor(color)
+            if (feedbackMode == FEEDBACK_BOTH || feedbackMode == FEEDBACK_TEXT) {
+                val message = when (status) {
+                    STATUS_SAVED -> "Đã lưu tên từ clipboard."
+                    STATUS_COPIED -> "Đã sao chép tên."
+                    STATUS_DUPLICATE -> "Tên đã tồn tại."
+                    STATUS_EMPTY -> "Clipboard không có văn bản."
+                    STATUS_UNAVAILABLE -> "Android không cho ICB đọc clipboard khi game đang giữ focus."
+                    else -> "Không thể lưu nội dung clipboard."
+                }
+                Toast.makeText(this@BubbleService, message, Toast.LENGTH_SHORT).show()
+            }
             mainHandler.removeCallbacks(resetStatus)
             mainHandler.removeCallbacks(autoCollapse)
             mainHandler.postDelayed(resetStatus, STATUS_DISPLAY_MS)
@@ -92,6 +116,7 @@ class BubbleService : Service() {
         val filter = IntentFilter().apply {
             addAction(ACTION_CAPTURE_RESULT)
             addAction(ACTION_SETTINGS_CHANGED)
+            addAction(ACTION_LED_FEEDBACK)
         }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(captureResultReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -659,7 +684,13 @@ class BubbleService : Service() {
         const val ACTION_CAPTURE_RESULT = "com.example.ingameclipboardbubble.CAPTURE_RESULT"
         const val ACTION_SETTINGS_CHANGED = "com.example.ingameclipboardbubble.SETTINGS_CHANGED"
         const val ACTION_SERVICE_STATE_CHANGED = "com.example.ingameclipboardbubble.SERVICE_STATE_CHANGED"
+        const val ACTION_LED_FEEDBACK = "com.example.ingameclipboardbubble.LED_FEEDBACK"
         const val EXTRA_SERVICE_RUNNING = "service_running"
+        const val KEY_FEEDBACK_MODE = "feedback_mode"
+        const val FEEDBACK_BOTH = "both"
+        const val FEEDBACK_LED = "led"
+        const val FEEDBACK_TEXT = "text"
+        const val FEEDBACK_NONE = "none"
         const val BUBBLE_PREFS = "icb_bubble_settings"
         const val VISUAL_PREFS = "icb_visual_settings"
         const val KEY_BUBBLE_SIZE = "bubble_size_dp"
@@ -728,6 +759,7 @@ class BubbleService : Service() {
         private const val COLOR_SAVED = 0xFF20A45A.toInt()
         private const val COLOR_FAILED = 0xFFE5484D.toInt()
         private const val COLOR_DUPLICATE = 0xFFD99A16.toInt()
+        private const val COLOR_INFO = 0xFF3B82F6.toInt()
         private const val COLOR_BUBBLE_DEFAULT = 0xFF356AE6.toInt()
     }
 }

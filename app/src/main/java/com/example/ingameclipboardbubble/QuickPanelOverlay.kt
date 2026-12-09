@@ -1,9 +1,9 @@
 package com.example.ingameclipboardbubble
 
 import android.content.ClipData
-import android.content.Intent
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
@@ -12,17 +12,17 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.HorizontalScrollView
 import android.widget.TextView
 import android.widget.Toast
 import android.os.Handler
 import android.os.Looper
 
 /**
- * Permanently non-focusable quick panel. Text entry and keyboard search are
- * delegated to MainActivity so the overlay never steals focus from the game.
+ * Non-focusable Quick Panel. Its window, header, category controls and list viewport
+ * stay attached while the user changes categories. Only entry rows are refreshed.
  */
 class QuickPanelOverlay(
     private val context: Context,
@@ -35,14 +35,22 @@ class QuickPanelOverlay(
     private var root: LinearLayout? = null
     private var params: WindowManager.LayoutParams? = null
     private var expanded = false
-    private var filter = FILTER_ALL
+    private var filter = FILTER_NONE
     private var selectedGroupId: String? = null
     private val panelHandler = Handler(Looper.getMainLooper())
     private val autoHideRunnable = Runnable { dismiss() }
-    private var listScrollView: ScrollView? = null
-    private var filterScrollView: HorizontalScrollView? = null
-    private var savedListScrollY = 0
-    private var savedFilterScrollX = 0
+
+    private var menuContainer: LinearLayout? = null
+    private var expandedContainer: LinearLayout? = null
+    private var filterStrip: LinearLayout? = null
+    private var listContainer: LinearLayout? = null
+    private var listScroll: ScrollView? = null
+    private var countLabel: TextView? = null
+    private var expandButton: TextView? = null
+    private var duplicateButton: TextView? = null
+    private var autoHideButton: TextView? = null
+    private var autoHideTimeButton: TextView? = null
+    private val filterButtons = mutableListOf<Triple<TextView, String, String?>>()
 
     private val dark: Boolean
         get() = when (prefs.getString(BubbleService.KEY_APP_THEME, BubbleService.THEME_LIGHT)) {
@@ -54,12 +62,15 @@ class QuickPanelOverlay(
     private val secondarySurface get() = if (dark) 0xFF243247.toInt() else 0xFFF1F4F8.toInt()
     private val primary get() = if (dark) 0xFFF4F7FB.toInt() else 0xFF182235.toInt()
     private val secondary get() = if (dark) 0xFFB0BDCC.toInt() else 0xFF667085.toInt()
-    private val accent = 0xFF356AE6.toInt()
+    private val accent get() = if (dark) 0xFF8AB4F8.toInt() else 0xFF356AE6.toInt()
 
     fun show() {
         if (root != null) return
         expanded = false
-        render()
+        createPanel()
+        refreshEntries()
+        setExpanded(false, updateWindow = false)
+        scheduleAutoHide()
     }
 
     fun dismiss() {
@@ -67,18 +78,22 @@ class QuickPanelOverlay(
         root?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         root = null
         params = null
+        menuContainer = null
+        expandedContainer = null
+        filterStrip = null
+        listContainer = null
+        listScroll = null
+        countLabel = null
+        filterButtons.clear()
         onDismiss()
     }
 
     fun collapseOrDismiss() {
-        if (expanded) {
-            expanded = false
-            render()
-        } else dismiss()
+        if (expanded) setExpanded(false) else dismiss()
     }
 
-    private fun render() {
-        val panel = root ?: object : LinearLayout(context) {
+    private fun createPanel() {
+        val panel = object : LinearLayout(context) {
             private var edgeStartX = 0f
             private var edgeStartY = 0f
             private var trackingEdgeSwipe = false
@@ -100,14 +115,10 @@ class QuickPanelOverlay(
                                 completedEdgeSwipe = true
                                 return true
                             }
-                            if (kotlin.math.abs(dy) >= dp(18) && kotlin.math.abs(dy) > dx) {
-                                trackingEdgeSwipe = false
-                            }
+                            if (kotlin.math.abs(dy) >= dp(18) && kotlin.math.abs(dy) > dx) trackingEdgeSwipe = false
                         }
                     }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        if (!completedEdgeSwipe) trackingEdgeSwipe = false
-                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (!completedEdgeSwipe) trackingEdgeSwipe = false
                 }
                 return super.onInterceptTouchEvent(event)
             }
@@ -126,31 +137,25 @@ class QuickPanelOverlay(
                 }
                 return super.onTouchEvent(event)
             }
+        }.apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(12))
+            background = rounded(surface, dp(18))
+            elevation = dp(16).toFloat()
         }
         root = panel
-        // Preserve list/filter position while rebuilding children inside the same window.
-        listScrollView?.let { savedListScrollY = it.scrollY }
-        filterScrollView?.let { savedFilterScrollX = it.scrollX }
-        listScrollView = null
-        filterScrollView = null
-        // Keep one WindowManager overlay alive. Rebuild only its child views so
-        // filter/favorite/settings actions never remove and re-add the whole window.
-        panel.removeAllViews()
-        panel.orientation = LinearLayout.VERTICAL
-        panel.setPadding(dp(12), dp(10), dp(12), dp(12))
-        panel.background = rounded(surface, dp(18))
-        panel.elevation = dp(16).toFloat()
+
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         val title = TextView(context).apply {
-            text = if (expanded) "ICB · Tác vụ nhanh" else "ICB Quick"
+            text = "ICB · Tác vụ nhanh"
             textSize = 16f
             setTextColor(primary)
             setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(title, LinearLayout.LayoutParams(0, dp(42), 1f))
         var dragRawX = 0f
         var dragRawY = 0f
         var dragStartX = 0
@@ -160,10 +165,8 @@ class QuickPanelOverlay(
             if (lp == null) return@setOnTouchListener false
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    dragRawX = event.rawX
-                    dragRawY = event.rawY
-                    dragStartX = lp.x
-                    dragStartY = lp.y
+                    dragRawX = event.rawX; dragRawY = event.rawY
+                    dragStartX = lp.x; dragStartY = lp.y
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -177,189 +180,118 @@ class QuickPanelOverlay(
                 MotionEvent.ACTION_UP -> {
                     context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE).edit()
                         .putInt(BubbleService.KEY_QUICK_PANEL_X, lp.x)
-                        .putInt(BubbleService.KEY_QUICK_PANEL_Y, lp.y)
-                        .apply()
+                        .putInt(BubbleService.KEY_QUICK_PANEL_Y, lp.y).apply()
                     true
                 }
                 else -> true
             }
         }
-        header.addView(actionText("←") { collapseOrDismiss() })
-        header.addView(actionText(if (expanded) "Thu nhỏ" else "Mở rộng") {
-            if (expanded) {
-                expanded = false
-                render()
-            } else {
-                expanded = true
-                render()
-            }
-        })
+        header.addView(title, LinearLayout.LayoutParams(0, dp(42), 1f))
+        header.addView(actionText("Mở rộng") { setExpanded(!expanded) }.also { expandButton = it })
         header.addView(actionText("×") { dismiss() })
         panel.addView(header)
 
-        if (!expanded) {
-            val hint = TextView(context).apply {
-                text = "Chọn chức năng · Không rời game"
-                textSize = 12f
-                setTextColor(secondary)
-                setPadding(0, 0, 0, dp(10))
+        val menu = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        menu.addView(TextView(context).apply {
+            text = "Chọn danh mục để mở đúng phần cần dùng · Không rời game"
+            textSize = 12f
+            setTextColor(secondary)
+            setPadding(0, 0, 0, dp(8))
+        })
+        val menuActions = mutableListOf<Pair<String, Pair<String, String?>>>()
+        menuActions += "Tất cả tên" to (FILTER_ALL to null)
+        menuActions += "Yêu thích" to (FILTER_FAVORITES to null)
+        menuActions += "Gần đây" to (FILTER_RECENT to null)
+        Store.getGroups(context).forEach { group -> menuActions += group.name to (FILTER_GROUP to group.id) }
+        menuActions.chunked(2).forEach { chunk ->
+            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            chunk.forEach { (label, target) ->
+                row.addView(actionText(label) {
+                    setFilter(target.first, target.second)
+                    setExpanded(true)
+                }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(5) })
             }
-            panel.addView(hint)
-            val actions = listOf(
-                "Tìm kiếm" to "open_manager",
-                "Yêu thích" to FILTER_FAVORITES,
-                "Danh sách" to FILTER_ALL,
-                "Gần đây" to FILTER_RECENT,
-                "Mở ứng dụng chính" to "open_manager"
-            )
-            actions.chunked(2).forEach { rowItems ->
-                val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-                rowItems.forEach { (label, selectedFilter) ->
-                    val item = actionText(label) {
-                        if (selectedFilter == "open_manager") {
-                            dismiss()
-                            context.startActivity(Intent(context, MainActivity::class.java)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-                        } else {
-                            filter = selectedFilter
-                            expanded = true
-                            render()
-                        }
-                    }
-                    row.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
-                        marginEnd = dp(5)
-                    })
-                }
-                panel.addView(row)
-            }
-        } else {
-            panel.addView(TextView(context).apply {
-                text = "Để không làm mất focus game, tìm kiếm bằng bàn phím được thực hiện trong ứng dụng chính."
-                textSize = 12f
-                setTextColor(secondary)
-                setPadding(dp(4), dp(4), dp(4), dp(8))
-            })
-            panel.addView(actionText("Tìm kiếm trong ứng dụng chính") {
-                openMainActivity()
-            }, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(8) })
-
-            val filterStrip = HorizontalScrollView(context).apply {
-                isHorizontalScrollBarEnabled = false
-            }
-            val filters = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-            listOf("Tất cả" to FILTER_ALL, "Yêu thích" to FILTER_FAVORITES, "Gần đây" to FILTER_RECENT)
-                .forEach { (label, value) ->
-                    filters.addView(actionText(label) {
-                        filter = value
-                        selectedGroupId = null
-                        render()
-                    }, LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(5) })
-                }
-            Store.getGroups(context).forEach { group ->
-                filters.addView(actionText(group.name) {
-                    filter = FILTER_GROUP
-                    selectedGroupId = group.id
-                    render()
-                }, LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(5) })
-            }
-            filterStrip.addView(filters)
-            filterScrollView = filterStrip
-            panel.addView(filterStrip)
-
-            val scroll = ScrollView(context).apply {
-                setOnTouchListener { _, event ->
-                    if (event.action == android.view.MotionEvent.ACTION_DOWN) noteInteraction()
-                    false
-                }
-            }
-            val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-            val entries = Store.getEntries(context)
-            val recentValues = Store.getRecent(context).asReversed().map { it.value }.distinct()
-            val filtered = when (filter) {
-                FILTER_FAVORITES -> entries.filter { it.favorite }
-                FILTER_RECENT -> entries.filter { it.value in recentValues }.sortedBy { recentValues.indexOf(it.value) }
-                FILTER_GROUP -> entries.filter { it.groupId == selectedGroupId }
-                else -> entries
-            }
-
-            if (filtered.isEmpty()) {
-                list.addView(TextView(context).apply {
-                    text = "Chưa có nội dung trong mục này."
-                    setTextColor(secondary)
-                    textSize = 13f
-                    setPadding(dp(8), dp(18), dp(8), dp(18))
-                })
-            } else {
-                filtered.take(80).forEach { entry ->
-                    val row = LinearLayout(context).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER_VERTICAL
-                        setPadding(dp(8), dp(5), dp(4), dp(5))
-                        background = rounded(secondarySurface, dp(10))
-                    }
-                    val nameColumn = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-                    nameColumn.addView(TextView(context).apply {
-                        text = entry.value
-                        textSize = 14f
-                        setTextColor(primary)
-                        maxLines = 1
-                    })
-                    if (entry.note.isNotEmpty()) nameColumn.addView(TextView(context).apply {
-                        text = entry.note
-                        textSize = 11f
-                        setTextColor(secondary)
-                        maxLines = 1
-                    })
-                    row.addView(nameColumn, LinearLayout.LayoutParams(0, -2, 1f))
-                    row.addView(actionText(if (entry.favorite) "★" else "☆") {
-                        Store.toggleFavorite(context, entry.id)
-                        render()
-                    })
-                    row.addView(actionText("Sao chép") { copyName(entry.value) })
-                    list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
-                }
-            }
-            scroll.addView(list)
-            listScrollView = scroll
-            panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(238)))
-            panel.addView(TextView(context).apply {
-                text = "${filtered.size} mục · Chạm Sao chép để đưa nội dung vào clipboard"
-                textSize = 11f
-                setTextColor(secondary)
-                setPadding(dp(2), dp(7), dp(2), 0)
-            })
-            val autoHideEnabled = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
-                .getBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, false)
-            val autoHideSeconds = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
-                .getInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, 30).coerceAtLeast(0)
-            val settingsRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-            settingsRow.addView(actionText(if (autoHideEnabled) "Tự ẩn: Bật" else "Tự ẩn: Tắt") {
-                val store = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
-                store.edit().putBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, !autoHideEnabled).apply()
-                render()
-            }, LinearLayout.LayoutParams(0, dp(38), 1f))
-            settingsRow.addView(actionText(if (autoHideSeconds == 0) "Không tự ẩn" else "Sau ${autoHideSeconds}s") {
-                val choices = listOf(15, 30, 60, 120, 300, 600, 1800, 3600, 0)
-                val next = choices[(choices.indexOf(autoHideSeconds).coerceAtLeast(-1) + 1) % choices.size]
-                context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE).edit()
-                    .putInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, next).apply()
-                render()
-            }, LinearLayout.LayoutParams(0, dp(38), 1f))
-            val allowDuplicates = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
-                .getBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, false)
-            panel.addView(actionText(if (allowDuplicates) "Lưu nội dung trùng: Bật" else "Lưu nội dung trùng: Tắt") {
-                context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE).edit()
-                    .putBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, !allowDuplicates).apply()
-                render()
-            }, LinearLayout.LayoutParams(-1, dp(38)))
-            panel.addView(settingsRow)
+            if (chunk.size == 1) row.addView(View(context), LinearLayout.LayoutParams(0, dp(44), 1f))
+            menu.addView(row)
         }
+        menu.addView(actionText("Mở ứng dụng chính") { openMainActivity() }, LinearLayout.LayoutParams(-1, dp(42)))
+        menuContainer = menu
+        panel.addView(menu)
 
-        val width = if (expanded) (context.resources.displayMetrics.widthPixels - dp(28)).coerceAtMost(dp(420)) else dp(292)
-        val height = if (expanded) dp(480) else WindowManager.LayoutParams.WRAP_CONTENT
-        val positionPrefs = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
-        val lp = params ?: WindowManager.LayoutParams(
-            width, height,
+        val expandedBody = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        expandedBody.addView(TextView(context).apply {
+            text = "Chọn nhóm hoặc bộ lọc bên dưới. Tìm kiếm bằng bàn phím chỉ mở trong ứng dụng chính."
+            textSize = 12f
+            setTextColor(secondary)
+            setPadding(dp(2), dp(4), dp(2), dp(7))
+        })
+        expandedBody.addView(actionText("Tìm kiếm trong ứng dụng chính") { openMainActivity() },
+            LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
+
+        val filterScroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
+        val filters = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        filterStrip = filters
+        filterScroll.addView(filters)
+        expandedBody.addView(filterScroll)
+        buildFilterButtons()
+
+        val scroll = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = true
+            setOnTouchListener { _, event ->
+                if (event.action == MotionEvent.ACTION_DOWN) noteInteraction()
+                false
+            }
+        }
+        val entries = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        listContainer = entries
+        listScroll = scroll
+        scroll.addView(entries)
+        expandedBody.addView(scroll, LinearLayout.LayoutParams(-1, dp(238)))
+
+        countLabel = TextView(context).apply {
+            textSize = 11f
+            setTextColor(secondary)
+            setPadding(dp(2), dp(7), dp(2), 0)
+        }
+        expandedBody.addView(countLabel)
+
+        val settings = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
+        val settingsRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        autoHideButton = actionText("") {
+            val enabled = settings.getBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, false)
+            settings.edit().putBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, !enabled).apply()
+            refreshSettingsLabels()
+            actionFeedback(if (enabled) "Đã tắt tự ẩn Quick Panel." else "Đã bật tự ẩn Quick Panel.")
+            noteInteraction()
+        }
+        autoHideTimeButton = actionText("") {
+            val current = settings.getInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, 30).coerceAtLeast(0)
+            val choices = listOf(15, 30, 60, 120, 300, 600, 1800, 3600, 0)
+            val index = choices.indexOf(current)
+            val next = choices[(index + 1) % choices.size]
+            settings.edit().putInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, next).apply()
+            refreshSettingsLabels()
+            actionFeedback(if (next == 0) "Quick Panel sẽ không tự ẩn." else "Đã đổi thời gian tự ẩn thành ${next} giây.")
+            noteInteraction()
+        }
+        settingsRow.addView(autoHideButton, LinearLayout.LayoutParams(0, dp(38), 1f))
+        settingsRow.addView(autoHideTimeButton, LinearLayout.LayoutParams(0, dp(38), 1f))
+        expandedBody.addView(settingsRow)
+        duplicateButton = actionText("") {
+            val enabled = settings.getBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, false)
+            settings.edit().putBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, !enabled).apply()
+            refreshSettingsLabels()
+            actionFeedback(if (enabled) "Đã tắt lưu tên trùng." else "Đã bật lưu tên trùng.")
+            noteInteraction()
+        }
+        expandedBody.addView(duplicateButton, LinearLayout.LayoutParams(-1, dp(38)))
+        expandedBody.visibility = View.GONE
+        expandedContainer = expandedBody
+        panel.addView(expandedBody)
+
+        val width = dp(292)
+        val lp = WindowManager.LayoutParams(
+            width, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -367,26 +299,133 @@ class QuickPanelOverlay(
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = positionPrefs.getInt(BubbleService.KEY_QUICK_PANEL_X,
-                ((context.resources.displayMetrics.widthPixels - width) / 2).coerceAtLeast(0))
-            y = positionPrefs.getInt(BubbleService.KEY_QUICK_PANEL_Y, dp(72))
+            x = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
+                .getInt(BubbleService.KEY_QUICK_PANEL_X, ((context.resources.displayMetrics.widthPixels - width) / 2).coerceAtLeast(0))
+            y = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
+                .getInt(BubbleService.KEY_QUICK_PANEL_Y, dp(72))
         }
-        lp.width = width
-        lp.height = height
-        lp.x = lp.x.coerceIn(0, (context.resources.displayMetrics.widthPixels - width).coerceAtLeast(0))
-        lp.y = lp.y.coerceIn(0, (context.resources.displayMetrics.heightPixels - height).coerceAtLeast(0))
         params = lp
         try {
-            if (panel.parent == null) windowManager.addView(panel, lp)
-            else windowManager.updateViewLayout(panel, lp)
-            listScrollView?.let { scroll -> scroll.post { scroll.scrollTo(0, savedListScrollY) } }
-            filterScrollView?.let { scroll -> scroll.post { scroll.scrollTo(savedFilterScrollX, 0) } }
-            scheduleAutoHide()
-        } catch (_: Exception) {
-            // If the window was never attached, clear the cached root so a later show() can retry.
-            if (panel.parent == null) root = null
-            Toast.makeText(context, "Không thể cập nhật cửa sổ ICB. Hãy kiểm tra quyền hiển thị trên ứng dụng khác.", Toast.LENGTH_LONG).show()
+            windowManager.addView(panel, lp)
+        } catch (e: Exception) {
+            root = null
+            Toast.makeText(context, "Không thể hiển thị cửa sổ ICB. Hãy kiểm tra quyền hiển thị trên ứng dụng khác.", Toast.LENGTH_SHORT).show()
+            throw e
         }
+        refreshSettingsLabels()
+    }
+
+    private fun buildFilterButtons() {
+        val target = filterStrip ?: return
+        target.removeAllViews()
+        filterButtons.clear()
+        val choices = mutableListOf<Triple<String, String, String?>>(
+            Triple("Tất cả", FILTER_ALL, null),
+            Triple("Yêu thích", FILTER_FAVORITES, null),
+            Triple("Gần đây", FILTER_RECENT, null)
+        )
+        Store.getGroups(context).forEach { group -> choices += Triple(group.name, FILTER_GROUP, group.id) }
+        choices.forEach { (label, value, groupId) ->
+            val button = actionText(label) { setFilter(value, groupId) }
+            filterButtons += Triple(button, value, groupId)
+            target.addView(button, LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(5) })
+        }
+        updateFilterButtonStyles()
+    }
+
+    private fun setFilter(value: String, groupId: String?) {
+        filter = value
+        selectedGroupId = groupId
+        updateFilterButtonStyles()
+        refreshEntries()
+        noteInteraction()
+    }
+
+    private fun updateFilterButtonStyles() {
+        filterButtons.forEach { (button, value, groupId) ->
+            val selected = value == filter && (value != FILTER_GROUP || groupId == selectedGroupId)
+            button.background = rounded(if (selected) accent else secondarySurface, dp(10))
+            button.setTextColor(if (selected) Color.WHITE else primary)
+        }
+    }
+
+    private fun refreshEntries() {
+        val target = listContainer ?: return
+        val previousY = listScroll?.scrollY ?: 0
+        target.removeAllViews()
+        val entries = Store.getEntries(context)
+        val recentValues = Store.getRecent(context).asReversed().map { it.value }.distinct()
+        val filtered = when (filter) {
+            FILTER_NONE -> emptyList()
+            FILTER_FAVORITES -> entries.filter { it.favorite }
+            FILTER_RECENT -> entries.filter { it.value in recentValues }.sortedBy { recentValues.indexOf(it.value) }
+            FILTER_GROUP -> entries.filter { it.groupId == selectedGroupId }
+            else -> entries
+        }
+        if (filtered.isEmpty()) {
+            target.addView(TextView(context).apply {
+                text = if (filter == FILTER_NONE) "Chọn danh mục ở phía trên để xem tên." else "Danh mục này chưa có tên."
+                setTextColor(secondary)
+                textSize = 13f
+                setPadding(dp(8), dp(18), dp(8), dp(18))
+            })
+        } else {
+            filtered.take(80).forEach { entry ->
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(8), dp(5), dp(4), dp(5))
+                    background = rounded(secondarySurface, dp(10))
+                }
+                val nameColumn = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+                nameColumn.addView(TextView(context).apply {
+                    text = entry.value
+                    textSize = 14f
+                    setTextColor(primary)
+                    maxLines = 1
+                })
+                if (entry.note.isNotEmpty()) nameColumn.addView(TextView(context).apply {
+                    text = entry.note
+                    textSize = 11f
+                    setTextColor(secondary)
+                    maxLines = 1
+                })
+                row.addView(nameColumn, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(actionText(if (entry.favorite) "★" else "☆") {
+                    Store.toggleFavorite(context, entry.id)
+                    refreshEntries()
+                })
+                row.addView(actionText("Sao chép") { copyName(entry.value) })
+                target.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
+            }
+        }
+        countLabel?.text = "${filtered.size} mục trong danh mục"
+        listScroll?.post { listScroll?.scrollTo(0, previousY) }
+    }
+
+    private fun refreshSettingsLabels() {
+        val settings = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
+        autoHideButton?.text = if (settings.getBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, false)) "Tự ẩn: Bật" else "Tự ẩn: Tắt"
+        val seconds = settings.getInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, 30).coerceAtLeast(0)
+        autoHideTimeButton?.text = if (seconds == 0) "Không tự ẩn" else "Sau ${seconds}s"
+        duplicateButton?.text = if (settings.getBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, false)) "Lưu tên trùng: Bật" else "Lưu tên trùng: Tắt"
+    }
+
+    private fun setExpanded(value: Boolean, updateWindow: Boolean = true) {
+        expanded = value
+        menuContainer?.visibility = if (value) View.GONE else View.VISIBLE
+        expandedContainer?.visibility = if (value) View.VISIBLE else View.GONE
+        expandButton?.text = if (value) "Thu nhỏ" else "Mở rộng"
+        val lp = params
+        val panel = root
+        if (updateWindow && lp != null && panel != null && panel.parent != null) {
+            val width = if (value) (context.resources.displayMetrics.widthPixels - dp(28)).coerceAtMost(dp(420)) else dp(292)
+            lp.width = width
+            lp.height = if (value) dp(480) else WindowManager.LayoutParams.WRAP_CONTENT
+            lp.x = lp.x.coerceIn(0, (context.resources.displayMetrics.widthPixels - width).coerceAtLeast(0))
+            try { windowManager.updateViewLayout(panel, lp) } catch (_: Exception) {}
+        }
+        noteInteraction()
     }
 
     private fun noteInteraction() {
@@ -402,13 +441,23 @@ class QuickPanelOverlay(
         if (seconds > 0) panelHandler.postDelayed(autoHideRunnable, seconds * 1000L)
     }
 
+    private fun actionFeedback(message: String) {
+        val settings = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
+        val mode = settings.getString(BubbleService.KEY_FEEDBACK_MODE, BubbleService.FEEDBACK_BOTH)
+            ?: BubbleService.FEEDBACK_BOTH
+        if (mode == BubbleService.FEEDBACK_BOTH || mode == BubbleService.FEEDBACK_LED) {
+            context.sendBroadcast(Intent(BubbleService.ACTION_LED_FEEDBACK).setPackage(context.packageName))
+        }
+        if (mode == BubbleService.FEEDBACK_BOTH || mode == BubbleService.FEEDBACK_TEXT) {
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun openMainActivity() {
         dismiss()
         try {
-            context.startActivity(
-                Intent(context, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            )
+            context.startActivity(Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         } catch (_: Exception) {
             Toast.makeText(context, "Không thể mở ứng dụng chính.", Toast.LENGTH_SHORT).show()
         }
@@ -417,12 +466,10 @@ class QuickPanelOverlay(
     private fun copyName(value: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("ICB", value))
-        Toast.makeText(context, "Đã sao chép tên", Toast.LENGTH_SHORT).show()
-        context.sendBroadcast(
-            android.content.Intent(BubbleService.ACTION_CAPTURE_RESULT)
-                .setPackage(context.packageName)
-                .putExtra(BubbleService.EXTRA_CAPTURE_STATUS, BubbleService.STATUS_COPIED)
-        )
+        context.sendBroadcast(Intent(BubbleService.ACTION_CAPTURE_RESULT)
+            .setPackage(context.packageName)
+            .putExtra(BubbleService.EXTRA_CAPTURE_STATUS, BubbleService.STATUS_COPIED))
+        noteInteraction()
     }
 
     private fun actionText(label: String, action: () -> Unit): TextView =
@@ -444,6 +491,7 @@ class QuickPanelOverlay(
     }
 
     companion object {
+        private const val FILTER_NONE = "none"
         private const val FILTER_ALL = "all"
         private const val FILTER_FAVORITES = "favorites"
         private const val FILTER_RECENT = "recent"

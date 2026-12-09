@@ -102,6 +102,11 @@ class MainActivity : Activity() {
         if (!isDarkTheme()) return lightColor
         return when (lightColor) {
             0xFFFFFFFF.toInt() -> 0xFF111923.toInt()
+            0xFF000000.toInt() -> 0xFFF2F4F7.toInt()
+            0xFF202938.toInt() -> 0xFFE7EDF5.toInt()
+            0xFF7657D6.toInt() -> 0xFFB8A5FF.toInt()
+            0xFF168C8C.toInt() -> 0xFF55C6C6.toInt()
+            0xFF356AE6.toInt() -> 0xFF8AB4F8.toInt()
             0xFF182235.toInt() -> 0xFFF2F4F7.toInt()
             0xFF667085.toInt() -> 0xFFAAB4C2.toInt()
             0xFFF3F6FB.toInt() -> 0xFF1B2635.toInt()
@@ -125,9 +130,21 @@ class MainActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (isDarkTheme()) setTheme(R.style.AppThemeDark) else setTheme(R.style.AppTheme)
         super.onCreate(savedInstanceState)
+        savedInstanceState?.let { state ->
+            activePage = state.getString(STATE_ACTIVE_PAGE, PAGE_DASHBOARD) ?: PAGE_DASHBOARD
+            state.getStringArrayList(STATE_PAGE_STACK)?.forEach { pageStack.addLast(it) }
+            selectedGroup = state.getString(STATE_SELECTED_GROUP, "all") ?: "all"
+            favoriteOnly = state.getBoolean(STATE_FAVORITE_ONLY, false)
+            statusExpanded = state.getBoolean(STATE_STATUS_EXPANDED, false)
+            historyFilter = state.getString(STATE_HISTORY_FILTER, "all") ?: "all"
+        }
         buildScreen()
-        searchBox.visibility = View.GONE
+        searchBox.visibility = if (activePage == PAGE_LIST || activePage == PAGE_GUIDE || activePage == PAGE_HISTORY) View.VISIBLE else View.GONE
+        searchBox.setText(savedInstanceState?.getString(STATE_SEARCH_TEXT, "") ?: "")
+        backButton.isEnabled = activePage != PAGE_DASHBOARD
+        backButton.alpha = if (backButton.isEnabled) 1f else 0.45f
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT,
@@ -135,10 +152,24 @@ class MainActivity : Activity() {
             )
         }
         refreshList()
+        val restoredScrollY = savedInstanceState?.getInt(STATE_LIST_SCROLL, 0) ?: 0
+        if (restoredScrollY > 0) root.post { listScroll.scrollTo(0, restoredScrollY) }
         root.post {
             showFirstRunGuide()
             if (intent.getBooleanExtra(BubbleService.EXTRA_OPEN_QUICK_PANEL, false)) showQuickActionsDialog()
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_ACTIVE_PAGE, activePage)
+        outState.putStringArrayList(STATE_PAGE_STACK, ArrayList(pageStack))
+        outState.putString(STATE_SELECTED_GROUP, selectedGroup)
+        outState.putBoolean(STATE_FAVORITE_ONLY, favoriteOnly)
+        outState.putBoolean(STATE_STATUS_EXPANDED, statusExpanded)
+        outState.putString(STATE_HISTORY_FILTER, historyFilter)
+        if (::searchBox.isInitialized) outState.putString(STATE_SEARCH_TEXT, searchBox.text.toString())
+        if (::listScroll.isInitialized) outState.putInt(STATE_LIST_SCROLL, listScroll.scrollY)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -1004,13 +1035,14 @@ class MainActivity : Activity() {
             Pair("10 • Cài đặt bóng và xử lý lỗi", "Trong Cài đặt, điều chỉnh kích thước, độ trong suốt, khóa vị trí và nhóm nhận tên mới. Nếu không thấy bóng, kiểm tra quyền Hiển thị trên ứng dụng khác và bật dịch vụ. Nếu tên không xuất hiện, kiểm tra bộ lọc nhóm, ô tìm kiếm, thẻ Mới thu thập và lịch sử. Android 10 trở lên có thể hạn chế đọc clipboard; ICB không thể đọc toàn bộ lịch sử clipboard của bàn phím."),
             Pair("11 • Bảo vệ tên ingame", "ICB giữ nguyên chữ hoa/thường, Unicode, ký hiệu và khoảng trắng ở đầu/cuối. Không tự sửa tên. Tên trùng được nhận diện bằng so sánh chính xác; khác một ký tự vẫn là tên khác. Khi cập nhật APK, không gỡ ứng dụng và không xóa dữ liệu."),
             Pair("12 • Trang tổng quan và thao tác nhanh", "Mỗi lần mở ứng dụng, Trang tổng quan hiển thị số tên, nhóm, yêu thích, thùng rác và hoạt động mới. Chạm thẻ Tổng số tên để mở danh sách; chạm Số nhóm hoặc Thùng rác để quản lý. Bảng Trạng thái & quyền nằm ngay dưới thống kê: đèn xanh là đang bật/đã cấp, đỏ là tắt/chưa cấp, vàng là quyền cần chú ý. Chạm bảng để mở chi tiết và bật/tắt ICB. Khi đang chuyển trạng thái, nút hiển thị Đang bật/Đang tắt; bạn có thể chạm lần nữa để đổi ý, không cần chờ Toast hoặc thông báo biến mất. Menu ☰ là nơi mở các màn hình đầy đủ; thanh dưới có Quay lại và Trang chính. Danh sách dùng mật độ thoáng. Nút ⚙ cho phép chọn và sắp xếp ba lối tắt: Chọn nhiều, Yêu thích, Sắp xếp; các thao tác Chuyển nhóm/Sao chép chỉ hiện khi đã chọn tên để tránh trùng chức năng. Nút Back Android hoặc Quay lại sẽ trở về màn hình trước."),
-            Pair("13 • Quick Panel trong game", "Chạm nhanh hai lần vào bubble để mở Quick Panel. Bảng không lấy focus và không gọi bàn phím; thao tác lọc Tất cả/Yêu thích/Gần đây/Nhóm, xem tên, chạm Sao chép hoặc bật/tắt tùy chọn đều ở ngay cửa sổ nổi. Vuốt từ mép trái của bảng sang phải để thu nhỏ hoặc đóng theo trạng thái. Nút Thu nhỏ/Mở rộng và × ở đầu bảng điều khiển kích thước/đóng bảng. Kéo thanh tiêu đề để di chuyển. Nếu cần tìm kiếm bằng bàn phím, chọn Tìm kiếm trong ứng dụng chính; thao tác này sẽ rời game và có thể khiến game tải lại tùy thiết bị."),
+            Pair("13 • Quick Panel trong game", "Chạm nhanh hai lần vào bubble để mở Quick Panel. Màn hình đầu là danh mục gọn: Tất cả tên, Yêu thích, Gần đây và từng nhóm; chọn đúng danh mục trước khi xem danh sách. Khi mở rộng, bộ lọc vẫn nằm cố định phía trên danh sách. Đổi danh mục chỉ cập nhật các dòng tên, không dựng lại toàn bộ cửa sổ. Bảng không lấy focus và không gọi bàn phím. Nút Mở rộng/Thu nhỏ thay đổi kích thước; × đóng bảng. Kéo thanh tiêu đề để di chuyển. Nếu cần tìm kiếm bằng bàn phím, chọn Tìm kiếm trong ứng dụng chính; thao tác này sẽ rời game và có thể khiến game tải lại tùy thiết bị."),
             Pair("14 • Phân biệt thu gọn, ẩn và tắt hẳn", "Thu gọn: bubble nhỏ sát cạnh nhưng ICB vẫn chạy. Ẩn: bubble biến mất, dịch vụ vẫn chạy và để lại tay nắm nhỏ sát cạnh; chạm tay nắm để hiện lại ngay trong game. Tắt hẳn: kéo bubble vào vùng X đỏ ở cạnh dưới; dịch vụ dừng, không còn bubble hoặc tay nắm, không chạy nền. Muốn dùng lại sau khi tắt hẳn, mở ứng dụng ICB và bật lại trong Trạng thái & quyền. Không nhầm nút ẩn với lệnh tắt."),
             Pair("15 • Tay nắm gọi lại và vị trí", "Mặc định tay nắm tự nằm cùng phía với bubble ngay trước khi ẩn: bubble ở nửa trái thì tay nắm bên trái, nửa phải thì bên phải; nếu đúng giữa màn hình thì ưu tiên bên phải. Trong Cài đặt có thể đổi chế độ sang luôn trái hoặc luôn phải. Có thể chỉnh độ rõ, độ rộng, chiều cao, bo góc, ký hiệu, cỡ ký hiệu, màu nền và màu chữ để tránh che nút game; tay nắm không lấy focus. Nếu không thấy tay nắm, kiểm tra quyền Hiển thị trên ứng dụng khác và bảo đảm ICB đang ở trạng thái Ẩn chứ không phải Tắt hẳn."),
             Pair("16 • Tự thu gọn, làm mờ và tự ẩn", "Ba bộ đếm độc lập: tự thu gọn chỉ đổi bubble sang dạng nhỏ; tự làm mờ giảm độ rõ nhưng bubble vẫn chạm được; tự ẩn giấu bubble và giữ tay nắm gọi lại. Có thể bật/tắt từng chức năng, đặt thời gian riêng hoặc chọn Không giới hạn. Chạm hoặc kéo bubble sẽ hủy bộ đếm đang chờ và khôi phục độ rõ hoạt động. Chạm tay nắm sẽ hiện lại bubble với độ rõ hoạt động đã cài."),
             Pair("17 • Tốc độ thao tác và phản hồi", "ICB dùng cửa sổ nhận diện chạm đôi để phân biệt chạm đơn với mở Quick Panel, vì vậy chạm đơn có thể có một khoảng chờ ngắn trước khi đọc clipboard. Mặc định 220 ms; vào ☰ > Cài đặt bóng và nhóm nhận > Tốc độ phản hồi cử chỉ để chọn 150–400 ms. Khuyến nghị 220 ms; chọn 180–200 ms nếu ưu tiên nhanh, hoặc 250–320 ms nếu hay chạm nhầm mở Quick Panel. Nếu thấy thao tác chậm, kiểm tra chế độ tiết kiệm pin, quyền hiển thị nổi và tình trạng game. ICB không nên chặn thao tác trong lúc thông báo hiện; trạng thái bật/tắt được cập nhật theo xác nhận dịch vụ. Nếu Android chặn clipboard khi game giữ focus, phản hồi đúng là Không thể truy cập, không phải đã lưu."),
             Pair("18 • Cá nhân hóa và hồ sơ", "Các thiết lập bubble, Quick Panel, màu sắc, độ rõ, thời gian tự động và tay nắm được lưu riêng. Hồ sơ Chơi game/Quản lý/Ban đêm là cấu hình gợi ý, không khóa các mục khác; bạn có thể chỉnh tiếp và lưu hồ sơ cá nhân. Chế độ vị trí tay nắm gồm Tự theo bubble, Cạnh trái và Cạnh phải. Hãy kiểm tra lại các thiết lập sau khi đổi hồ sơ vì hồ sơ sẽ áp dụng các giá trị đã lưu."),
-            Pair("19 • Xử lý nhanh khi có lỗi", "Bubble không xuất hiện: kiểm tra quyền overlay và trạng thái dịch vụ. Quick Panel bị mất: chạm đôi bubble để mở lại. Không lưu được tên: xem màu LED và lịch sử để phân biệt clipboard trống, Android không cho truy cập, tên trùng hoặc lỗi lưu. Không thấy tay nắm: xác nhận đang Ẩn, không phải Tắt hẳn. Nếu game bị tải lại khi mở ứng dụng chính, đó là hành vi quản lý bộ nhớ của thiết bị/game; hãy ưu tiên thao tác trong Quick Panel không focus.")
+            Pair("19 • Xử lý nhanh khi có lỗi", "Bubble không xuất hiện: kiểm tra quyền overlay và trạng thái dịch vụ. Quick Panel bị mất: chạm đôi bubble để mở lại. Không lưu được tên: xem màu LED và lịch sử để phân biệt clipboard trống, Android không cho truy cập, tên trùng hoặc lỗi lưu. Không thấy tay nắm: xác nhận đang Ẩn, không phải Tắt hẳn. Nếu game bị tải lại khi mở ứng dụng chính, đó là hành vi quản lý bộ nhớ của thiết bị/game; hãy ưu tiên thao tác trong Quick Panel không focus."),
+            Pair("20 • Kiểu phản hồi thao tác", "Vào Cài đặt bóng và nhóm nhận > Phản hồi thao tác để chọn Đèn LED + thông báo chữ, Chỉ đèn LED, Chỉ thông báo chữ hoặc Tắt phản hồi. Thông báo chữ dùng Toast ngắn, không phải hộp thoại chặn thao tác; bạn có thể tiếp tục chạm ngay. Phản hồi khi thu thập cho biết đã lưu, tên trùng, clipboard trống hay Android không cho phép truy cập. Nếu game vẫn giữ focus, Android 10 trở lên có thể chặn ICB đọc clipboard; bật thông báo chữ chỉ giúp giải thích trạng thái, không vượt qua giới hạn hệ điều hành.")
         )
         val query = searchBox.text.toString()
         val visible = lessons.filter { query.isEmpty() || (it.first + " " + it.second).contains(query, ignoreCase = true) }
@@ -1217,6 +1249,7 @@ class MainActivity : Activity() {
             row.addView(TextView(this).apply {
                 text = "${group.name}  ($count)  ›"
                 textSize = 16f
+                setTextColor(themeColor(0xFF182235.toInt()))
                 setPadding(dp(4), dp(12), dp(4), dp(12))
                 setOnClickListener { selectedGroup = group.id; favoriteOnly = false; searchBox.setText(""); showPage(PAGE_LIST) }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -1504,7 +1537,7 @@ class MainActivity : Activity() {
             listContainer.addView(TextView(this).apply {
                 text = title
                 textSize = 13f
-                setTextColor(themeColor(themeColor(0xFF245B8F.toInt())))
+                setTextColor(themeColor(0xFF245B8F.toInt()))
                 setPadding(0, dp(18), 0, dp(6))
             })
         }
@@ -1512,7 +1545,7 @@ class MainActivity : Activity() {
             listContainer.addView(TextView(this).apply {
                 text = message
                 textSize = 12f
-                setTextColor(themeColor(themeColor(0xFF667085.toInt())))
+                setTextColor(themeColor(0xFF667085.toInt()))
                 setPadding(dp(2), dp(3), dp(2), dp(6))
             })
         }
@@ -1520,7 +1553,7 @@ class MainActivity : Activity() {
         listContainer.addView(TextView(this).apply {
             text = "Giao diện & bong bóng nổi"
             textSize = 19f
-            setTextColor(themeColor(themeColor(0xFF182235.toInt())))
+            setTextColor(themeColor(0xFF182235.toInt()))
             setPadding(0, dp(10), 0, dp(8))
         })
 
@@ -1650,7 +1683,25 @@ class MainActivity : Activity() {
             isChecked = settings.getBoolean(BubbleService.KEY_LED_ENABLED, true)
         }
         listContainer.addView(ledEnabled)
-        info("Đèn LED trạng thái độc lập với màu nền: xanh lá = đã lưu, vàng = trùng, đỏ = thất bại, xanh dương = chờ/sẵn sàng.")
+        info("Đèn LED trạng thái độc lập với màu nền: xanh lá = đã lưu, vàng = trùng, đỏ = lỗi lưu, xanh dương = Android chưa cho phép truy cập clipboard hoặc đang chờ.")
+
+        section("PHẢN HỒI THAO TÁC")
+        val feedbackMode = settings.getString(BubbleService.KEY_FEEDBACK_MODE, BubbleService.FEEDBACK_BOTH)
+            ?: BubbleService.FEEDBACK_BOTH
+        val feedbackLabels = arrayOf("Đèn LED + thông báo chữ", "Chỉ đèn LED", "Chỉ thông báo chữ", "Tắt phản hồi")
+        val feedbackValues = arrayOf(BubbleService.FEEDBACK_BOTH, BubbleService.FEEDBACK_LED,
+            BubbleService.FEEDBACK_TEXT, BubbleService.FEEDBACK_NONE)
+        val feedbackLabel = feedbackLabels.getOrNull(feedbackValues.indexOf(feedbackMode)) ?: feedbackLabels[0]
+        listContainer.addView(actionButton("Kiểu phản hồi: $feedbackLabel") {
+            AlertDialog.Builder(this).setTitle("Chọn cách phản hồi thao tác")
+                .setSingleChoiceItems(feedbackLabels, feedbackValues.indexOf(feedbackMode).coerceAtLeast(0)) { dialog, which ->
+                    settings.edit().putString(BubbleService.KEY_FEEDBACK_MODE, feedbackValues[which]).apply()
+                    dialog.dismiss()
+                    toast("Đã đổi kiểu phản hồi.")
+                    refreshList()
+                }.setNegativeButton("Hủy", null).show()
+        })
+        info("Thông báo chữ dùng Toast ngắn, không phải hộp thoại khóa thao tác. Bạn có thể tiếp tục chạm và thao tác ngay; chế độ chỉ LED sẽ không hiện thông báo chữ.")
 
         section("BẢNG TÁC VỤ NHANH")
         val quickPanelAutoHide = CheckBox(this).apply {
@@ -1874,7 +1925,7 @@ class MainActivity : Activity() {
         info("Hồ sơ mẫu là điểm bắt đầu, không khóa cài đặt. Có thể chỉnh từng mục rồi lưu nhiều hồ sơ cá nhân; hồ sơ chỉ chứa thiết lập, không chứa danh sách tên hay lịch sử.")
 
         section("KÍCH THƯỚC & ĐỘ TRONG SUỐT")
-        val sizeLabel = TextView(this).apply { text = "Kích thước: $sizeValue dp"; setTextColor(themeColor(themeColor(0xFF182235.toInt()))) }
+        val sizeLabel = TextView(this).apply { text = "Kích thước: $sizeValue dp"; setTextColor(themeColor(0xFF182235.toInt())) }
         listContainer.addView(sizeLabel)
         val sizeBar = SeekBar(this).apply {
             max = 38
@@ -1888,7 +1939,7 @@ class MainActivity : Activity() {
             })
         }
         listContainer.addView(sizeBar)
-        val opacityLabel = TextView(this).apply { text = "Độ trong suốt: $opacityValue%"; setTextColor(themeColor(themeColor(0xFF182235.toInt()))) }
+        val opacityLabel = TextView(this).apply { text = "Độ trong suốt: $opacityValue%"; setTextColor(themeColor(0xFF182235.toInt())) }
         listContainer.addView(opacityLabel)
         val opacityBar = SeekBar(this).apply {
             max = 70
@@ -2475,9 +2526,27 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    private fun toast(message: String) {
+        val mode = getSharedPreferences(BubbleService.BUBBLE_PREFS, MODE_PRIVATE)
+            .getString(BubbleService.KEY_FEEDBACK_MODE, BubbleService.FEEDBACK_BOTH)
+            ?: BubbleService.FEEDBACK_BOTH
+        if (mode == BubbleService.FEEDBACK_BOTH || mode == BubbleService.FEEDBACK_LED) {
+            sendBroadcast(Intent(BubbleService.ACTION_LED_FEEDBACK).setPackage(packageName))
+        }
+        if (mode == BubbleService.FEEDBACK_BOTH || mode == BubbleService.FEEDBACK_TEXT) {
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     companion object {
+        private const val STATE_ACTIVE_PAGE = "icb_state_active_page"
+        private const val STATE_PAGE_STACK = "icb_state_page_stack"
+        private const val STATE_SELECTED_GROUP = "icb_state_selected_group"
+        private const val STATE_FAVORITE_ONLY = "icb_state_favorite_only"
+        private const val STATE_STATUS_EXPANDED = "icb_state_status_expanded"
+        private const val STATE_HISTORY_FILTER = "icb_state_history_filter"
+        private const val STATE_SEARCH_TEXT = "icb_state_search_text"
+        private const val STATE_LIST_SCROLL = "icb_state_list_scroll"
         private const val PAGE_DASHBOARD = "dashboard"
     private const val PAGE_LIST = "list"
         private const val PAGE_GROUPS = "groups"
