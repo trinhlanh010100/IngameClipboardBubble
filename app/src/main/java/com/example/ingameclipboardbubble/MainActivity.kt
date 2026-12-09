@@ -152,6 +152,8 @@ class MainActivity : Activity() {
             )
         }
         refreshList()
+        val restoredScrollY = savedInstanceState?.getInt(STATE_LIST_SCROLL, 0) ?: 0
+        if (restoredScrollY > 0) root.post { listScroll.scrollTo(0, restoredScrollY) }
         root.post {
             showFirstRunGuide()
             if (intent.getBooleanExtra(BubbleService.EXTRA_OPEN_QUICK_PANEL, false)) showQuickActionsDialog()
@@ -166,6 +168,7 @@ class MainActivity : Activity() {
         outState.putBoolean(STATE_STATUS_EXPANDED, statusExpanded)
         outState.putString(STATE_HISTORY_FILTER, historyFilter)
         if (::searchBox.isInitialized) outState.putString(STATE_SEARCH_TEXT, searchBox.text.toString())
+        if (::listScroll.isInitialized) outState.putInt(STATE_LIST_SCROLL, listScroll.scrollY)
         super.onSaveInstanceState(outState)
     }
 
@@ -2543,6 +2546,7 @@ class MainActivity : Activity() {
         private const val STATE_STATUS_EXPANDED = "icb_state_status_expanded"
         private const val STATE_HISTORY_FILTER = "icb_state_history_filter"
         private const val STATE_SEARCH_TEXT = "icb_state_search_text"
+        private const val STATE_LIST_SCROLL = "icb_state_list_scroll"
         private const val PAGE_DASHBOARD = "dashboard"
     private const val PAGE_LIST = "list"
         private const val PAGE_GROUPS = "groups"
