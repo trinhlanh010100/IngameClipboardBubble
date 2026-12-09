@@ -1766,7 +1766,51 @@ class MainActivity : Activity() {
             sendSettingsChanged()
             refreshList()
         })
-        info("Độ sáng bubble khi hoạt động và độ mờ khi chờ được lưu riêng. Tay nắm cũng có thể chỉnh độ rõ, kích thước và cạnh hiển thị.")
+        val handleHeight = settings.getInt(BubbleService.KEY_EDGE_HANDLE_HEIGHT, 76).coerceIn(40, 140)
+        val handleHeightLabel = TextView(this).apply { text = "Chiều cao tay nắm: $handleHeight dp"; setTextColor(themeColor(0xFF182235.toInt())) }
+        listContainer.addView(handleHeightLabel)
+        listContainer.addView(SeekBar(this).apply {
+            max = 100; progress = handleHeight - 40
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { handleHeightLabel.text = "Chiều cao tay nắm: ${progress + 40} dp" }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) { settings.edit().putInt(BubbleService.KEY_EDGE_HANDLE_HEIGHT, (seekBar?.progress ?: 36) + 40).apply(); sendSettingsChanged() }
+            })
+        })
+        val handleRadius = settings.getInt(BubbleService.KEY_EDGE_HANDLE_RADIUS, 14).coerceIn(4, 28)
+        val handleRadiusLabel = TextView(this).apply { text = "Bo góc tay nắm: $handleRadius dp"; setTextColor(themeColor(0xFF182235.toInt())) }
+        listContainer.addView(handleRadiusLabel)
+        listContainer.addView(SeekBar(this).apply {
+            max = 24; progress = handleRadius - 4
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { handleRadiusLabel.text = "Bo góc tay nắm: ${progress + 4} dp" }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) { settings.edit().putInt(BubbleService.KEY_EDGE_HANDLE_RADIUS, (seekBar?.progress ?: 10) + 4).apply(); sendSettingsChanged() }
+            })
+        })
+        val handleTextSize = settings.getInt(BubbleService.KEY_EDGE_HANDLE_TEXT_SIZE, 16).coerceIn(12, 24)
+        val handleTextSizeLabel = TextView(this).apply { text = "Cỡ ký hiệu: $handleTextSize sp"; setTextColor(themeColor(0xFF182235.toInt())) }
+        listContainer.addView(handleTextSizeLabel)
+        listContainer.addView(SeekBar(this).apply {
+            max = 12; progress = handleTextSize - 12
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { handleTextSizeLabel.text = "Cỡ ký hiệu: ${progress + 12} sp" }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) { settings.edit().putInt(BubbleService.KEY_EDGE_HANDLE_TEXT_SIZE, (seekBar?.progress ?: 4) + 12).apply(); sendSettingsChanged() }
+            })
+        })
+        listContainer.addView(actionButton("Ký hiệu tay nắm: " + (settings.getString(BubbleService.KEY_EDGE_HANDLE_LABEL, "‹") ?: "‹")) {
+            val input = EditText(this).apply { setText(settings.getString(BubbleService.KEY_EDGE_HANDLE_LABEL, "‹") ?: "‹"); hint = "1–4 ký tự" }
+            AlertDialog.Builder(this).setTitle("Ký hiệu gọi lại").setView(input)
+                .setNegativeButton("Hủy", null).setPositiveButton("Lưu") { _, _ ->
+                    val value = input.text.toString()
+                    if (value.isBlank() || value.length > 4) toast("Ký hiệu cần từ 1 đến 4 ký tự.")
+                    else { settings.edit().putString(BubbleService.KEY_EDGE_HANDLE_LABEL, value).apply(); sendSettingsChanged(); refreshList() }
+                }.show()
+        })
+        listContainer.addView(actionButton("Màu nền tay nắm") { editHandleColor("Màu nền tay nắm", BubbleService.KEY_EDGE_HANDLE_COLOR) })
+        listContainer.addView(actionButton("Màu ký hiệu tay nắm") { editHandleColor("Màu ký hiệu tay nắm", BubbleService.KEY_EDGE_HANDLE_TEXT_COLOR) })
+        info("Độ sáng bubble khi hoạt động và độ mờ khi chờ được lưu riêng. Tay nắm có thể chỉnh vị trí, độ rõ, độ rộng, chiều cao, bo góc, ký hiệu, cỡ chữ và màu sắc.")
         info("Tự làm mờ, tự ẩn và tự thu gọn hoạt động độc lập. Chạm/kéo bubble sẽ khôi phục độ hiển thị hoạt động.")
         
         section("HỒ SƠ SỬ DỤNG NHANH")
@@ -1918,6 +1962,21 @@ class MainActivity : Activity() {
         seconds % 3600 == 0 -> "${seconds / 3600} giờ"
         seconds % 60 == 0 -> "${seconds / 60} phút"
         else -> "$seconds giây"
+    }
+
+    private fun editHandleColor(title: String, key: String) {
+        val current = getSharedPreferences(BubbleService.BUBBLE_PREFS, MODE_PRIVATE).getInt(
+            key, if (key == BubbleService.KEY_EDGE_HANDLE_COLOR) 0xCC26364A.toInt() else android.graphics.Color.WHITE
+        )
+        val input = EditText(this).apply { hint = "#RRGGBB hoặc #AARRGGBB"; setText(String.format("#%08X", current)) }
+        AlertDialog.Builder(this).setTitle(title).setMessage("Nhập mã màu HEX. Có thể dùng 6 hoặc 8 ký tự sau dấu #.")
+            .setView(input).setNegativeButton("Hủy", null).setPositiveButton("Lưu") { _, _ ->
+                try {
+                    val color = android.graphics.Color.parseColor(input.text.toString().trim())
+                    getSharedPreferences(BubbleService.BUBBLE_PREFS, MODE_PRIVATE).edit().putInt(key, color).apply()
+                    sendSettingsChanged()
+                } catch (_: Exception) { toast("Mã màu không hợp lệ.") }
+            }.show()
     }
 
     private fun saveSmartDelay(seconds: Int) {
