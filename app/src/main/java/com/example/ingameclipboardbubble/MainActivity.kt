@@ -1757,6 +1757,10 @@ class MainActivity : Activity() {
                 }
             })
         })
+        if (!settings.contains(BubbleService.KEY_EDGE_HANDLE_POSITION_MODE) && settings.contains("edge_handle_right")) {
+            val legacyMode = if (settings.getBoolean("edge_handle_right", false)) "right" else "left"
+            settings.edit().putString(BubbleService.KEY_EDGE_HANDLE_POSITION_MODE, legacyMode).apply()
+        }
         val handlePositionMode = settings.getString(BubbleService.KEY_EDGE_HANDLE_POSITION_MODE, "auto") ?: "auto"
         val handlePositionLabel = when (handlePositionMode) {
             "left" -> "Cạnh trái"
