@@ -115,6 +115,7 @@ class BubbleService : Service() {
         val filter = IntentFilter().apply {
             addAction(ACTION_CAPTURE_RESULT)
             addAction(ACTION_SETTINGS_CHANGED)
+            addAction(ACTION_LED_FEEDBACK)
         }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(captureResultReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
