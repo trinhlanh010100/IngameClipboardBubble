@@ -39,6 +39,10 @@ class QuickPanelOverlay(
     private var selectedGroupId: String? = null
     private val panelHandler = Handler(Looper.getMainLooper())
     private val autoHideRunnable = Runnable { dismiss() }
+    private var listScrollView: ScrollView? = null
+    private var filterScrollView: HorizontalScrollView? = null
+    private var savedListScrollY = 0
+    private var savedFilterScrollX = 0
 
     private val dark: Boolean
         get() = when (prefs.getString(BubbleService.KEY_APP_THEME, BubbleService.THEME_LIGHT)) {
@@ -124,6 +128,11 @@ class QuickPanelOverlay(
             }
         }
         root = panel
+        // Preserve list/filter position while rebuilding children inside the same window.
+        listScrollView?.let { savedListScrollY = it.scrollY }
+        filterScrollView?.let { savedFilterScrollX = it.scrollX }
+        listScrollView = null
+        filterScrollView = null
         // Keep one WindowManager overlay alive. Rebuild only its child views so
         // filter/favorite/settings actions never remove and re-add the whole window.
         panel.removeAllViews()
@@ -254,6 +263,7 @@ class QuickPanelOverlay(
                 }, LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(5) })
             }
             filterStrip.addView(filters)
+            filterScrollView = filterStrip
             panel.addView(filterStrip)
 
             val scroll = ScrollView(context).apply {
@@ -310,6 +320,7 @@ class QuickPanelOverlay(
                 }
             }
             scroll.addView(list)
+            listScrollView = scroll
             panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(238)))
             panel.addView(TextView(context).apply {
                 text = "${filtered.size} mục · Chạm Sao chép để đưa nội dung vào clipboard"
@@ -368,6 +379,8 @@ class QuickPanelOverlay(
         try {
             if (panel.parent == null) windowManager.addView(panel, lp)
             else windowManager.updateViewLayout(panel, lp)
+            listScrollView?.post { it.scrollTo(0, savedListScrollY) }
+            filterScrollView?.post { it.scrollTo(savedFilterScrollX, 0) }
             scheduleAutoHide()
         } catch (_: Exception) {
             // If the window was never attached, clear the cached root so a later show() can retry.
