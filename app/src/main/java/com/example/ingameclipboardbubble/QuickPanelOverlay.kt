@@ -285,6 +285,7 @@ class QuickPanelOverlay(
             noteInteraction()
         }
         expandedBody.addView(duplicateButton, LinearLayout.LayoutParams(-1, dp(38)))
+        expandedBody.visibility = View.GONE
         expandedContainer = expandedBody
         panel.addView(expandedBody)
 
