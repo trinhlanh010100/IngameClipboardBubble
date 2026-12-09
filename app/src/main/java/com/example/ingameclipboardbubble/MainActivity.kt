@@ -58,6 +58,7 @@ class MainActivity : Activity() {
     private var selectionMode = false
     private var favoriteOnly = false
     private var requestedBubbleRunning: Boolean? = null
+    private var bubbleToggleButton: Button? = null
     private val serviceStateHandler = Handler(Looper.getMainLooper())
     private var serviceStateTimeout: Runnable? = null
     private val captureResultReceiver = object : BroadcastReceiver() {
@@ -923,10 +924,11 @@ class MainActivity : Activity() {
             false -> "Đang tắt… (chạm để bật lại)"
             null -> if (running) "Tắt ICB" else "Bật ICB"
         }
-        actions.addView(actionButton(toggleLabel) {
+        bubbleToggleButton = actionButton(toggleLabel) {
             val current = requestedBubbleRunning ?: isBubbleRunning()
             requestBubbleState(!current)
-        }, weightParams())
+        }
+        actions.addView(bubbleToggleButton, weightParams())
         statusDetails.addView(actions)
         if (Build.VERSION.SDK_INT >= 33) {
             statusDetails.addView(actionButton("Quản lý quyền thông báo") {
@@ -2419,6 +2421,7 @@ class MainActivity : Activity() {
 
     private fun requestBubbleState(desiredRunning: Boolean) {
         requestedBubbleRunning = desiredRunning
+        updateBubbleToggleLabel()
         if (desiredRunning) {
             if (!Settings.canDrawOverlays(this)) {
                 requestedBubbleRunning = null
@@ -2444,7 +2447,14 @@ class MainActivity : Activity() {
         }
         serviceStateTimeout = timeout
         serviceStateHandler.postDelayed(timeout, 2500L)
-        if (::statusSummary.isInitialized && ::statusDetails.isInitialized) refreshStatusPanel()
+    }
+
+    private fun updateBubbleToggleLabel() {
+        bubbleToggleButton?.text = when (requestedBubbleRunning) {
+            true -> "Đang bật… (chạm để hủy)"
+            false -> "Đang tắt… (chạm để bật lại)"
+            null -> if (isBubbleRunning()) "Tắt ICB" else "Bật ICB"
+        }
     }
 
     private fun startBubble() {
