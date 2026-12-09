@@ -1664,7 +1664,55 @@ class MainActivity : Activity() {
             sendSettingsChanged()
             toast("Đã yêu cầu hiện lại bóng nổi.")
         })
-        info("Tự làm mờ, tự ẩn và tự thu gọn hoạt động độc lập. Chạm/kéo bóng sẽ hủy bộ đếm và khôi phục độ trong suốt.")
+        section("TAY NẮM GỌI LẠI KHI ĐANG CHƠI GAME")
+        info("Khi ICB tự ẩn, một tay nắm nhỏ không lấy focus sẽ nằm sát cạnh màn hình. Chạm tay nắm để gọi bubble trở lại mà không thoát game. Kéo bubble xuống X vẫn là lệnh tắt hẳn dịch vụ.")
+        val handleOpacity = settings.getInt(BubbleService.KEY_EDGE_HANDLE_OPACITY, 45).coerceIn(10, 100)
+        val handleOpacityLabel = TextView(this).apply {
+            text = "Độ rõ tay nắm: $handleOpacity%"
+            setTextColor(themeColor(0xFF182235.toInt()))
+        }
+        listContainer.addView(handleOpacityLabel)
+        listContainer.addView(SeekBar(this).apply {
+            max = 90
+            progress = handleOpacity - 10
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    handleOpacityLabel.text = "Độ rõ tay nắm: ${progress + 10}%"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    settings.edit().putInt(BubbleService.KEY_EDGE_HANDLE_OPACITY, seekBar?.progress?.plus(10) ?: handleOpacity).apply()
+                    sendSettingsChanged()
+                }
+            })
+        })
+        val handleWidth = settings.getInt(BubbleService.KEY_EDGE_HANDLE_WIDTH, 22).coerceIn(14, 44)
+        val handleWidthLabel = TextView(this).apply {
+            text = "Độ rộng tay nắm: $handleWidth dp"
+            setTextColor(themeColor(0xFF182235.toInt()))
+        }
+        listContainer.addView(handleWidthLabel)
+        listContainer.addView(SeekBar(this).apply {
+            max = 30
+            progress = handleWidth - 14
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    handleWidthLabel.text = "Độ rộng tay nắm: ${progress + 14} dp"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    settings.edit().putInt(BubbleService.KEY_EDGE_HANDLE_WIDTH, seekBar?.progress?.plus(14) ?: handleWidth).apply()
+                    sendSettingsChanged()
+                }
+            })
+        })
+        listContainer.addView(actionButton("Vị trí tay nắm: " + if (settings.getBoolean("edge_handle_right", false)) "Cạnh phải" else "Cạnh trái") {
+            settings.edit().putBoolean("edge_handle_right", !settings.getBoolean("edge_handle_right", false)).apply()
+            sendSettingsChanged()
+            refreshList()
+        })
+        info("Độ sáng bubble khi hoạt động và độ mờ khi chờ được lưu riêng. Tay nắm cũng có thể chỉnh độ rõ, kích thước và cạnh hiển thị.")
+        info("Tự làm mờ, tự ẩn và tự thu gọn hoạt động độc lập. Chạm/kéo bubble sẽ khôi phục độ hiển thị hoạt động.")
         
         section("HỒ SƠ SỬ DỤNG NHANH")
         listContainer.addView(actionButton("Áp dụng hồ sơ: Chơi game / Quản lý / Ban đêm") {
