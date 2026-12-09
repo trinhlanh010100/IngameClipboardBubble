@@ -22,4 +22,16 @@
         <item name="android:statusBarColor">#111923</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
+
+    <!-- Transparent and focusable only while the user-triggered clipboard read runs. -->
+    <style name="CaptureTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#356AE6</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
 </resources>
