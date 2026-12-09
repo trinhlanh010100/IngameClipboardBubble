@@ -319,15 +319,16 @@ class QuickPanelOverlay(
             val autoHideEnabled = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
                 .getBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, false)
             val autoHideSeconds = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
-                .getInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, 30).coerceIn(10, 120)
+                .getInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, 30).coerceAtLeast(0)
             val settingsRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
             settingsRow.addView(actionText(if (autoHideEnabled) "Tự ẩn: Bật" else "Tự ẩn: Tắt") {
                 val store = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
                 store.edit().putBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, !autoHideEnabled).apply()
                 render()
             }, LinearLayout.LayoutParams(0, dp(38), 1f))
-            settingsRow.addView(actionText("Sau ${autoHideSeconds}s") {
-                val next = when (autoHideSeconds) { 15 -> 30; 30 -> 60; 60 -> 90; else -> 15 }
+            settingsRow.addView(actionText(if (autoHideSeconds == 0) "Không tự ẩn" else "Sau ${autoHideSeconds}s") {
+                val choices = listOf(15, 30, 60, 120, 300, 600, 1800, 3600, 0)
+                val next = choices[(choices.indexOf(autoHideSeconds).coerceAtLeast(-1) + 1) % choices.size]
                 context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE).edit()
                     .putInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, next).apply()
                 render()
@@ -381,8 +382,8 @@ class QuickPanelOverlay(
         panelHandler.removeCallbacks(autoHideRunnable)
         val settings = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
         if (!settings.getBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, false)) return
-        val seconds = settings.getInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, 30).coerceIn(10, 120)
-        panelHandler.postDelayed(autoHideRunnable, seconds * 1000L)
+        val seconds = settings.getInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, 30).coerceAtLeast(0)
+        if (seconds > 0) panelHandler.postDelayed(autoHideRunnable, seconds * 1000L)
     }
 
     private fun openMainActivity() {
