@@ -1681,6 +1681,24 @@ class MainActivity : Activity() {
         listContainer.addView(ledEnabled)
         info("Đèn LED trạng thái độc lập với màu nền: xanh lá = đã lưu, vàng = trùng, đỏ = thất bại, xanh dương = chờ/sẵn sàng.")
 
+        section("PHẢN HỒI THAO TÁC")
+        val feedbackMode = settings.getString(BubbleService.KEY_FEEDBACK_MODE, BubbleService.FEEDBACK_BOTH)
+            ?: BubbleService.FEEDBACK_BOTH
+        val feedbackLabels = arrayOf("Đèn LED + thông báo chữ", "Chỉ đèn LED", "Chỉ thông báo chữ", "Tắt phản hồi")
+        val feedbackValues = arrayOf(BubbleService.FEEDBACK_BOTH, BubbleService.FEEDBACK_LED,
+            BubbleService.FEEDBACK_TEXT, BubbleService.FEEDBACK_NONE)
+        val feedbackLabel = feedbackLabels.getOrNull(feedbackValues.indexOf(feedbackMode)) ?: feedbackLabels[0]
+        listContainer.addView(actionButton("Kiểu phản hồi: $feedbackLabel") {
+            AlertDialog.Builder(this).setTitle("Chọn cách phản hồi thao tác")
+                .setSingleChoiceItems(feedbackLabels, feedbackValues.indexOf(feedbackMode).coerceAtLeast(0)) { dialog, which ->
+                    settings.edit().putString(BubbleService.KEY_FEEDBACK_MODE, feedbackValues[which]).apply()
+                    dialog.dismiss()
+                    toast("Đã đổi kiểu phản hồi.")
+                    refreshList()
+                }.setNegativeButton("Hủy", null).show()
+        })
+        info("Thông báo chữ dùng Toast ngắn, không phải hộp thoại khóa thao tác. Bạn có thể tiếp tục chạm và thao tác ngay; chế độ chỉ LED sẽ không hiện thông báo chữ.")
+
         section("BẢNG TÁC VỤ NHANH")
         val quickPanelAutoHide = CheckBox(this).apply {
             text = "Tự ẩn Quick Panel khi không thao tác"
@@ -2504,7 +2522,17 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    private fun toast(message: String) {
+        val mode = getSharedPreferences(BubbleService.BUBBLE_PREFS, MODE_PRIVATE)
+            .getString(BubbleService.KEY_FEEDBACK_MODE, BubbleService.FEEDBACK_BOTH)
+            ?: BubbleService.FEEDBACK_BOTH
+        if (mode == BubbleService.FEEDBACK_BOTH || mode == BubbleService.FEEDBACK_LED) {
+            sendBroadcast(Intent(BubbleService.ACTION_LED_FEEDBACK).setPackage(packageName))
+        }
+        if (mode == BubbleService.FEEDBACK_BOTH || mode == BubbleService.FEEDBACK_TEXT) {
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     companion object {
         private const val STATE_ACTIVE_PAGE = "icb_state_active_page"
