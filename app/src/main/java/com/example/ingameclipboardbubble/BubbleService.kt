@@ -394,12 +394,9 @@ class BubbleService : Service() {
             .coerceIn(-halfScreen + handleHeight / 2, halfScreen - handleHeight / 2)
         // Auto mode follows the bubble's last side. An exact center tie prefers right.
         val mode = prefs.getString(KEY_EDGE_HANDLE_POSITION_MODE, "auto") ?: "auto"
-        if (mode == "auto") {
-            prefs.edit()
-                .putBoolean(KEY_EDGE_HANDLE_AUTO_RIGHT, bubbleCenterX >= screenWidth / 2)
-                .putInt(KEY_EDGE_HANDLE_Y, safeVerticalOffset)
-                .apply()
-        }
+        val handlePositionEdit = prefs.edit().putInt(KEY_EDGE_HANDLE_Y, safeVerticalOffset)
+        if (mode == "auto") handlePositionEdit.putBoolean(KEY_EDGE_HANDLE_AUTO_RIGHT, bubbleCenterX >= screenWidth / 2)
+        handlePositionEdit.apply()
         prefs.edit().putBoolean(KEY_BUBBLE_HIDDEN, true).apply()
         bubble?.visibility = View.GONE
         showEdgeHandle()
