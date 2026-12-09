@@ -261,6 +261,7 @@ class QuickPanelOverlay(
             val enabled = settings.getBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, false)
             settings.edit().putBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, !enabled).apply()
             refreshSettingsLabels()
+            actionFeedback(if (enabled) "Đã tắt tự ẩn Quick Panel." else "Đã bật tự ẩn Quick Panel.")
             noteInteraction()
         }
         autoHideTimeButton = actionText("") {
@@ -270,6 +271,7 @@ class QuickPanelOverlay(
             val next = choices[(index + 1) % choices.size]
             settings.edit().putInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, next).apply()
             refreshSettingsLabels()
+            actionFeedback(if (next == 0) "Quick Panel sẽ không tự ẩn." else "Đã đổi thời gian tự ẩn thành ${next} giây.")
             noteInteraction()
         }
         settingsRow.addView(autoHideButton, LinearLayout.LayoutParams(0, dp(38), 1f))
@@ -279,6 +281,7 @@ class QuickPanelOverlay(
             val enabled = settings.getBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, false)
             settings.edit().putBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, !enabled).apply()
             refreshSettingsLabels()
+            actionFeedback(if (enabled) "Đã tắt lưu tên trùng." else "Đã bật lưu tên trùng.")
             noteInteraction()
         }
         expandedBody.addView(duplicateButton, LinearLayout.LayoutParams(-1, dp(38)))
@@ -434,6 +437,18 @@ class QuickPanelOverlay(
         if (!settings.getBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, false)) return
         val seconds = settings.getInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, 30).coerceAtLeast(0)
         if (seconds > 0) panelHandler.postDelayed(autoHideRunnable, seconds * 1000L)
+    }
+
+    private fun actionFeedback(message: String) {
+        val settings = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
+        val mode = settings.getString(BubbleService.KEY_FEEDBACK_MODE, BubbleService.FEEDBACK_BOTH)
+            ?: BubbleService.FEEDBACK_BOTH
+        if (mode == BubbleService.FEEDBACK_BOTH || mode == BubbleService.FEEDBACK_LED) {
+            context.sendBroadcast(Intent(BubbleService.ACTION_LED_FEEDBACK).setPackage(context.packageName))
+        }
+        if (mode == BubbleService.FEEDBACK_BOTH || mode == BubbleService.FEEDBACK_TEXT) {
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun openMainActivity() {
