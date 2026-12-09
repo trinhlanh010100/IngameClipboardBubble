@@ -1683,7 +1683,7 @@ class MainActivity : Activity() {
             isChecked = settings.getBoolean(BubbleService.KEY_LED_ENABLED, true)
         }
         listContainer.addView(ledEnabled)
-        info("Đèn LED trạng thái độc lập với màu nền: xanh lá = đã lưu, vàng = trùng, đỏ = thất bại, xanh dương = chờ/sẵn sàng.")
+        info("Đèn LED trạng thái độc lập với màu nền: xanh lá = đã lưu, vàng = trùng, đỏ = lỗi lưu, xanh dương = Android chưa cho phép truy cập clipboard hoặc đang chờ.")
 
         section("PHẢN HỒI THAO TÁC")
         val feedbackMode = settings.getString(BubbleService.KEY_FEEDBACK_MODE, BubbleService.FEEDBACK_BOTH)
