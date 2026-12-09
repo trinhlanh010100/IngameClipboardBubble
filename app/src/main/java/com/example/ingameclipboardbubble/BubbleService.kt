@@ -42,8 +42,9 @@ class BubbleService : Service() {
     private var lastStatusColor = COLOR_IDLE
     private var quickPanel: QuickPanelOverlay? = null
     private var dismissTarget: TextView? = null
+    private var edgeHandle: TextView? = null
     private val autoDim = Runnable { bubble?.alpha = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).getInt(KEY_DIM_OPACITY, 28).coerceIn(5, 80) / 100f }
-    private val autoHideBubble = Runnable { bubble?.visibility = View.GONE }
+    private val autoHideBubble = Runnable { hideBubbleToHandle() }
     private val resetStatus = Runnable {
         setBubbleColor(COLOR_IDLE)
         scheduleAutomaticVisualTimers()
@@ -87,7 +88,7 @@ class BubbleService : Service() {
             @Suppress("DEPRECATION")
             registerReceiver(captureResultReceiver, filter)
         }
-        showBubble()
+        if (getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).getBoolean(KEY_BUBBLE_HIDDEN, false)) showEdgeHandle() else showBubble()
     }
 
     private fun createNotificationChannel() {
@@ -148,7 +149,8 @@ class BubbleService : Service() {
     private fun showBubble() {
         if (bubble != null) return
         val settings = getSharedPreferences(BUBBLE_PREFS, Context.MODE_PRIVATE)
-        if (settings.getBoolean(KEY_BUBBLE_HIDDEN, false)) return
+        if (settings.getBoolean(KEY_BUBBLE_HIDDEN, false)) { showEdgeHandle(); return }
+        hideEdgeHandle()
         val size = settings.getInt(KEY_BUBBLE_SIZE, 54).coerceIn(42, 80)
         val opacity = settings.getInt(KEY_BUBBLE_OPACITY, 100).coerceIn(30, 100) / 100f
         expandedWidth = dp(size)
@@ -345,11 +347,68 @@ class BubbleService : Service() {
         val w = resources.displayMetrics.widthPixels; val h = resources.displayMetrics.heightPixels
         return x in (w / 2f - dp(44))..(w / 2f + dp(44)) && y >= h - dp(112)
     }
+    /** Dragging the bubble onto X is an explicit user stop, not a hide action. */
     private fun hideBubbleTemporarily() {
         hideDismissTarget()
         cancelAutomaticVisualTimers()
+        getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).edit()
+            .putBoolean(KEY_BUBBLE_HIDDEN, false)
+            .putBoolean(KEY_BUBBLE_RUNNING, false)
+            .apply()
+        quickPanel?.dismiss()
+        quickPanel = null
+        stopSelf()
+    }
+
+    /** Automatic hide keeps the foreground service alive and leaves a tiny non-focusable edge handle. */
+    private fun hideBubbleToHandle() {
+        if (bubble == null) return
+        cancelAutomaticVisualTimers()
         getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).edit().putBoolean(KEY_BUBBLE_HIDDEN, true).apply()
         bubble?.visibility = View.GONE
+        showEdgeHandle()
+    }
+
+    private fun showEdgeHandle() {
+        if (edgeHandle != null) return
+        val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
+        val handle = TextView(this).apply {
+            text = prefs.getString(KEY_EDGE_HANDLE_LABEL, "‹") ?: "‹"
+            textSize = prefs.getInt(KEY_EDGE_HANDLE_TEXT_SIZE, 16).coerceIn(12, 24).toFloat()
+            gravity = Gravity.CENTER
+            setTextColor(prefs.getInt(KEY_EDGE_HANDLE_TEXT_COLOR, Color.WHITE))
+            alpha = prefs.getInt(KEY_EDGE_HANDLE_OPACITY, 45).coerceIn(10, 100) / 100f
+            background = GradientDrawable().apply {
+                cornerRadius = dp(prefs.getInt(KEY_EDGE_HANDLE_RADIUS, 14).coerceIn(4, 28)).toFloat()
+                setColor(prefs.getInt(KEY_EDGE_HANDLE_COLOR, 0xCC26364A.toInt()))
+            }
+            contentDescription = "Hiện lại ICB"
+            setOnClickListener {
+                prefs.edit().putBoolean(KEY_BUBBLE_HIDDEN, false).apply()
+                hideEdgeHandle()
+                bubble?.let { it.visibility = View.VISIBLE; it.alpha = prefs.getInt(KEY_BUBBLE_OPACITY, 100).coerceIn(30, 100) / 100f }
+                    ?: showBubble()
+                if (isCollapsed) expandBubble()
+                scheduleAutomaticVisualTimers()
+            }
+        }
+        val width = dp(prefs.getInt(KEY_EDGE_HANDLE_WIDTH, 22).coerceIn(14, 44))
+        val height = dp(prefs.getInt(KEY_EDGE_HANDLE_HEIGHT, 76).coerceIn(40, 140))
+        val lp = WindowManager.LayoutParams(width, height, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT).apply {
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            x = 0
+            y = prefs.getInt(KEY_EDGE_HANDLE_Y, 0)
+        }
+        try { windowManager.addView(handle, lp); edgeHandle = handle } catch (e: Exception) {
+            android.util.Log.w("ICBBubbleService", "Unable to show edge restore handle", e)
+        }
+    }
+
+    private fun hideEdgeHandle() {
+        edgeHandle?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        edgeHandle = null
     }
 
     private fun collapseBubble() {
@@ -535,6 +594,7 @@ class BubbleService : Service() {
         quickPanel = null
         try { unregisterReceiver(captureResultReceiver) } catch (_: Exception) {}
         hideDismissTarget()
+        hideEdgeHandle()
         mainHandler.removeCallbacks(autoCollapse); mainHandler.removeCallbacks(autoDim); mainHandler.removeCallbacks(autoHideBubble)
         bubble?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         bubble = null
@@ -562,6 +622,15 @@ class BubbleService : Service() {
         const val KEY_DIM_OPACITY = "dim_opacity"
         const val KEY_AUTO_HIDE_BUBBLE_ENABLED = "auto_hide_bubble_enabled"
         const val KEY_AUTO_HIDE_BUBBLE_SECONDS = "auto_hide_bubble_seconds"
+        const val KEY_EDGE_HANDLE_LABEL = "edge_handle_label"
+        const val KEY_EDGE_HANDLE_OPACITY = "edge_handle_opacity"
+        const val KEY_EDGE_HANDLE_COLOR = "edge_handle_color"
+        const val KEY_EDGE_HANDLE_TEXT_COLOR = "edge_handle_text_color"
+        const val KEY_EDGE_HANDLE_WIDTH = "edge_handle_width"
+        const val KEY_EDGE_HANDLE_HEIGHT = "edge_handle_height"
+        const val KEY_EDGE_HANDLE_RADIUS = "edge_handle_radius"
+        const val KEY_EDGE_HANDLE_TEXT_SIZE = "edge_handle_text_size"
+        const val KEY_EDGE_HANDLE_Y = "edge_handle_y"
         const val KEY_BUBBLE_MODE = "bubble_mode"
         const val KEY_SMART_DELAY_SECONDS = "smart_delay_seconds"
         const val KEY_BUBBLE_SHAPE = "bubble_shape"
