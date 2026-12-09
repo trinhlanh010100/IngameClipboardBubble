@@ -1665,6 +1665,20 @@ class MainActivity : Activity() {
             }
         })
         info("Quick Panel luôn không lấy focus và không tự mở bàn phím. Có thể tắt tự ẩn hoặc đặt thời gian dài riêng.")
+        section("TỐC ĐỘ PHẢN HỒI CỬ CHỈ")
+        val doubleTapWindow = settings.getInt(BubbleService.KEY_DOUBLE_TAP_WINDOW_MS, 220).coerceIn(150, 400)
+        listContainer.addView(actionButton("Khoảng nhận diện chạm đôi: ${doubleTapWindow} ms") {
+            val values = intArrayOf(150, 180, 200, 220, 250, 280, 320, 360, 400)
+            val labels = values.map { "${it} ms" }.toTypedArray()
+            AlertDialog.Builder(this).setTitle("Thời gian phân biệt chạm đơn / chạm đôi")
+                .setSingleChoiceItems(labels, values.indexOf(doubleTapWindow).coerceAtLeast(0)) { dialog, which ->
+                    settings.edit().putInt(BubbleService.KEY_DOUBLE_TAP_WINDOW_MS, values[which]).apply()
+                    sendSettingsChanged()
+                    dialog.dismiss()
+                    refreshList()
+                }.setNegativeButton("Hủy", null).show()
+        })
+        info("Đề xuất mặc định 220 ms: giảm độ trễ chạm đơn nhưng vẫn có khoảng nhận diện chạm đôi. Nếu thường chạm nhầm mở Quick Panel, tăng lên 250–320 ms; nếu ưu tiên phản hồi nhanh, thử 180–200 ms.")
         
         section("TỰ ĐỘNG LÀM MỜ & ẨN")
         val autoDim = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()));
@@ -1895,7 +1909,7 @@ class MainActivity : Activity() {
             sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
             toast("Đã đặt lại vị trí.")
         })
-        info("Kéo bóng là di chuyển ngay khi vượt ngưỡng cảm ứng; không cần chờ giữ 550 ms. Khi kéo, vùng × xuất hiện phía dưới: thả vào đó để ẩn bóng. Có thể hiện lại từ nút Hiện lại bóng nổi.")
+        info("Kéo bóng là di chuyển ngay khi vượt ngưỡng cảm ứng; không cần chờ giữ 550 ms. Khi kéo, vùng × xuất hiện phía dưới: thả vào đó để tắt hẳn dịch vụ. Muốn chạy lại, mở ứng dụng và bật ICB.")
     }
 
     private fun formatDuration(seconds: Int): String = when {
