@@ -10,6 +10,8 @@ import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.text.SpannableStringBuilder
@@ -55,11 +57,32 @@ class MainActivity : Activity() {
     private var selectedGroup = "all"
     private var selectionMode = false
     private var favoriteOnly = false
+    private var requestedBubbleRunning: Boolean? = null
+    private var bubbleToggleButton: Button? = null
+    private val serviceStateHandler = Handler(Looper.getMainLooper())
+    private var serviceStateTimeout: Runnable? = null
     private val captureResultReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action != BubbleService.ACTION_CAPTURE_RESULT) return
-            if (::listContainer.isInitialized) refreshList()
-            if (::statusSummary.isInitialized && ::statusDetails.isInitialized) refreshStatusPanel()
+            when (intent?.action) {
+                BubbleService.ACTION_SERVICE_STATE_CHANGED -> {
+                    val running = intent.getBooleanExtra(BubbleService.EXTRA_SERVICE_RUNNING, false)
+                    val requested = requestedBubbleRunning
+                    if (requested == running) {
+                        requestedBubbleRunning = null
+                        serviceStateTimeout?.let { serviceStateHandler.removeCallbacks(it) }
+                        serviceStateTimeout = null
+                    } else if (requested != null) {
+                        // Reconcile a rapid second tap against the latest requested state.
+                        requestBubbleState(requested)
+                    }
+                    if (::listContainer.isInitialized) refreshList()
+                    if (::statusSummary.isInitialized && ::statusDetails.isInitialized) refreshStatusPanel()
+                }
+                BubbleService.ACTION_CAPTURE_RESULT -> {
+                    if (::listContainer.isInitialized) refreshList()
+                    if (::statusSummary.isInitialized && ::statusDetails.isInitialized) refreshStatusPanel()
+                }
+            }
         }
     }
     private var captureReceiverRegistered = false
@@ -130,7 +153,10 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         if (!captureReceiverRegistered) {
-            val filter = IntentFilter(BubbleService.ACTION_CAPTURE_RESULT)
+            val filter = IntentFilter().apply {
+                addAction(BubbleService.ACTION_CAPTURE_RESULT)
+                addAction(BubbleService.ACTION_SERVICE_STATE_CHANGED)
+            }
             if (Build.VERSION.SDK_INT >= 33) registerReceiver(captureResultReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
             else @Suppress("DEPRECATION") registerReceiver(captureResultReceiver, filter)
             captureReceiverRegistered = true
@@ -893,13 +919,17 @@ class MainActivity : Activity() {
         actions.addView(actionButton(if (overlayGranted) "Quản lý quyền nổi" else "Cấp quyền nổi") {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         }, weightParams())
-        actions.addView(actionButton(if (running) "Tắt ICB" else "Bật ICB") {
-            if (isBubbleRunning()) {
-                stopService(Intent(this, BubbleService::class.java))
-                toast("Đã tắt bong bóng ICB.")
-            } else startBubble()
-            root.postDelayed({ refreshStatusPanel() }, 500)
-        }, weightParams())
+        val toggleLabel = when (requestedBubbleRunning) {
+            true -> "Đang bật… (chạm để hủy)"
+            false -> "Đang tắt… (chạm để bật lại)"
+            null -> if (running) "Tắt ICB" else "Bật ICB"
+        }
+        val toggleButton = actionButton(toggleLabel) {
+            val current = requestedBubbleRunning ?: isBubbleRunning()
+            requestBubbleState(!current)
+        }
+        bubbleToggleButton = toggleButton
+        actions.addView(toggleButton, weightParams())
         statusDetails.addView(actions)
         if (Build.VERSION.SDK_INT >= 33) {
             statusDetails.addView(actionButton("Quản lý quyền thông báo") {
@@ -973,7 +1003,14 @@ class MainActivity : Activity() {
             Pair("09 • Sao lưu và khôi phục", "ICB tự tạo điểm sao lưu trước thay đổi dữ liệu quan trọng và giữ tối đa 10 điểm gần nhất. Bạn cũng có thể xuất JSON thủ công. Khi khôi phục, hãy đọc kỹ cảnh báo vì dữ liệu hiện tại sẽ được thay bằng bản sao đã chọn; trạng thái hiện tại được sao lưu trước khi khôi phục."),
             Pair("10 • Cài đặt bóng và xử lý lỗi", "Trong Cài đặt, điều chỉnh kích thước, độ trong suốt, khóa vị trí và nhóm nhận tên mới. Nếu không thấy bóng, kiểm tra quyền Hiển thị trên ứng dụng khác và bật dịch vụ. Nếu tên không xuất hiện, kiểm tra bộ lọc nhóm, ô tìm kiếm, thẻ Mới thu thập và lịch sử. Android 10 trở lên có thể hạn chế đọc clipboard; ICB không thể đọc toàn bộ lịch sử clipboard của bàn phím."),
             Pair("11 • Bảo vệ tên ingame", "ICB giữ nguyên chữ hoa/thường, Unicode, ký hiệu và khoảng trắng ở đầu/cuối. Không tự sửa tên. Tên trùng được nhận diện bằng so sánh chính xác; khác một ký tự vẫn là tên khác. Khi cập nhật APK, không gỡ ứng dụng và không xóa dữ liệu."),
-            Pair("12 • Trang tổng quan và thao tác nhanh", "Mỗi lần mở ứng dụng, Trang tổng quan hiển thị số tên, nhóm, yêu thích, thùng rác và hoạt động mới. Chạm thẻ Tổng số tên để mở danh sách; chạm Số nhóm hoặc Thùng rác để quản lý. Bảng Trạng thái & quyền nằm ngay dưới thống kê: đèn xanh là đang bật/đã cấp, đỏ là tắt/chưa cấp, vàng là quyền cần chú ý. Chạm bảng để mở chi tiết và bật/tắt ICB. Menu ☰ là nơi mở các màn hình đầy đủ; thanh dưới có Quay lại và Trang chính. Danh sách dùng mật độ thoáng. Nút ⚙ cho phép chọn và sắp xếp ba lối tắt: Chọn nhiều, Yêu thích, Sắp xếp; các thao tác Chuyển nhóm/Sao chép chỉ hiện khi đã chọn tên để tránh trùng chức năng. Nút Back Android hoặc Quay lại sẽ trở về màn hình trước.")
+            Pair("12 • Trang tổng quan và thao tác nhanh", "Mỗi lần mở ứng dụng, Trang tổng quan hiển thị số tên, nhóm, yêu thích, thùng rác và hoạt động mới. Chạm thẻ Tổng số tên để mở danh sách; chạm Số nhóm hoặc Thùng rác để quản lý. Bảng Trạng thái & quyền nằm ngay dưới thống kê: đèn xanh là đang bật/đã cấp, đỏ là tắt/chưa cấp, vàng là quyền cần chú ý. Chạm bảng để mở chi tiết và bật/tắt ICB. Khi đang chuyển trạng thái, nút hiển thị Đang bật/Đang tắt; bạn có thể chạm lần nữa để đổi ý, không cần chờ Toast hoặc thông báo biến mất. Menu ☰ là nơi mở các màn hình đầy đủ; thanh dưới có Quay lại và Trang chính. Danh sách dùng mật độ thoáng. Nút ⚙ cho phép chọn và sắp xếp ba lối tắt: Chọn nhiều, Yêu thích, Sắp xếp; các thao tác Chuyển nhóm/Sao chép chỉ hiện khi đã chọn tên để tránh trùng chức năng. Nút Back Android hoặc Quay lại sẽ trở về màn hình trước."),
+            Pair("13 • Quick Panel trong game", "Chạm nhanh hai lần vào bubble để mở Quick Panel. Bảng không lấy focus và không gọi bàn phím; thao tác lọc Tất cả/Yêu thích/Gần đây/Nhóm, xem tên, chạm Sao chép hoặc bật/tắt tùy chọn đều ở ngay cửa sổ nổi. Vuốt từ mép trái của bảng sang phải để thu nhỏ hoặc đóng theo trạng thái. Nút Thu nhỏ/Mở rộng và × ở đầu bảng điều khiển kích thước/đóng bảng. Kéo thanh tiêu đề để di chuyển. Nếu cần tìm kiếm bằng bàn phím, chọn Tìm kiếm trong ứng dụng chính; thao tác này sẽ rời game và có thể khiến game tải lại tùy thiết bị."),
+            Pair("14 • Phân biệt thu gọn, ẩn và tắt hẳn", "Thu gọn: bubble nhỏ sát cạnh nhưng ICB vẫn chạy. Ẩn: bubble biến mất, dịch vụ vẫn chạy và để lại tay nắm nhỏ sát cạnh; chạm tay nắm để hiện lại ngay trong game. Tắt hẳn: kéo bubble vào vùng X đỏ ở cạnh dưới; dịch vụ dừng, không còn bubble hoặc tay nắm, không chạy nền. Muốn dùng lại sau khi tắt hẳn, mở ứng dụng ICB và bật lại trong Trạng thái & quyền. Không nhầm nút ẩn với lệnh tắt."),
+            Pair("15 • Tay nắm gọi lại và vị trí", "Mặc định tay nắm tự nằm cùng phía với bubble ngay trước khi ẩn: bubble ở nửa trái thì tay nắm bên trái, nửa phải thì bên phải; nếu đúng giữa màn hình thì ưu tiên bên phải. Trong Cài đặt có thể đổi chế độ sang luôn trái hoặc luôn phải. Có thể chỉnh độ rõ, độ rộng, chiều cao, bo góc, ký hiệu, cỡ ký hiệu, màu nền và màu chữ để tránh che nút game; tay nắm không lấy focus. Nếu không thấy tay nắm, kiểm tra quyền Hiển thị trên ứng dụng khác và bảo đảm ICB đang ở trạng thái Ẩn chứ không phải Tắt hẳn."),
+            Pair("16 • Tự thu gọn, làm mờ và tự ẩn", "Ba bộ đếm độc lập: tự thu gọn chỉ đổi bubble sang dạng nhỏ; tự làm mờ giảm độ rõ nhưng bubble vẫn chạm được; tự ẩn giấu bubble và giữ tay nắm gọi lại. Có thể bật/tắt từng chức năng, đặt thời gian riêng hoặc chọn Không giới hạn. Chạm hoặc kéo bubble sẽ hủy bộ đếm đang chờ và khôi phục độ rõ hoạt động. Chạm tay nắm sẽ hiện lại bubble với độ rõ hoạt động đã cài."),
+            Pair("17 • Tốc độ thao tác và phản hồi", "ICB dùng cửa sổ nhận diện chạm đôi để phân biệt chạm đơn với mở Quick Panel, vì vậy chạm đơn có thể có một khoảng chờ ngắn trước khi đọc clipboard. Mặc định 220 ms; vào ☰ > Cài đặt bóng và nhóm nhận > Tốc độ phản hồi cử chỉ để chọn 150–400 ms. Khuyến nghị 220 ms; chọn 180–200 ms nếu ưu tiên nhanh, hoặc 250–320 ms nếu hay chạm nhầm mở Quick Panel. Nếu thấy thao tác chậm, kiểm tra chế độ tiết kiệm pin, quyền hiển thị nổi và tình trạng game. ICB không nên chặn thao tác trong lúc thông báo hiện; trạng thái bật/tắt được cập nhật theo xác nhận dịch vụ. Nếu Android chặn clipboard khi game giữ focus, phản hồi đúng là Không thể truy cập, không phải đã lưu."),
+            Pair("18 • Cá nhân hóa và hồ sơ", "Các thiết lập bubble, Quick Panel, màu sắc, độ rõ, thời gian tự động và tay nắm được lưu riêng. Hồ sơ Chơi game/Quản lý/Ban đêm là cấu hình gợi ý, không khóa các mục khác; bạn có thể chỉnh tiếp và lưu hồ sơ cá nhân. Chế độ vị trí tay nắm gồm Tự theo bubble, Cạnh trái và Cạnh phải. Hãy kiểm tra lại các thiết lập sau khi đổi hồ sơ vì hồ sơ sẽ áp dụng các giá trị đã lưu."),
+            Pair("19 • Xử lý nhanh khi có lỗi", "Bubble không xuất hiện: kiểm tra quyền overlay và trạng thái dịch vụ. Quick Panel bị mất: chạm đôi bubble để mở lại. Không lưu được tên: xem màu LED và lịch sử để phân biệt clipboard trống, Android không cho truy cập, tên trùng hoặc lỗi lưu. Không thấy tay nắm: xác nhận đang Ẩn, không phải Tắt hẳn. Nếu game bị tải lại khi mở ứng dụng chính, đó là hành vi quản lý bộ nhớ của thiết bị/game; hãy ưu tiên thao tác trong Quick Panel không focus.")
         )
         val query = searchBox.text.toString()
         val visible = lessons.filter { query.isEmpty() || (it.first + " " + it.second).contains(query, ignoreCase = true) }
@@ -1631,6 +1668,20 @@ class MainActivity : Activity() {
             }
         })
         info("Quick Panel luôn không lấy focus và không tự mở bàn phím. Có thể tắt tự ẩn hoặc đặt thời gian dài riêng.")
+        section("TỐC ĐỘ PHẢN HỒI CỬ CHỈ")
+        val doubleTapWindow = settings.getInt(BubbleService.KEY_DOUBLE_TAP_WINDOW_MS, 220).coerceIn(150, 400)
+        listContainer.addView(actionButton("Khoảng nhận diện chạm đôi: ${doubleTapWindow} ms") {
+            val values = intArrayOf(150, 180, 200, 220, 250, 280, 320, 360, 400)
+            val labels = values.map { "${it} ms" }.toTypedArray()
+            AlertDialog.Builder(this).setTitle("Thời gian phân biệt chạm đơn / chạm đôi")
+                .setSingleChoiceItems(labels, values.indexOf(doubleTapWindow).coerceAtLeast(0)) { dialog, which ->
+                    settings.edit().putInt(BubbleService.KEY_DOUBLE_TAP_WINDOW_MS, values[which]).apply()
+                    sendSettingsChanged()
+                    dialog.dismiss()
+                    refreshList()
+                }.setNegativeButton("Hủy", null).show()
+        })
+        info("Đề xuất mặc định 220 ms: giảm độ trễ chạm đơn nhưng vẫn có khoảng nhận diện chạm đôi. Nếu thường chạm nhầm mở Quick Panel, tăng lên 250–320 ms; nếu ưu tiên phản hồi nhanh, thử 180–200 ms.")
         
         section("TỰ ĐỘNG LÀM MỜ & ẨN")
         val autoDim = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()));
@@ -1706,12 +1757,67 @@ class MainActivity : Activity() {
                 }
             })
         })
-        listContainer.addView(actionButton("Vị trí tay nắm: " + if (settings.getBoolean("edge_handle_right", false)) "Cạnh phải" else "Cạnh trái") {
-            settings.edit().putBoolean("edge_handle_right", !settings.getBoolean("edge_handle_right", false)).apply()
+        if (!settings.contains(BubbleService.KEY_EDGE_HANDLE_POSITION_MODE) && settings.contains("edge_handle_right")) {
+            val legacyMode = if (settings.getBoolean("edge_handle_right", false)) "right" else "left"
+            settings.edit().putString(BubbleService.KEY_EDGE_HANDLE_POSITION_MODE, legacyMode).apply()
+        }
+        val handlePositionMode = settings.getString(BubbleService.KEY_EDGE_HANDLE_POSITION_MODE, "auto") ?: "auto"
+        val handlePositionLabel = when (handlePositionMode) {
+            "left" -> "Cạnh trái"
+            "right" -> "Cạnh phải"
+            else -> "Tự theo vị trí bubble (giữa ưu tiên phải)"
+        }
+        listContainer.addView(actionButton("Vị trí tay nắm: $handlePositionLabel") {
+            val next = when (handlePositionMode) { "auto" -> "left"; "left" -> "right"; else -> "auto" }
+            settings.edit().putString(BubbleService.KEY_EDGE_HANDLE_POSITION_MODE, next).apply()
             sendSettingsChanged()
             refreshList()
         })
-        info("Độ sáng bubble khi hoạt động và độ mờ khi chờ được lưu riêng. Tay nắm cũng có thể chỉnh độ rõ, kích thước và cạnh hiển thị.")
+        val handleHeight = settings.getInt(BubbleService.KEY_EDGE_HANDLE_HEIGHT, 76).coerceIn(40, 140)
+        val handleHeightLabel = TextView(this).apply { text = "Chiều cao tay nắm: $handleHeight dp"; setTextColor(themeColor(0xFF182235.toInt())) }
+        listContainer.addView(handleHeightLabel)
+        listContainer.addView(SeekBar(this).apply {
+            max = 100; progress = handleHeight - 40
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { handleHeightLabel.text = "Chiều cao tay nắm: ${progress + 40} dp" }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) { settings.edit().putInt(BubbleService.KEY_EDGE_HANDLE_HEIGHT, (seekBar?.progress ?: 36) + 40).apply(); sendSettingsChanged() }
+            })
+        })
+        val handleRadius = settings.getInt(BubbleService.KEY_EDGE_HANDLE_RADIUS, 14).coerceIn(4, 28)
+        val handleRadiusLabel = TextView(this).apply { text = "Bo góc tay nắm: $handleRadius dp"; setTextColor(themeColor(0xFF182235.toInt())) }
+        listContainer.addView(handleRadiusLabel)
+        listContainer.addView(SeekBar(this).apply {
+            max = 24; progress = handleRadius - 4
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { handleRadiusLabel.text = "Bo góc tay nắm: ${progress + 4} dp" }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) { settings.edit().putInt(BubbleService.KEY_EDGE_HANDLE_RADIUS, (seekBar?.progress ?: 10) + 4).apply(); sendSettingsChanged() }
+            })
+        })
+        val handleTextSize = settings.getInt(BubbleService.KEY_EDGE_HANDLE_TEXT_SIZE, 16).coerceIn(12, 24)
+        val handleTextSizeLabel = TextView(this).apply { text = "Cỡ ký hiệu: $handleTextSize sp"; setTextColor(themeColor(0xFF182235.toInt())) }
+        listContainer.addView(handleTextSizeLabel)
+        listContainer.addView(SeekBar(this).apply {
+            max = 12; progress = handleTextSize - 12
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { handleTextSizeLabel.text = "Cỡ ký hiệu: ${progress + 12} sp" }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) { settings.edit().putInt(BubbleService.KEY_EDGE_HANDLE_TEXT_SIZE, (seekBar?.progress ?: 4) + 12).apply(); sendSettingsChanged() }
+            })
+        })
+        listContainer.addView(actionButton("Ký hiệu tay nắm: " + (settings.getString(BubbleService.KEY_EDGE_HANDLE_LABEL, "‹") ?: "‹")) {
+            val input = EditText(this).apply { setText(settings.getString(BubbleService.KEY_EDGE_HANDLE_LABEL, "‹") ?: "‹"); hint = "1–4 ký tự" }
+            AlertDialog.Builder(this).setTitle("Ký hiệu gọi lại").setView(input)
+                .setNegativeButton("Hủy", null).setPositiveButton("Lưu") { _, _ ->
+                    val value = input.text.toString()
+                    if (value.isBlank() || value.length > 4) toast("Ký hiệu cần từ 1 đến 4 ký tự.")
+                    else { settings.edit().putString(BubbleService.KEY_EDGE_HANDLE_LABEL, value).apply(); sendSettingsChanged(); refreshList() }
+                }.show()
+        })
+        listContainer.addView(actionButton("Màu nền tay nắm") { editHandleColor("Màu nền tay nắm", BubbleService.KEY_EDGE_HANDLE_COLOR) })
+        listContainer.addView(actionButton("Màu ký hiệu tay nắm") { editHandleColor("Màu ký hiệu tay nắm", BubbleService.KEY_EDGE_HANDLE_TEXT_COLOR) })
+        info("Độ sáng bubble khi hoạt động và độ mờ khi chờ được lưu riêng. Tay nắm có thể chỉnh vị trí, độ rõ, độ rộng, chiều cao, bo góc, ký hiệu, cỡ chữ và màu sắc.")
         info("Tự làm mờ, tự ẩn và tự thu gọn hoạt động độc lập. Chạm/kéo bubble sẽ khôi phục độ hiển thị hoạt động.")
         
         section("HỒ SƠ SỬ DỤNG NHANH")
@@ -1854,7 +1960,7 @@ class MainActivity : Activity() {
             sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
             toast("Đã đặt lại vị trí.")
         })
-        info("Kéo bóng là di chuyển ngay khi vượt ngưỡng cảm ứng; không cần chờ giữ 550 ms. Khi kéo, vùng × xuất hiện phía dưới: thả vào đó để ẩn bóng. Có thể hiện lại từ nút Hiện lại bóng nổi.")
+        info("Kéo bóng là di chuyển ngay khi vượt ngưỡng cảm ứng; không cần chờ giữ 550 ms. Khi kéo, vùng × xuất hiện phía dưới: thả vào đó để tắt hẳn dịch vụ. Muốn chạy lại, mở ứng dụng và bật ICB.")
     }
 
     private fun formatDuration(seconds: Int): String = when {
@@ -1863,6 +1969,21 @@ class MainActivity : Activity() {
         seconds % 3600 == 0 -> "${seconds / 3600} giờ"
         seconds % 60 == 0 -> "${seconds / 60} phút"
         else -> "$seconds giây"
+    }
+
+    private fun editHandleColor(title: String, key: String) {
+        val current = getSharedPreferences(BubbleService.BUBBLE_PREFS, MODE_PRIVATE).getInt(
+            key, if (key == BubbleService.KEY_EDGE_HANDLE_COLOR) 0xCC26364A.toInt() else android.graphics.Color.WHITE
+        )
+        val input = EditText(this).apply { hint = "#RRGGBB hoặc #AARRGGBB"; setText(String.format("#%08X", current)) }
+        AlertDialog.Builder(this).setTitle(title).setMessage("Nhập mã màu HEX. Có thể dùng 6 hoặc 8 ký tự sau dấu #.")
+            .setView(input).setNegativeButton("Hủy", null).setPositiveButton("Lưu") { _, _ ->
+                try {
+                    val color = android.graphics.Color.parseColor(input.text.toString().trim())
+                    getSharedPreferences(BubbleService.BUBBLE_PREFS, MODE_PRIVATE).edit().putInt(key, color).apply()
+                    sendSettingsChanged()
+                } catch (_: Exception) { toast("Mã màu không hợp lệ.") }
+            }.show()
     }
 
     private fun saveSmartDelay(seconds: Int) {
@@ -2303,14 +2424,55 @@ class MainActivity : Activity() {
         ) ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 51)
     }
 
+    private fun requestBubbleState(desiredRunning: Boolean) {
+        requestedBubbleRunning = desiredRunning
+        updateBubbleToggleLabel()
+        if (desiredRunning) {
+            if (!Settings.canDrawOverlays(this)) {
+                requestedBubbleRunning = null
+                toast("Hãy cấp quyền hiển thị trên ứng dụng khác trước.")
+                refreshStatusPanel()
+                return
+            }
+            if (!isBubbleRunning()) startBubble()
+        } else {
+            if (isBubbleRunning()) stopService(Intent(this, BubbleService::class.java))
+        }
+        serviceStateTimeout?.let { serviceStateHandler.removeCallbacks(it) }
+        val timeout = Runnable {
+            if (requestedBubbleRunning == desiredRunning) {
+                val actual = isBubbleRunning()
+                requestedBubbleRunning = null
+                if (actual != desiredRunning) {
+                    toast(if (desiredRunning) "ICB chưa khởi chạy được. Kiểm tra quyền nổi và trạng thái dịch vụ."
+                        else "ICB chưa xác nhận đã tắt.")
+                }
+                refreshStatusPanel()
+            }
+        }
+        serviceStateTimeout = timeout
+        serviceStateHandler.postDelayed(timeout, 2500L)
+    }
+
+    private fun updateBubbleToggleLabel() {
+        bubbleToggleButton?.text = when (requestedBubbleRunning) {
+            true -> "Đang bật… (chạm để hủy)"
+            false -> "Đang tắt… (chạm để bật lại)"
+            null -> if (isBubbleRunning()) "Tắt ICB" else "Bật ICB"
+        }
+    }
+
     private fun startBubble() {
         if (!Settings.canDrawOverlays(this)) {
             toast("Hãy cấp quyền hiển thị trên ứng dụng khác trước."); return
         }
         try {
             ContextCompat.startForegroundService(this, Intent(this, BubbleService::class.java))
-            toast("Bong bóng đã bật.")
-        } catch (e: Exception) { toast("Không bật được dịch vụ: ${e.message}") }
+        } catch (e: Exception) {
+            requestedBubbleRunning = null
+            toast("Không bật được dịch vụ: ${e.message}")
+            refreshStatusPanel()
+        }
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()

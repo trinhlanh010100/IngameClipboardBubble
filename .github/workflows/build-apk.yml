@@ -1,10 +1,10 @@
-name: Build Ingame Clipboard Bubble APK 3.6.1
+name: Build Ingame Clipboard Bubble APK 3.6.2
 
 on:
   push:
-    branches: [main, 'develop/icb-v1-foundation', 'develop/icb-v2-update', 'feature/icb-3.5-floating-panel', 'feature/icb-3.5.1-clipboard-gestures', 'feature/icb-3.5.2-no-focus-clipboard', 'feature/icb-3.6-personalized-floating-ux', 'feature/icb-3.6.1-personalized-hide-handle']
+    branches: [main, 'develop/icb-v1-foundation', 'develop/icb-v2-update', 'feature/icb-3.5-floating-panel', 'feature/icb-3.5.1-clipboard-gestures', 'feature/icb-3.5.2-no-focus-clipboard', 'feature/icb-3.6-personalized-floating-ux', 'feature/icb-3.6.1-personalized-hide-handle', 'feature/icb-3.6.2-responsive-quickpanel']
   pull_request:
-    branches: [main, 'archive/icb-v2-build54', 'feature/icb-3.5.2-no-focus-clipboard']
+    branches: [main, 'archive/icb-v2-build54', 'feature/icb-3.5.2-no-focus-clipboard', 'feature/icb-3.6.1-personalized-hide-handle']
   workflow_dispatch:
 
 jobs:
@@ -39,5 +39,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ICB-3.6.1-Preview
+          name: ICB-3.6.2-Preview
           path: app/build/outputs/apk/debug/app-debug.apk

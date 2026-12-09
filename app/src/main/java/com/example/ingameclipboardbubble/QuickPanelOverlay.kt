@@ -39,6 +39,10 @@ class QuickPanelOverlay(
     private var selectedGroupId: String? = null
     private val panelHandler = Handler(Looper.getMainLooper())
     private val autoHideRunnable = Runnable { dismiss() }
+    private var listScrollView: ScrollView? = null
+    private var filterScrollView: HorizontalScrollView? = null
+    private var savedListScrollY = 0
+    private var savedFilterScrollX = 0
 
     private val dark: Boolean
         get() = when (prefs.getString(BubbleService.KEY_APP_THEME, BubbleService.THEME_LIGHT)) {
@@ -74,7 +78,7 @@ class QuickPanelOverlay(
     }
 
     private fun render() {
-        val panel = object : LinearLayout(context) {
+        val panel = root ?: object : LinearLayout(context) {
             private var edgeStartX = 0f
             private var edgeStartY = 0f
             private var trackingEdgeSwipe = false
@@ -122,14 +126,20 @@ class QuickPanelOverlay(
                 }
                 return super.onTouchEvent(event)
             }
-        }.apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(12))
-            background = rounded(surface, dp(18))
-            elevation = dp(16).toFloat()
         }
-        root?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         root = panel
+        // Preserve list/filter position while rebuilding children inside the same window.
+        listScrollView?.let { savedListScrollY = it.scrollY }
+        filterScrollView?.let { savedFilterScrollX = it.scrollX }
+        listScrollView = null
+        filterScrollView = null
+        // Keep one WindowManager overlay alive. Rebuild only its child views so
+        // filter/favorite/settings actions never remove and re-add the whole window.
+        panel.removeAllViews()
+        panel.orientation = LinearLayout.VERTICAL
+        panel.setPadding(dp(12), dp(10), dp(12), dp(12))
+        panel.background = rounded(surface, dp(18))
+        panel.elevation = dp(16).toFloat()
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -253,6 +263,7 @@ class QuickPanelOverlay(
                 }, LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(5) })
             }
             filterStrip.addView(filters)
+            filterScrollView = filterStrip
             panel.addView(filterStrip)
 
             val scroll = ScrollView(context).apply {
@@ -309,6 +320,7 @@ class QuickPanelOverlay(
                 }
             }
             scroll.addView(list)
+            listScrollView = scroll
             panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(238)))
             panel.addView(TextView(context).apply {
                 text = "${filtered.size} mục · Chạm Sao chép để đưa nội dung vào clipboard"
@@ -366,10 +378,14 @@ class QuickPanelOverlay(
         params = lp
         try {
             if (panel.parent == null) windowManager.addView(panel, lp)
+            else windowManager.updateViewLayout(panel, lp)
+            listScrollView?.let { scroll -> scroll.post { scroll.scrollTo(0, savedListScrollY) } }
+            filterScrollView?.let { scroll -> scroll.post { scroll.scrollTo(savedFilterScrollX, 0) } }
             scheduleAutoHide()
         } catch (_: Exception) {
-            root = null
-            Toast.makeText(context, "Không thể hiển thị cửa sổ ICB. Hãy kiểm tra quyền hiển thị trên ứng dụng khác.", Toast.LENGTH_LONG).show()
+            // If the window was never attached, clear the cached root so a later show() can retry.
+            if (panel.parent == null) root = null
+            Toast.makeText(context, "Không thể cập nhật cửa sổ ICB. Hãy kiểm tra quyền hiển thị trên ứng dụng khác.", Toast.LENGTH_LONG).show()
         }
     }
 
