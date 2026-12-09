@@ -102,6 +102,11 @@ class MainActivity : Activity() {
         if (!isDarkTheme()) return lightColor
         return when (lightColor) {
             0xFFFFFFFF.toInt() -> 0xFF111923.toInt()
+            0xFF000000.toInt() -> 0xFFF2F4F7.toInt()
+            0xFF202938.toInt() -> 0xFFE7EDF5.toInt()
+            0xFF7657D6.toInt() -> 0xFFB8A5FF.toInt()
+            0xFF168C8C.toInt() -> 0xFF55C6C6.toInt()
+            0xFF356AE6.toInt() -> 0xFF8AB4F8.toInt()
             0xFF182235.toInt() -> 0xFFF2F4F7.toInt()
             0xFF667085.toInt() -> 0xFFAAB4C2.toInt()
             0xFFF3F6FB.toInt() -> 0xFF1B2635.toInt()
@@ -125,9 +130,21 @@ class MainActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (isDarkTheme()) setTheme(R.style.AppThemeDark) else setTheme(R.style.AppTheme)
         super.onCreate(savedInstanceState)
+        savedInstanceState?.let { state ->
+            activePage = state.getString(STATE_ACTIVE_PAGE, PAGE_DASHBOARD) ?: PAGE_DASHBOARD
+            state.getStringArrayList(STATE_PAGE_STACK)?.forEach { pageStack.addLast(it) }
+            selectedGroup = state.getString(STATE_SELECTED_GROUP, "all") ?: "all"
+            favoriteOnly = state.getBoolean(STATE_FAVORITE_ONLY, false)
+            statusExpanded = state.getBoolean(STATE_STATUS_EXPANDED, false)
+            historyFilter = state.getString(STATE_HISTORY_FILTER, "all") ?: "all"
+        }
         buildScreen()
-        searchBox.visibility = View.GONE
+        searchBox.visibility = if (activePage == PAGE_LIST || activePage == PAGE_GUIDE || activePage == PAGE_HISTORY) View.VISIBLE else View.GONE
+        searchBox.setText(savedInstanceState?.getString(STATE_SEARCH_TEXT, "") ?: "")
+        backButton.isEnabled = activePage != PAGE_DASHBOARD
+        backButton.alpha = if (backButton.isEnabled) 1f else 0.45f
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT,
@@ -139,6 +156,17 @@ class MainActivity : Activity() {
             showFirstRunGuide()
             if (intent.getBooleanExtra(BubbleService.EXTRA_OPEN_QUICK_PANEL, false)) showQuickActionsDialog()
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_ACTIVE_PAGE, activePage)
+        outState.putStringArrayList(STATE_PAGE_STACK, ArrayList(pageStack))
+        outState.putString(STATE_SELECTED_GROUP, selectedGroup)
+        outState.putBoolean(STATE_FAVORITE_ONLY, favoriteOnly)
+        outState.putBoolean(STATE_STATUS_EXPANDED, statusExpanded)
+        outState.putString(STATE_HISTORY_FILTER, historyFilter)
+        if (::searchBox.isInitialized) outState.putString(STATE_SEARCH_TEXT, searchBox.text.toString())
+        super.onSaveInstanceState(outState)
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -1217,6 +1245,7 @@ class MainActivity : Activity() {
             row.addView(TextView(this).apply {
                 text = "${group.name}  ($count)  ›"
                 textSize = 16f
+                setTextColor(themeColor(0xFF182235.toInt()))
                 setPadding(dp(4), dp(12), dp(4), dp(12))
                 setOnClickListener { selectedGroup = group.id; favoriteOnly = false; searchBox.setText(""); showPage(PAGE_LIST) }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -1520,7 +1549,7 @@ class MainActivity : Activity() {
         listContainer.addView(TextView(this).apply {
             text = "Giao diện & bong bóng nổi"
             textSize = 19f
-            setTextColor(themeColor(themeColor(0xFF182235.toInt())))
+            setTextColor(themeColor(0xFF182235.toInt()))
             setPadding(0, dp(10), 0, dp(8))
         })
 
@@ -2478,6 +2507,13 @@ class MainActivity : Activity() {
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
     companion object {
+        private const val STATE_ACTIVE_PAGE = "icb_state_active_page"
+        private const val STATE_PAGE_STACK = "icb_state_page_stack"
+        private const val STATE_SELECTED_GROUP = "icb_state_selected_group"
+        private const val STATE_FAVORITE_ONLY = "icb_state_favorite_only"
+        private const val STATE_STATUS_EXPANDED = "icb_state_status_expanded"
+        private const val STATE_HISTORY_FILTER = "icb_state_history_filter"
+        private const val STATE_SEARCH_TEXT = "icb_state_search_text"
         private const val PAGE_DASHBOARD = "dashboard"
     private const val PAGE_LIST = "list"
         private const val PAGE_GROUPS = "groups"
