@@ -28,7 +28,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import kotlin.math.abs
-import java.util.concurrent.Executors
 
 class BubbleService : Service() {
     private lateinit var windowManager: WindowManager
@@ -38,7 +37,6 @@ class BubbleService : Service() {
     private var layoutParams: WindowManager.LayoutParams? = null
     private val touchSlop by lazy { (12 * resources.displayMetrics.density).toInt() }
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val captureExecutor = Executors.newSingleThreadExecutor { task -> Thread(task, "ICB-ClipboardCapture").apply { isDaemon = true } }
     private var isCollapsed = false
     private var expandedWidth = 0
     private var expandedHeight = 0
@@ -255,7 +253,8 @@ class BubbleService : Service() {
                 if (prefs.getBoolean(KEY_BUBBLE_HAPTIC, false)) {
                     container.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 }
-                captureExecutor.execute { captureClipboardWithoutFocus() }
+                // Keep clipboard read on the service main looper, matching the last tested working implementation.
+                captureClipboardWithoutFocus()
             }
             if (isCollapsed) expandBubble()
             scheduleAutomaticVisualTimers()
@@ -663,7 +662,6 @@ class BubbleService : Service() {
         getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).edit().putBoolean(KEY_BUBBLE_RUNNING, false).apply()
         mainHandler.removeCallbacks(resetStatus)
         mainHandler.removeCallbacks(autoCollapse)
-        captureExecutor.shutdownNow()
         quickPanel?.dismiss()
         quickPanel = null
         try { unregisterReceiver(captureResultReceiver) } catch (_: Exception) {}

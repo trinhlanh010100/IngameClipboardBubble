@@ -1625,10 +1625,12 @@ class MainActivity : Activity() {
                     settings.edit().putString(BubbleService.KEY_BUBBLE_SHAPE, values[which]).apply()
                     sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
                     dialog.dismiss()
+                    refreshList()
                 }.setNegativeButton("Hủy", null).show()
         })
         val colorLabels = arrayOf("Xanh dương", "Tím", "Đen", "Xanh ngọc")
-        val colorValues = intArrayOf(themeColor(0xFF356AE6.toInt()), themeColor(0xFF7657D6.toInt()), themeColor(0xFF202938.toInt()), themeColor(0xFF168C8C.toInt()))
+        // Bubble colors are stored as raw ARGB values and must never pass through the app theme palette.
+        val colorValues = intArrayOf(0xFF356AE6.toInt(), 0xFF7657D6.toInt(), 0xFF202938.toInt(), 0xFF168C8C.toInt())
         val currentColor = settings.getInt(BubbleService.KEY_BUBBLE_COLOR, colorValues[0])
         listContainer.addView(actionButton("Màu nền bong bóng: " + (colorLabels.getOrNull(colorValues.indexOf(currentColor)) ?: "Tùy chỉnh")) {
             AlertDialog.Builder(this).setTitle("Chọn màu nền")
@@ -1636,6 +1638,7 @@ class MainActivity : Activity() {
                     settings.edit().putInt(BubbleService.KEY_BUBBLE_COLOR, colorValues[which]).apply()
                     sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
                     dialog.dismiss()
+                    refreshList()
                 }.setNegativeButton("Hủy", null).show()
         })
         listContainer.addView(actionButton("Nhập mã màu tùy chỉnh") {
@@ -1648,6 +1651,7 @@ class MainActivity : Activity() {
                         val color = android.graphics.Color.parseColor(input.text.toString().trim())
                         settings.edit().putInt(BubbleService.KEY_BUBBLE_COLOR, color).apply()
                         sendSettingsChanged()
+                        refreshList()
                     } catch (_: Exception) { toast("Mã màu không hợp lệ.") }
                 }.show()
         })
