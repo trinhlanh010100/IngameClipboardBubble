@@ -218,7 +218,7 @@ class BubbleService : Service() {
         var singleTapPending = false
         var downAt = 0L
         val handler = Handler(mainLooper)
-        val doubleTapTimeoutMs = 280L
+        val doubleTapTimeoutMs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).getInt(KEY_DOUBLE_TAP_WINDOW_MS, 220).coerceIn(150, 400).toLong()
         val singleTap = Runnable {
             singleTapPending = false
             val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
@@ -672,6 +672,7 @@ class BubbleService : Service() {
         const val KEY_EDGE_HANDLE_Y = "edge_handle_y"
         const val KEY_EDGE_HANDLE_POSITION_MODE = "edge_handle_position_mode"
         const val KEY_EDGE_HANDLE_AUTO_RIGHT = "edge_handle_auto_right"
+        const val KEY_DOUBLE_TAP_WINDOW_MS = "double_tap_window_ms"
         const val KEY_BUBBLE_MODE = "bubble_mode"
         const val KEY_SMART_DELAY_SECONDS = "smart_delay_seconds"
         const val KEY_BUBBLE_SHAPE = "bubble_shape"
