@@ -379,6 +379,15 @@ class BubbleService : Service() {
     }
 
     /** Automatic hide keeps the foreground service alive and leaves a tiny non-focusable edge handle. */
+    private fun getEdgeHandlePositionMode(prefs: android.content.SharedPreferences): String {
+        if (!prefs.contains(KEY_EDGE_HANDLE_POSITION_MODE) && prefs.contains("edge_handle_right")) {
+            val legacyMode = if (prefs.getBoolean("edge_handle_right", false)) "right" else "left"
+            prefs.edit().putString(KEY_EDGE_HANDLE_POSITION_MODE, legacyMode).apply()
+            return legacyMode
+        }
+        return prefs.getString(KEY_EDGE_HANDLE_POSITION_MODE, "auto") ?: "auto"
+    }
+
     private fun hideBubbleToHandle() {
         if (bubble == null) return
         cancelAutomaticVisualTimers()
@@ -393,7 +402,7 @@ class BubbleService : Service() {
         val safeVerticalOffset = (bubbleCenterY - halfScreen)
             .coerceIn(-halfScreen + handleHeight / 2, halfScreen - handleHeight / 2)
         // Auto mode follows the bubble's last side. An exact center tie prefers right.
-        val mode = prefs.getString(KEY_EDGE_HANDLE_POSITION_MODE, "auto") ?: "auto"
+        val mode = getEdgeHandlePositionMode(prefs)
         val handlePositionEdit = prefs.edit().putInt(KEY_EDGE_HANDLE_Y, safeVerticalOffset)
         if (mode == "auto") handlePositionEdit.putBoolean(KEY_EDGE_HANDLE_AUTO_RIGHT, bubbleCenterX >= screenWidth / 2)
         handlePositionEdit.apply()
@@ -427,7 +436,7 @@ class BubbleService : Service() {
         }
         val width = dp(prefs.getInt(KEY_EDGE_HANDLE_WIDTH, 22).coerceIn(14, 44))
         val height = dp(prefs.getInt(KEY_EDGE_HANDLE_HEIGHT, 76).coerceIn(40, 140))
-        val positionMode = prefs.getString(KEY_EDGE_HANDLE_POSITION_MODE, "auto") ?: "auto"
+        val positionMode = getEdgeHandlePositionMode(prefs)
         val onRight = when (positionMode) {
             "left" -> false
             "right" -> true
