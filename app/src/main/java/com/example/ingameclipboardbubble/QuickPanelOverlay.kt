@@ -187,7 +187,7 @@ class QuickPanelOverlay(
             }
         }
         header.addView(title, LinearLayout.LayoutParams(0, dp(42), 1f))
-        header.addView(actionText("Thu nhỏ") { collapseOrDismiss() }.also { expandButton = it })
+        header.addView(actionText("Mở rộng") { setExpanded(!expanded) }.also { expandButton = it })
         header.addView(actionText("×") { dismiss() })
         panel.addView(header)
 
