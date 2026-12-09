@@ -1534,7 +1534,7 @@ class MainActivity : Activity() {
             listContainer.addView(TextView(this).apply {
                 text = title
                 textSize = 13f
-                setTextColor(themeColor(themeColor(0xFF245B8F.toInt())))
+                setTextColor(themeColor(0xFF245B8F.toInt()))
                 setPadding(0, dp(18), 0, dp(6))
             })
         }
@@ -1542,7 +1542,7 @@ class MainActivity : Activity() {
             listContainer.addView(TextView(this).apply {
                 text = message
                 textSize = 12f
-                setTextColor(themeColor(themeColor(0xFF667085.toInt())))
+                setTextColor(themeColor(0xFF667085.toInt()))
                 setPadding(dp(2), dp(3), dp(2), dp(6))
             })
         }
@@ -1922,7 +1922,7 @@ class MainActivity : Activity() {
         info("Hồ sơ mẫu là điểm bắt đầu, không khóa cài đặt. Có thể chỉnh từng mục rồi lưu nhiều hồ sơ cá nhân; hồ sơ chỉ chứa thiết lập, không chứa danh sách tên hay lịch sử.")
 
         section("KÍCH THƯỚC & ĐỘ TRONG SUỐT")
-        val sizeLabel = TextView(this).apply { text = "Kích thước: $sizeValue dp"; setTextColor(themeColor(themeColor(0xFF182235.toInt()))) }
+        val sizeLabel = TextView(this).apply { text = "Kích thước: $sizeValue dp"; setTextColor(themeColor(0xFF182235.toInt())) }
         listContainer.addView(sizeLabel)
         val sizeBar = SeekBar(this).apply {
             max = 38
@@ -1936,7 +1936,7 @@ class MainActivity : Activity() {
             })
         }
         listContainer.addView(sizeBar)
-        val opacityLabel = TextView(this).apply { text = "Độ trong suốt: $opacityValue%"; setTextColor(themeColor(themeColor(0xFF182235.toInt()))) }
+        val opacityLabel = TextView(this).apply { text = "Độ trong suốt: $opacityValue%"; setTextColor(themeColor(0xFF182235.toInt())) }
         listContainer.addView(opacityLabel)
         val opacityBar = SeekBar(this).apply {
             max = 70
