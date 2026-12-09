@@ -379,8 +379,8 @@ class QuickPanelOverlay(
         try {
             if (panel.parent == null) windowManager.addView(panel, lp)
             else windowManager.updateViewLayout(panel, lp)
-            listScrollView?.post { it.scrollTo(0, savedListScrollY) }
-            filterScrollView?.post { it.scrollTo(savedFilterScrollX, 0) }
+            listScrollView?.let { scroll -> scroll.post { scroll.scrollTo(0, savedListScrollY) } }
+            filterScrollView?.let { scroll -> scroll.post { scroll.scrollTo(savedFilterScrollX, 0) } }
             scheduleAutoHide()
         } catch (_: Exception) {
             // If the window was never attached, clear the cached root so a later show() can retry.
