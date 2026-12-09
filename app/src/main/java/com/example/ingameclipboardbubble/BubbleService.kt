@@ -84,6 +84,7 @@ class BubbleService : Service() {
             val color = when (status) {
                 STATUS_SAVED, STATUS_COPIED -> COLOR_SAVED
                 STATUS_DUPLICATE -> COLOR_DUPLICATE
+                STATUS_UNAVAILABLE -> COLOR_INFO
                 STATUS_EMPTY -> COLOR_IDLE
                 else -> COLOR_FAILED
             }
@@ -758,6 +759,7 @@ class BubbleService : Service() {
         private const val COLOR_SAVED = 0xFF20A45A.toInt()
         private const val COLOR_FAILED = 0xFFE5484D.toInt()
         private const val COLOR_DUPLICATE = 0xFFD99A16.toInt()
+        private const val COLOR_INFO = 0xFF3B82F6.toInt()
         private const val COLOR_BUBBLE_DEFAULT = 0xFF356AE6.toInt()
     }
 }
