@@ -43,8 +43,10 @@ class ClipboardCaptureActivity : Activity() {
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         window.attributes = window.attributes.apply { dimAmount = 0f }
+        // Preserve the IME state of the foreground app. ALWAYS_HIDDEN caused the
+        // keyboard to be dismissed/re-animated whenever this capture Activity took focus.
         window.setSoftInputMode(
-            WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED or
                 WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
         )
         setContentView(View(this).apply { setBackgroundColor(Color.TRANSPARENT) })
