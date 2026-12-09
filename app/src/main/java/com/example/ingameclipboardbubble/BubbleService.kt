@@ -388,12 +388,16 @@ class BubbleService : Service() {
         val bubbleParams = layoutParams
         val bubbleCenterX = bubbleParams?.let { it.x + it.width / 2 } ?: screenWidth
         val bubbleCenterY = bubbleParams?.let { it.y + it.height / 2 } ?: screenHeight / 2
+        val handleHeight = dp(prefs.getInt(KEY_EDGE_HANDLE_HEIGHT, 76).coerceIn(40, 140))
+        val halfScreen = screenHeight / 2
+        val safeVerticalOffset = (bubbleCenterY - halfScreen)
+            .coerceIn(-halfScreen + handleHeight / 2, halfScreen - handleHeight / 2)
         // Auto mode follows the bubble's last side. An exact center tie prefers right.
         val mode = prefs.getString(KEY_EDGE_HANDLE_POSITION_MODE, "auto") ?: "auto"
         if (mode == "auto") {
             prefs.edit()
                 .putBoolean(KEY_EDGE_HANDLE_AUTO_RIGHT, bubbleCenterX >= screenWidth / 2)
-                .putInt(KEY_EDGE_HANDLE_Y, (bubbleCenterY - screenHeight / 2).coerceIn(-screenHeight / 2, screenHeight / 2))
+                .putInt(KEY_EDGE_HANDLE_Y, safeVerticalOffset)
                 .apply()
         }
         prefs.edit().putBoolean(KEY_BUBBLE_HIDDEN, true).apply()
