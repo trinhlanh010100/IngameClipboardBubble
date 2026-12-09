@@ -54,7 +54,16 @@ class BubbleService : Service() {
     private val captureResultReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == ACTION_SETTINGS_CHANGED) {
-                if (bubble == null) showBubble() else applyBubbleSettings()
+                val hidden = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).getBoolean(KEY_BUBBLE_HIDDEN, false)
+                if (hidden) {
+                    hideEdgeHandle()
+                    if (bubble == null) showEdgeHandle() else showEdgeHandle()
+                } else if (bubble == null) {
+                    showBubble()
+                } else {
+                    hideEdgeHandle()
+                    applyBubbleSettings()
+                }
                 return
             }
             val status = intent?.getStringExtra(EXTRA_CAPTURE_STATUS) ?: return
@@ -395,10 +404,11 @@ class BubbleService : Service() {
         }
         val width = dp(prefs.getInt(KEY_EDGE_HANDLE_WIDTH, 22).coerceIn(14, 44))
         val height = dp(prefs.getInt(KEY_EDGE_HANDLE_HEIGHT, 76).coerceIn(40, 140))
+        val onRight = prefs.getBoolean("edge_handle_right", false)
         val lp = WindowManager.LayoutParams(width, height, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT).apply {
-            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            gravity = Gravity.CENTER_VERTICAL or if (onRight) Gravity.END else Gravity.START
             x = 0
             y = prefs.getInt(KEY_EDGE_HANDLE_Y, 0)
         }
