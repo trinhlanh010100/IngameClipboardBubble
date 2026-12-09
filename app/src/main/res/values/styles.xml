@@ -7,4 +7,19 @@
         <item name="android:windowLightStatusBar">true</item>
     </style>
 
+    <style name="AppThemeDark" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#8AB4F8</item>
+        <item name="android:colorControlActivated">#8AB4F8</item>
+        <item name="android:colorControlHighlight">#334B6B</item>
+        <item name="android:windowBackground">#111923</item>
+        <item name="android:colorBackground">#111923</item>
+        <item name="android:textColorPrimary">#F2F4F7</item>
+        <item name="android:textColorSecondary">#AAB4C2</item>
+        <item name="android:editTextColor">#F2F4F7</item>
+        <item name="android:textColorHint">#AAB4C2</item>
+        <item name="android:navigationBarColor">#111923</item>
+        <item name="android:statusBarColor">#111923</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
 </resources>
