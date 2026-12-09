@@ -138,7 +138,7 @@ class QuickPanelOverlay(
                 return super.onTouchEvent(event)
             }
         }.apply {
-            orientation = VERTICAL
+            orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(12))
             background = rounded(surface, dp(18))
             elevation = dp(16).toFloat()
@@ -146,7 +146,7 @@ class QuickPanelOverlay(
         root = panel
 
         val header = LinearLayout(context).apply {
-            orientation = HORIZONTAL
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         val title = TextView(context).apply {
@@ -191,7 +191,7 @@ class QuickPanelOverlay(
         header.addView(actionText("×") { dismiss() })
         panel.addView(header)
 
-        val menu = LinearLayout(context).apply { orientation = VERTICAL }
+        val menu = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         menu.addView(TextView(context).apply {
             text = "Chọn danh mục để mở đúng phần cần dùng · Không rời game"
             textSize = 12f
@@ -204,7 +204,7 @@ class QuickPanelOverlay(
         menuActions += "Gần đây" to (FILTER_RECENT to null)
         Store.getGroups(context).forEach { group -> menuActions += group.name to (FILTER_GROUP to group.id) }
         menuActions.chunked(2).forEach { chunk ->
-            val row = LinearLayout(context).apply { orientation = HORIZONTAL }
+            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
             chunk.forEach { (label, target) ->
                 row.addView(actionText(label) {
                     setFilter(target.first, target.second)
@@ -218,7 +218,7 @@ class QuickPanelOverlay(
         menuContainer = menu
         panel.addView(menu)
 
-        val expandedBody = LinearLayout(context).apply { orientation = VERTICAL }
+        val expandedBody = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         expandedBody.addView(TextView(context).apply {
             text = "Chọn nhóm hoặc bộ lọc bên dưới. Tìm kiếm bằng bàn phím chỉ mở trong ứng dụng chính."
             textSize = 12f
@@ -229,7 +229,7 @@ class QuickPanelOverlay(
             LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
 
         val filterScroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
-        val filters = LinearLayout(context).apply { orientation = HORIZONTAL }
+        val filters = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         filterStrip = filters
         filterScroll.addView(filters)
         expandedBody.addView(filterScroll)
@@ -242,7 +242,7 @@ class QuickPanelOverlay(
                 false
             }
         }
-        val entries = LinearLayout(context).apply { orientation = VERTICAL }
+        val entries = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         listContainer = entries
         listScroll = scroll
         scroll.addView(entries)
@@ -256,7 +256,7 @@ class QuickPanelOverlay(
         expandedBody.addView(countLabel)
 
         val settings = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
-        val settingsRow = LinearLayout(context).apply { orientation = HORIZONTAL }
+        val settingsRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         autoHideButton = actionText("") {
             val enabled = settings.getBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, false)
             settings.edit().putBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, !enabled).apply()
@@ -371,12 +371,12 @@ class QuickPanelOverlay(
         } else {
             filtered.take(80).forEach { entry ->
                 val row = LinearLayout(context).apply {
-                    orientation = HORIZONTAL
+                    orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(8), dp(5), dp(4), dp(5))
                     background = rounded(secondarySurface, dp(10))
                 }
-                val nameColumn = LinearLayout(context).apply { orientation = VERTICAL }
+                val nameColumn = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
                 nameColumn.addView(TextView(context).apply {
                     text = entry.value
                     textSize = 14f
