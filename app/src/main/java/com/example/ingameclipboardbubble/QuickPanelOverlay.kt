@@ -74,7 +74,7 @@ class QuickPanelOverlay(
     }
 
     private fun render() {
-        val panel = object : LinearLayout(context) {
+        val panel = root ?: object : LinearLayout(context) {
             private var edgeStartX = 0f
             private var edgeStartY = 0f
             private var trackingEdgeSwipe = false
@@ -122,14 +122,15 @@ class QuickPanelOverlay(
                 }
                 return super.onTouchEvent(event)
             }
-        }.apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(12))
-            background = rounded(surface, dp(18))
-            elevation = dp(16).toFloat()
         }
-        root?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         root = panel
+        // Keep one WindowManager overlay alive. Rebuild only its child views so
+        // filter/favorite/settings actions never remove and re-add the whole window.
+        panel.removeAllViews()
+        panel.orientation = LinearLayout.VERTICAL
+        panel.setPadding(dp(12), dp(10), dp(12), dp(12))
+        panel.background = rounded(surface, dp(18))
+        panel.elevation = dp(16).toFloat()
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -366,10 +367,11 @@ class QuickPanelOverlay(
         params = lp
         try {
             if (panel.parent == null) windowManager.addView(panel, lp)
+            else windowManager.updateViewLayout(panel, lp)
             scheduleAutoHide()
         } catch (_: Exception) {
-            root = null
-            Toast.makeText(context, "Không thể hiển thị cửa sổ ICB. Hãy kiểm tra quyền hiển thị trên ứng dụng khác.", Toast.LENGTH_LONG).show()
+            // Retain the root instance and its WindowManager params for a safe retry.
+            Toast.makeText(context, "Không thể cập nhật cửa sổ ICB. Hãy kiểm tra quyền hiển thị trên ứng dụng khác.", Toast.LENGTH_LONG).show()
         }
     }
 
