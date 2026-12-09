@@ -98,6 +98,12 @@ class BubbleService : Service() {
             registerReceiver(captureResultReceiver, filter)
         }
         if (getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).getBoolean(KEY_BUBBLE_HIDDEN, false)) showEdgeHandle() else showBubble()
+        broadcastServiceState(bubble != null || edgeHandle != null)
+    }
+
+    private fun broadcastServiceState(running: Boolean) {
+        sendBroadcast(Intent(ACTION_SERVICE_STATE_CHANGED).setPackage(packageName)
+            .putExtra(EXTRA_SERVICE_RUNNING, running))
     }
 
     private fun createNotificationChannel() {
@@ -374,7 +380,21 @@ class BubbleService : Service() {
     private fun hideBubbleToHandle() {
         if (bubble == null) return
         cancelAutomaticVisualTimers()
-        getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).edit().putBoolean(KEY_BUBBLE_HIDDEN, true).apply()
+        val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
+        val screenWidth = resources.displayMetrics.widthPixels
+        val screenHeight = resources.displayMetrics.heightPixels
+        val bubbleParams = layoutParams
+        val bubbleCenterX = bubbleParams?.let { it.x + it.width / 2 } ?: screenWidth
+        val bubbleCenterY = bubbleParams?.let { it.y + it.height / 2 } ?: screenHeight / 2
+        // Auto mode follows the bubble's last side. An exact center tie prefers right.
+        val mode = prefs.getString(KEY_EDGE_HANDLE_POSITION_MODE, "auto") ?: "auto"
+        if (mode == "auto") {
+            prefs.edit()
+                .putBoolean(KEY_EDGE_HANDLE_AUTO_RIGHT, bubbleCenterX >= screenWidth / 2)
+                .putInt(KEY_EDGE_HANDLE_Y, (bubbleCenterY - screenHeight / 2).coerceIn(-screenHeight / 2, screenHeight / 2))
+                .apply()
+        }
+        prefs.edit().putBoolean(KEY_BUBBLE_HIDDEN, true).apply()
         bubble?.visibility = View.GONE
         showEdgeHandle()
     }
@@ -404,7 +424,12 @@ class BubbleService : Service() {
         }
         val width = dp(prefs.getInt(KEY_EDGE_HANDLE_WIDTH, 22).coerceIn(14, 44))
         val height = dp(prefs.getInt(KEY_EDGE_HANDLE_HEIGHT, 76).coerceIn(40, 140))
-        val onRight = prefs.getBoolean("edge_handle_right", false)
+        val positionMode = prefs.getString(KEY_EDGE_HANDLE_POSITION_MODE, "auto") ?: "auto"
+        val onRight = when (positionMode) {
+            "left" -> false
+            "right" -> true
+            else -> prefs.getBoolean(KEY_EDGE_HANDLE_AUTO_RIGHT, true)
+        }
         val lp = WindowManager.LayoutParams(width, height, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT).apply {
@@ -599,6 +624,7 @@ class BubbleService : Service() {
 
     override fun onDestroy() {
         getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).edit().putBoolean(KEY_BUBBLE_RUNNING, false).apply()
+        broadcastServiceState(false)
         mainHandler.removeCallbacks(resetStatus)
         mainHandler.removeCallbacks(autoCollapse)
         quickPanel?.dismiss()
@@ -619,6 +645,8 @@ class BubbleService : Service() {
         const val NOTIFICATION_ID = 4102
         const val ACTION_CAPTURE_RESULT = "com.example.ingameclipboardbubble.CAPTURE_RESULT"
         const val ACTION_SETTINGS_CHANGED = "com.example.ingameclipboardbubble.SETTINGS_CHANGED"
+        const val ACTION_SERVICE_STATE_CHANGED = "com.example.ingameclipboardbubble.SERVICE_STATE_CHANGED"
+        const val EXTRA_SERVICE_RUNNING = "service_running"
         const val BUBBLE_PREFS = "icb_bubble_settings"
         const val VISUAL_PREFS = "icb_visual_settings"
         const val KEY_BUBBLE_SIZE = "bubble_size_dp"
@@ -642,6 +670,8 @@ class BubbleService : Service() {
         const val KEY_EDGE_HANDLE_RADIUS = "edge_handle_radius"
         const val KEY_EDGE_HANDLE_TEXT_SIZE = "edge_handle_text_size"
         const val KEY_EDGE_HANDLE_Y = "edge_handle_y"
+        const val KEY_EDGE_HANDLE_POSITION_MODE = "edge_handle_position_mode"
+        const val KEY_EDGE_HANDLE_AUTO_RIGHT = "edge_handle_auto_right"
         const val KEY_BUBBLE_MODE = "bubble_mode"
         const val KEY_SMART_DELAY_SECONDS = "smart_delay_seconds"
         const val KEY_BUBBLE_SHAPE = "bubble_shape"
