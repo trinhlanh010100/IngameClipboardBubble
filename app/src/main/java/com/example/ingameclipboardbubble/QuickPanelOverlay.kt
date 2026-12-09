@@ -370,7 +370,8 @@ class QuickPanelOverlay(
             else windowManager.updateViewLayout(panel, lp)
             scheduleAutoHide()
         } catch (_: Exception) {
-            // Retain the root instance and its WindowManager params for a safe retry.
+            // If the window was never attached, clear the cached root so a later show() can retry.
+            if (panel.parent == null) root = null
             Toast.makeText(context, "Không thể cập nhật cửa sổ ICB. Hãy kiểm tra quyền hiển thị trên ứng dụng khác.", Toast.LENGTH_LONG).show()
         }
     }
