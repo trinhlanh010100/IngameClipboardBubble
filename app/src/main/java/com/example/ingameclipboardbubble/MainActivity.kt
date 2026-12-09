@@ -924,11 +924,12 @@ class MainActivity : Activity() {
             false -> "Đang tắt… (chạm để bật lại)"
             null -> if (running) "Tắt ICB" else "Bật ICB"
         }
-        bubbleToggleButton = actionButton(toggleLabel) {
+        val toggleButton = actionButton(toggleLabel) {
             val current = requestedBubbleRunning ?: isBubbleRunning()
             requestBubbleState(!current)
         }
-        actions.addView(bubbleToggleButton, weightParams())
+        bubbleToggleButton = toggleButton
+        actions.addView(toggleButton, weightParams())
         statusDetails.addView(actions)
         if (Build.VERSION.SDK_INT >= 33) {
             statusDetails.addView(actionButton("Quản lý quyền thông báo") {
