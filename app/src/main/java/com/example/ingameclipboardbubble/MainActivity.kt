@@ -1647,7 +1647,7 @@ class MainActivity : Activity() {
             }
         })
         val autoHide = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()));
-            text = "Tự ẩn bóng hoàn toàn sau một khoảng không thao tác"
+            text = "Tự ẩn bubble, giữ tay nắm gọi lại sau một khoảng không thao tác"
             setTextColor(themeColor(0xFF182235.toInt()))
             isChecked = settings.getBoolean(BubbleService.KEY_AUTO_HIDE_BUBBLE_ENABLED, false)
         }
