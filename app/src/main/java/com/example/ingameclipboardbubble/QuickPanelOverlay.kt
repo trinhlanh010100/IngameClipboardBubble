@@ -315,7 +315,7 @@ class QuickPanelOverlay(
         val target = filterStrip ?: return
         target.removeAllViews()
         filterButtons.clear()
-        val choices = mutableListOf(
+        val choices = mutableListOf<Triple<String, String, String?>>(
             Triple("Tất cả", FILTER_ALL, null),
             Triple("Yêu thích", FILTER_FAVORITES, null),
             Triple("Gần đây", FILTER_RECENT, null)
