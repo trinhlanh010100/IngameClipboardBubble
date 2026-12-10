@@ -893,35 +893,8 @@ class MainActivity : Activity() {
             }, weightParams())
             selectionBar.addView(selectionRow)
             if (selectedIds.isNotEmpty()) {
-                val selectedEntries = all.filter { it.id in selectedIds }
-                val allFavorite = selectedEntries.isNotEmpty() && selectedEntries.all { it.favorite }
-                val actionRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                actionRow1.addView(actionButton("Chuyển thư mục") { moveSelected() }, weightParams())
-                actionRow1.addView(actionButton("Sao chép") { copySelected() }, weightParams())
-                selectionBar.addView(actionRow1)
-                val actionRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                actionRow2.addView(actionButton(if (allFavorite) "Bỏ yêu thích" else "Thêm yêu thích") {
-                    val count = Store.setFavorites(this, selectedIds, !allFavorite)
-                    selectedIds.clear()
-                    selectionMode = false
-                    toast(if (allFavorite) "Đã bỏ yêu thích $count tên." else "Đã thêm yêu thích $count tên.")
-                    refreshList()
-                }, weightParams())
-                actionRow2.addView(actionButton("Xóa (${selectedIds.size})") {
-                    AlertDialog.Builder(this).setMessage("Chuyển ${selectedIds.size} mục nội dung vào thùng rác?")
-                        .setNegativeButton("Hủy", null)
-                        .setPositiveButton("Xóa") { _, _ ->
-                            val count = Store.deleteNames(this, selectedIds)
-                            selectedIds.clear(); selectionMode = false
-                            toast("Đã chuyển " + count + " tên vào thùng rác.")
-                            refreshList()
-                        }.show()
-                }, weightParams())
-                selectionBar.addView(actionRow2)
-                selectionBar.addView(actionButton("Xuất nội dung đã chọn (JSON)") {
-                    pendingJsonExport = Store.exportSelectedJson(this, emptySet(), selectedIds)
-                    launchExport("application/json", "ICB-selected-items.json", REQUEST_EXPORT)
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(6) })
+                selectionBar.addView(actionButton("Thao tác • ${selectedIds.size} mục") { showSelectedActions() },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)))
             }
             selectionActionContainer.addView(selectionBar)
             selectionActionContainer.visibility = View.VISIBLE
@@ -1811,11 +1784,32 @@ class MainActivity : Activity() {
                 when (which) {
                     0 -> {
                         val icons = arrayOf("📁", "⭐", "💬", "👥", "🎮", "📌", "🔗", "📝", "📷", "🎯", "💼", "🧩", "❤️", "⚙️", "📚", "🎵", "🎬", "🛒", "🏠", "🗂️")
-                        AlertDialog.Builder(this).setTitle("Chọn biểu tượng")
-                            .setItems(icons) { _, index ->
-                                Store.updateGroupAppearance(this, group.id, icon = icons[index], logoUri = "")
-                                refreshList()
-                            }.show()
+                        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(8), dp(10), dp(8)) }
+                        icons.toList().chunked(5).forEach { chunk ->
+                            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                            chunk.forEach { icon ->
+                                val button = TextView(this).apply {
+                                    text = icon
+                                    textSize = 26f
+                                    gravity = Gravity.CENTER
+                                    setPadding(0, dp(9), 0, dp(9))
+                                    background = android.graphics.drawable.GradientDrawable().apply {
+                                        setColor(if (group.icon == icon && group.logoUri.isBlank()) themeColor(0xFFDCEAFF.toInt()) else themeColor(0xFFF3F6FB.toInt()))
+                                        cornerRadius = dp(10).toFloat()
+                                        if (group.icon == icon && group.logoUri.isBlank()) setStroke(dp(2), accentColor())
+                                    }
+                                    setOnClickListener {
+                                        Store.updateGroupAppearance(this@MainActivity, group.id, icon = icon, logoUri = "")
+                                        refreshList()
+                                    }
+                                }
+                                line.addView(button, LinearLayout.LayoutParams(0, dp(58), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
+                            }
+                            repeat(5 - chunk.size) { line.addView(View(this), LinearLayout.LayoutParams(0, dp(58), 1f)) }
+                            grid.addView(line)
+                        }
+                        AlertDialog.Builder(this).setTitle("Chọn biểu tượng").setView(grid)
+                            .setNegativeButton("Đóng", null).show()
                     }
                     1 -> {
                         val colors = arrayOf(
