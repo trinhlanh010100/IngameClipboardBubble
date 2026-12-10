@@ -1469,6 +1469,7 @@ class MainActivity : Activity() {
         val parentId = currentFolderParentId?.takeIf { id -> allGroups.any { it.id == id } }
         currentFolderParentId = parentId
         val currentFolder = parentId?.let { id -> allGroups.firstOrNull { it.id == id } }
+        val children = allGroups.filter { it.parentId == parentId }
         val path = currentFolder?.let { Store.getGroupPath(this, it.id) } ?: emptyList()
 
         val breadcrumb = LinearLayout(this).apply {
@@ -1544,7 +1545,6 @@ class MainActivity : Activity() {
             })
         }
 
-        val children = allGroups.filter { it.parentId == parentId }
         if (children.isEmpty()) {
             listContainer.addView(TextView(this).apply {
                 text = if (currentFolder == null)
