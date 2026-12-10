@@ -1553,13 +1553,19 @@ class MainActivity : Activity() {
             actionRowOne.addView(actionButton("Mở") {
                 selectedGroup = group.id; favoriteOnly = false; searchBox.setText(""); showPage(PAGE_LIST)
             }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(5) })
-            actionRowOne.addView(actionButton("Icon / logo") { showGroupAppearance(group) },
-                LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(5) })
+            val isCaptureTarget = Store.getDefaultCaptureGroupId(this) == group.id
+            actionRowOne.addView(actionButton(if (isCaptureTarget) "Nơi lưu hiện tại" else "Đặt làm nơi lưu") {
+                Store.setDefaultCaptureGroupId(this, group.id)
+                toast("Nội dung mới sẽ được lưu vào " + group.name + ".")
+                refreshList()
+            }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(5) })
             val actionRowTwo = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
             }
+            actionRowTwo.addView(actionButton("Icon / logo") { showGroupAppearance(group) },
+                LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(4) })
             actionRowTwo.addView(actionButton("Đổi tên") { promptGroupName(group.id, group.name) },
-                LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(5) })
+                LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginHorizontal = dp(3) })
             actionRowTwo.addView(actionButton("Xóa") {
                 AlertDialog.Builder(this).setMessage("Xóa thư mục này? Nội dung bên trong sẽ được chuyển về Chưa phân nhóm, không bị xóa.")
                     .setNegativeButton("Hủy", null)
@@ -1568,7 +1574,7 @@ class MainActivity : Activity() {
                         toast("Đã xóa thư mục; nội dung vẫn được giữ.")
                         refreshList()
                     }.show()
-            }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(5) })
+            }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(4) })
             card.addView(actionRowOne)
             card.addView(actionRowTwo, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
             listContainer.addView(card, LinearLayout.LayoutParams(
