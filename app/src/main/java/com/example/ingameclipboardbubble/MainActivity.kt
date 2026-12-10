@@ -1565,7 +1565,7 @@ class MainActivity : Activity() {
             actionRowTwo.addView(actionButton("Icon / logo") { showGroupAppearance(group) },
                 LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(4) })
             actionRowTwo.addView(actionButton("Đổi tên") { promptGroupName(group.id, group.name) },
-                LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginHorizontal = dp(3) })
+                LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(3); marginEnd = dp(3) })
             actionRowTwo.addView(actionButton("Xóa") {
                 AlertDialog.Builder(this).setMessage("Xóa thư mục này? Nội dung bên trong sẽ được chuyển về Chưa phân nhóm, không bị xóa.")
                     .setNegativeButton("Hủy", null)
