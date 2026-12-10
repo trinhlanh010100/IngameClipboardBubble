@@ -1531,10 +1531,12 @@ class MainActivity : Activity() {
     private fun moveSelected() {
         if (selectedIds.isEmpty()) { toast("Hãy chọn nội dung trước."); return }
         val groups = Store.getGroups(this)
+        val labels = listOf("Chưa phân nhóm") + groups.map { it.name }
         AlertDialog.Builder(this).setTitle("Chuyển nội dung đã chọn")
-            .setItems(groups.map { it.name }.toTypedArray()) { _, which ->
-                val ok = Store.moveNames(this, selectedIds, groups[which].id)
-                selectedIds.clear(); selectionMode = false
+            .setItems(labels.toTypedArray()) { _, which ->
+                val target = if (which == 0) Store.UNCATEGORIZED_ID else groups[which - 1].id
+                val ok = Store.moveNames(this, selectedIds, target)
+                selectedIds.clear(); selectionMode = false; folderSelectionMode = false
                 toast(if (ok) "Đã chuyển thư mục." else "Không có thay đổi.")
                 refreshList()
             }.show()
@@ -1543,7 +1545,7 @@ class MainActivity : Activity() {
     private fun copySelected() {
         val selected = Store.getEntries(this).filter { it.id in selectedIds }
         if (selected.isEmpty()) { toast("Hãy chọn nội dung trước."); return }
-        val text = selected.joinToString("\n") { it.value }
+        val text = selected.joinToString("\n") { if (it.nickname.isBlank()) it.value else it.value + " (" + it.nickname + ")" }
         (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
             .setPrimaryClip(android.content.ClipData.newPlainText("ICB names", text))
         toast("Đã sao chép ${selected.size} tên.")
