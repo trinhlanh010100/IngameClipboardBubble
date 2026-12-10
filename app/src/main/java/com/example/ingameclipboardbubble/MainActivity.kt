@@ -1929,7 +1929,7 @@ class MainActivity : Activity() {
                 else -> "💬"
             }
             val note = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
+                orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.TOP
                 setPadding(dp(10), dp(8), dp(10), dp(8))
                 background = android.graphics.drawable.GradientDrawable().apply {
@@ -1947,8 +1947,10 @@ class MainActivity : Activity() {
             header.addView(expand)
             val details = TextView(this).apply { text = message; textSize = 12f; setTextColor(themeColor(0xFF667085.toInt())); setLineSpacing(dp(2).toFloat(), 1f); visibility = View.GONE; setPadding(dp(30), dp(7), dp(4), dp(2)) }
             header.setOnClickListener { val open = details.visibility != View.VISIBLE; details.visibility = if (open) View.VISIBLE else View.GONE; expand.text = if (open) "⌃" else "⌄" }
-            note.addView(header)
-            note.addView(details)
+            val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            content.addView(header)
+            content.addView(details)
+            note.addView(content, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             listContainer.addView(note, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(2)
                 bottomMargin = dp(10)
