@@ -11,7 +11,10 @@ data class IcbName(
     val groupId: String,
     val createdAt: Long,
     val favorite: Boolean = false,
-    val note: String = ""
+    val note: String = "",
+    val pinned: Boolean = false,
+    val nickname: String = "",
+    val originalText: String = value
 )
 
 data class IcbGroup(
@@ -59,12 +62,12 @@ object Store {
 
     private fun encode(state: State): String {
         val root = JSONObject()
-        root.put("schemaVersion", 5)
+        root.put("schemaVersion", 6)
         root.put("names", JSONArray().apply {
             state.names.forEach { put(JSONObject().apply {
                 put("id", it.id); put("value", it.value)
                 put("groupId", it.groupId); put("createdAt", it.createdAt)
-                put("favorite", it.favorite); put("note", it.note)
+                put("favorite", it.favorite); put("note", it.note); put("pinned", it.pinned); put("nickname", it.nickname); put("originalText", it.originalText)
             }) }
         })
         root.put("groups", JSONArray().apply {
@@ -82,7 +85,7 @@ object Store {
             state.trash.forEach { put(JSONObject().apply {
                 put("id", it.id); put("value", it.value)
                 put("groupId", it.groupId); put("createdAt", it.createdAt)
-                put("favorite", it.favorite); put("note", it.note)
+                put("favorite", it.favorite); put("note", it.note); put("pinned", it.pinned); put("nickname", it.nickname); put("originalText", it.originalText)
             }) }
         })
         return root.toString()
@@ -106,7 +109,10 @@ object Store {
                     o.optString("groupId", UNCATEGORIZED),
                     o.optLong("createdAt", 0L),
                     o.optBoolean("favorite", false),
-                    o.optString("note", "")
+                    o.optString("note", ""),
+                    o.optBoolean("pinned", false),
+                    o.optString("nickname", ""),
+                    o.optString("originalText", o.optString("value", ""))
                 ))
             } else {
                 val legacyValue = names.opt(i)
@@ -183,7 +189,8 @@ object Store {
             state.trash.add(IcbName(
                 o.optString("id", UUID.randomUUID().toString()),
                 o.optString("value", ""), o.optString("groupId", UNCATEGORIZED),
-                o.optLong("createdAt", 0L), o.optBoolean("favorite", false), o.optString("note", "")
+                o.optLong("createdAt", 0L), o.optBoolean("favorite", false), o.optString("note", ""),
+                o.optBoolean("pinned", false), o.optString("nickname", ""), o.optString("originalText", o.optString("value", ""))
             ))
         }
         return state
@@ -200,7 +207,7 @@ object Store {
                     root.optString("names_json", "").isNotEmpty()
                 if (hasNames) {
                     val decoded = decode(raw)
-                    if (root.optInt("schemaVersion", 0) < 5) {
+                    if (root.optInt("schemaVersion", 0) < 6) {
                         // Persist the folder migration once and reset legacy category capture targets.
                         write(context, decoded)
                         val previousTarget = prefs(context).getString(KEY_DEFAULT_CAPTURE_GROUP, UNCATEGORIZED)
@@ -593,6 +600,66 @@ object Store {
             changedCount > 0
         }
         return changedCount
+    }
+
+    @Synchronized fun togglePinned(context: Context, id: String): Boolean =
+        mutate(context) { state ->
+            val index = state.names.indexOfFirst { it.id == id }
+            if (index < 0) false else {
+                state.names[index] = state.names[index].copy(pinned = !state.names[index].pinned)
+                true
+            }
+        }
+
+    @Synchronized fun setPinned(context: Context, ids: Set<String>, pinned: Boolean): Int {
+        var changedCount = 0
+        mutate(context) { state ->
+            state.names.replaceAll { item ->
+                if (item.id in ids && item.pinned != pinned) {
+                    changedCount++
+                    item.copy(pinned = pinned)
+                } else item
+            }
+            changedCount > 0
+        }
+        return changedCount
+    }
+
+    @Synchronized fun updateNickname(context: Context, id: String, nickname: String): Boolean {
+        val clean = nickname.trim()
+        return mutate(context) { state ->
+            val index = state.names.indexOfFirst { it.id == id }
+            if (index < 0 || (clean.isNotEmpty() && clean.length > 80)) false
+            else {
+                state.names[index] = state.names[index].copy(nickname = clean)
+                true
+            }
+        }
+    }
+
+    @Synchronized fun addGameName(
+        context: Context, gameName: String, nickname: String = "",
+        originalText: String = gameName, targetGroupId: String = getDefaultCaptureGroupId(context)
+    ): Boolean {
+        val cleanName = gameName
+        val cleanNickname = nickname.trim()
+        if (cleanName.isEmpty()) return false
+        val state = read(context)
+        val existing = state.names.firstOrNull { it.value.trim() == cleanName.trim() }
+        if (existing != null) {
+            if (existing.nickname.isBlank() && cleanNickname.isNotBlank()) return updateNickname(context, existing.id, cleanNickname)
+            recordRecent(context, cleanName, "duplicate")
+            return false
+        }
+        val safeGroupId = state.groups.firstOrNull { it.id == targetGroupId }?.id ?: UNCATEGORIZED
+        val before = encode(state)
+        state.names.add(0, IcbName(UUID.randomUUID().toString(), cleanName, safeGroupId,
+            System.currentTimeMillis(), nickname = cleanNickname, originalText = originalText))
+        state.recent.add(IcbRecent(cleanName, System.currentTimeMillis(), "saved"))
+        addAutomaticBackup(context, before)
+        if (!write(context, state)) return false
+        saveUndo(context, before)
+        return true
     }
 
     @Synchronized fun updateNote(context: Context, id: String, note: String): Boolean =
