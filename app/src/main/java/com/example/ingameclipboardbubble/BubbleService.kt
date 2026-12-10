@@ -422,15 +422,30 @@ class BubbleService : Service() {
         val bubbleParams = layoutParams
         val bubbleCenterX = bubbleParams?.let { it.x + it.width / 2 } ?: screenWidth
         val bubbleCenterY = bubbleParams?.let { it.y + it.height / 2 } ?: screenHeight / 2
+        val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val distanceLeft = bubbleCenterX
+        val distanceRight = screenWidth - bubbleCenterX
+        val distanceTop = bubbleCenterY
+        val distanceBottom = screenHeight - bubbleCenterY
+        // Portrait keeps the familiar side handle. Landscape chooses the nearest edge,
+        // allowing a horizontal handle near the top/bottom so it does not look like an eye.
+        val horizontal = landscape && minOf(distanceTop, distanceBottom) < minOf(distanceLeft, distanceRight)
+        val onRight = distanceRight <= distanceLeft
+        val onBottom = distanceBottom <= distanceTop
+        val handleWidth = dp(prefs.getInt(KEY_EDGE_HANDLE_WIDTH, 22).coerceIn(14, 44))
         val handleHeight = dp(prefs.getInt(KEY_EDGE_HANDLE_HEIGHT, 76).coerceIn(40, 140))
-        val halfScreen = screenHeight / 2
-        val safeVerticalOffset = (bubbleCenterY - halfScreen)
-            .coerceIn(-halfScreen + handleHeight / 2, halfScreen - handleHeight / 2)
-        // Auto mode follows the bubble's last side. An exact center tie prefers right.
+        val axisLength = if (horizontal) screenWidth else screenHeight
+        val handleLength = if (horizontal) handleHeight else handleHeight
+        val centerAlongAxis = if (horizontal) bubbleCenterX else bubbleCenterY
+        val safeOffset = (centerAlongAxis - axisLength / 2)
+            .coerceIn(-axisLength / 2 + handleLength / 2, axisLength / 2 - handleLength / 2)
         val mode = getEdgeHandlePositionMode(prefs)
-        val handlePositionEdit = prefs.edit().putInt(KEY_EDGE_HANDLE_Y, safeVerticalOffset)
-        if (mode == "auto") handlePositionEdit.putBoolean(KEY_EDGE_HANDLE_AUTO_RIGHT, bubbleCenterX >= screenWidth / 2)
-        handlePositionEdit.apply()
+        prefs.edit()
+            .putBoolean(KEY_EDGE_HANDLE_HORIZONTAL, horizontal)
+            .putBoolean(KEY_EDGE_HANDLE_AUTO_RIGHT, onRight)
+            .putBoolean(KEY_EDGE_HANDLE_AUTO_BOTTOM, onBottom)
+            .putInt(if (horizontal) KEY_EDGE_HANDLE_X else KEY_EDGE_HANDLE_Y, safeOffset)
+            .apply()
         prefs.edit().putBoolean(KEY_BUBBLE_HIDDEN, true).apply()
         bubble?.visibility = View.GONE
         showEdgeHandle()
@@ -439,8 +454,11 @@ class BubbleService : Service() {
     private fun showEdgeHandle() {
         if (edgeHandle != null) return
         val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
+        val horizontal = prefs.getBoolean(KEY_EDGE_HANDLE_HORIZONTAL, false)
         val handle = TextView(this).apply {
-            text = prefs.getString(KEY_EDGE_HANDLE_LABEL, "‹") ?: "‹"
+            text = prefs.getString(KEY_EDGE_HANDLE_LABEL, if (horizontal) {
+                if (prefs.getBoolean(KEY_EDGE_HANDLE_AUTO_BOTTOM, false)) "⌃" else "⌄"
+            } else if (prefs.getBoolean(KEY_EDGE_HANDLE_AUTO_RIGHT, true)) "‹" else "›") ?: "‹"
             textSize = prefs.getInt(KEY_EDGE_HANDLE_TEXT_SIZE, 16).coerceIn(12, 24).toFloat()
             gravity = Gravity.CENTER
             setTextColor(prefs.getInt(KEY_EDGE_HANDLE_TEXT_COLOR, Color.WHITE))
@@ -459,20 +477,27 @@ class BubbleService : Service() {
                 scheduleAutomaticVisualTimers()
             }
         }
-        val width = dp(prefs.getInt(KEY_EDGE_HANDLE_WIDTH, 22).coerceIn(14, 44))
-        val height = dp(prefs.getInt(KEY_EDGE_HANDLE_HEIGHT, 76).coerceIn(40, 140))
+        val configuredWidth = dp(prefs.getInt(KEY_EDGE_HANDLE_WIDTH, 22).coerceIn(14, 44))
+        val configuredHeight = dp(prefs.getInt(KEY_EDGE_HANDLE_HEIGHT, 76).coerceIn(40, 140))
+        val width = if (horizontal) configuredHeight else configuredWidth
+        val height = if (horizontal) configuredWidth else configuredHeight
         val positionMode = getEdgeHandlePositionMode(prefs)
         val onRight = when (positionMode) {
             "left" -> false
             "right" -> true
             else -> prefs.getBoolean(KEY_EDGE_HANDLE_AUTO_RIGHT, true)
         }
+        val onBottom = prefs.getBoolean(KEY_EDGE_HANDLE_AUTO_BOTTOM, false)
         val lp = WindowManager.LayoutParams(width, height, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT).apply {
-            gravity = Gravity.CENTER_VERTICAL or if (onRight) Gravity.END else Gravity.START
-            x = 0
-            y = prefs.getInt(KEY_EDGE_HANDLE_Y, 0)
+            gravity = if (horizontal) {
+                (if (onBottom) Gravity.BOTTOM else Gravity.TOP) or Gravity.CENTER_HORIZONTAL
+            } else {
+                Gravity.CENTER_VERTICAL or if (onRight) Gravity.END else Gravity.START
+            }
+            x = if (horizontal) prefs.getInt(KEY_EDGE_HANDLE_X, 0) else 0
+            y = if (horizontal) 0 else prefs.getInt(KEY_EDGE_HANDLE_Y, 0)
         }
         try { windowManager.addView(handle, lp); edgeHandle = handle } catch (e: Exception) {
             android.util.Log.w("ICBBubbleService", "Unable to show edge restore handle", e)
@@ -672,6 +697,9 @@ class BubbleService : Service() {
         const val KEY_EDGE_HANDLE_Y = "edge_handle_y"
         const val KEY_EDGE_HANDLE_POSITION_MODE = "edge_handle_position_mode"
         const val KEY_EDGE_HANDLE_AUTO_RIGHT = "edge_handle_auto_right"
+        const val KEY_EDGE_HANDLE_AUTO_BOTTOM = "edge_handle_auto_bottom"
+        const val KEY_EDGE_HANDLE_HORIZONTAL = "edge_handle_horizontal"
+        const val KEY_EDGE_HANDLE_X = "edge_handle_x"
         const val KEY_DOUBLE_TAP_WINDOW_MS = "double_tap_window_ms"
         const val KEY_BUBBLE_MODE = "bubble_mode"
         const val KEY_SMART_DELAY_SECONDS = "smart_delay_seconds"
