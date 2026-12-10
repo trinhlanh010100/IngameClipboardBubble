@@ -1489,9 +1489,14 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, 0, 0, dp(10))
             }
-            header.addView(actionButton("‹ Thư viện") {
+            header.addView(actionButton("‹") {
                 currentFolderParentId = null
                 refreshList()
+            }.apply {
+                textSize = 22f
+                minWidth = dp(40)
+                minHeight = dp(40)
+                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { bottomMargin = 0 }
             })
             val logo: View = if (currentFolder.logoUri.isNotBlank()) {
                 ImageView(this).apply {
