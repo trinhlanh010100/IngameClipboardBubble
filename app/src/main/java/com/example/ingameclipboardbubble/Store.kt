@@ -670,14 +670,15 @@ object Store {
         selectedEntryIds: Set<String>
     ): String {
         val source = read(context)
-        val includedGroups = selectedGroupIds.toMutableSet()
+        val contentGroupIds = selectedGroupIds.toMutableSet()
         var changed = true
         while (changed) {
             changed = false
-            source.groups.filter { it.parentId in includedGroups }.forEach {
-                if (includedGroups.add(it.id)) changed = true
+            source.groups.filter { it.parentId in contentGroupIds }.forEach {
+                if (contentGroupIds.add(it.id)) changed = true
             }
         }
+        val includedGroups = contentGroupIds.toMutableSet()
         val byId = source.groups.associateBy { it.id }
         selectedEntryIds.forEach { entryId ->
             var parent = source.names.firstOrNull { it.id == entryId }?.groupId
@@ -685,7 +686,7 @@ object Store {
                 parent = byId[parent]?.parentId
             }
         }
-        val selectedEntries = source.names.filter { it.id in selectedEntryIds || it.groupId in includedGroups }
+        val selectedEntries = source.names.filter { it.id in selectedEntryIds || it.groupId in contentGroupIds }
         val shareState = State(
             names = selectedEntries.toMutableList(),
             groups = source.groups.filter { it.id in includedGroups }.toMutableList()
