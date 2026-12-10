@@ -13,7 +13,9 @@ data class IcbImportRow(
     val value: String,
     val groupName: String = "Chưa phân nhóm",
     val note: String = "",
-    val favorite: Boolean = false
+    val favorite: Boolean = false,
+    val nickname: String = "",
+    val pinned: Boolean = false
 )
 
 object DataTransfer {
@@ -98,13 +100,15 @@ object DataTransfer {
             return parts.asReversed().joinToString("/")
         }
         val rows = mutableListOf<List<String>>()
-        rows.add(listOf("Nội dung", "Thư mục", "Ghi chú", "Yêu thích"))
+        rows.add(listOf("Tên ingame", "Thư mục", "Ghi chú", "Yêu thích", "Biệt danh", "Ghim"))
         entries.forEach { item ->
             rows.add(listOf(
                 item.value,
                 groupPath(item.groupId).ifBlank { "Chưa phân nhóm" },
                 item.note,
-                if (item.favorite) "Có" else "Không"
+                if (item.favorite) "Có" else "Không",
+                item.nickname,
+                if (item.pinned) "Có" else "Không"
             ))
         }
         val sheet = buildString {
@@ -189,7 +193,9 @@ object DataTransfer {
                                 name,
                                 row[1]?.ifEmpty { "Chưa phân nhóm" } ?: "Chưa phân nhóm",
                                 row[2] ?: "",
-                                (row[3] ?: "").equals("Có", true) || (row[3] ?: "") == "1"
+                                (row[3] ?: "").equals("Có", true) || (row[3] ?: "") == "1",
+                                row[4] ?: "",
+                                (row[5] ?: "").equals("Có", true) || (row[5] ?: "") == "1"
                             ))
                         }
                     }
