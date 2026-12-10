@@ -912,7 +912,7 @@ class MainActivity : Activity() {
         if (filtered.isEmpty()) {
             listContainer.addView(TextView(this).apply {
                 text = if (all.isEmpty()) "Chưa có nội dung nào. Hãy sao chép nội dung đầu tiên để bắt đầu."
-                else "Không tìm thấy tên phù hợp."
+                else "Không tìm thấy nội dung phù hợp."
                 setPadding(0, dp(12), 0, dp(12))
             })
         }
@@ -1542,10 +1542,10 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
             }
             actionRowTwo.addView(actionButton("Icon / logo") { showGroupAppearance(group) },
-                LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(4) })
+                LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(5) })
             actionRowTwo.addView(actionButton("Đổi tên") { promptGroupName(group.id, group.name) },
-                LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(3); marginEnd = dp(3) })
-            actionRowTwo.addView(actionButton("Xóa") {
+                LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(5) })
+            val deleteButton = actionButton("Xóa thư mục") {
                 AlertDialog.Builder(this).setMessage("Xóa thư mục này? Nội dung bên trong sẽ được chuyển về Chưa phân nhóm, không bị xóa.")
                     .setNegativeButton("Hủy", null)
                     .setPositiveButton("Xóa") { _, _ ->
@@ -1553,9 +1553,10 @@ class MainActivity : Activity() {
                         toast("Đã xóa thư mục; nội dung vẫn được giữ.")
                         refreshList()
                     }.show()
-            }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(4) })
+            }
             card.addView(actionRowOne)
             card.addView(actionRowTwo, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+            card.addView(deleteButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { topMargin = dp(6) })
             listContainer.addView(card, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(10) })
@@ -2895,14 +2896,14 @@ class MainActivity : Activity() {
             .setNeutralButton("Gộp", null).setPositiveButton("Thay thế", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một tên."); return@setOnClickListener }
+                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một mục nội dung."); return@setOnClickListener }
                 val ok = Store.importRows(this, rows, false, selected.toSet())
                 toast(if (ok) "Đã nhập gộp dữ liệu." else "Không thể nhập tệp.")
                 dialog.dismiss()
                 refreshList()
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một tên."); return@setOnClickListener }
+                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một mục nội dung."); return@setOnClickListener }
                 AlertDialog.Builder(this).setMessage("Thay thế danh sách tên hiện tại bằng dữ liệu đã chọn?")
                     .setNegativeButton("Hủy", null)
                     .setPositiveButton("Thay thế") { _, _ ->
@@ -2992,14 +2993,14 @@ class MainActivity : Activity() {
             .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một tên."); return@setOnClickListener }
+                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một mục nội dung."); return@setOnClickListener }
                 val ok = Store.importJsonSelected(this, raw, false, selected.toSet())
                 toast(if (ok) "Đã gộp dữ liệu đã chọn." else "Không thể nhập tệp này.")
                 dialog.dismiss()
                 refreshList()
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một tên."); return@setOnClickListener }
+                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một mục nội dung."); return@setOnClickListener }
                 AlertDialog.Builder(this)
                     .setMessage("Thay thế sẽ thay dữ liệu hiện tại bằng các tên đã chọn trong tệp. Tiếp tục?")
                     .setNegativeButton("Hủy", null)
