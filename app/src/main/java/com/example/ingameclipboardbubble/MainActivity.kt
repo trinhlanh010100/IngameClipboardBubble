@@ -915,7 +915,7 @@ class MainActivity : Activity() {
                     refreshList()
                 }, weightParams())
                 actionRow2.addView(actionButton("Xóa (${selectedIds.size})") {
-                    AlertDialog.Builder(this).setMessage("Chuyển ${selectedIds.size} tên vào thùng rác?")
+                    AlertDialog.Builder(this).setMessage("Chuyển ${selectedIds.size} mục nội dung vào thùng rác?")
                         .setNegativeButton("Hủy", null)
                         .setPositiveButton("Xóa") { _, _ ->
                             val count = Store.deleteNames(this, selectedIds)
@@ -1228,7 +1228,7 @@ class MainActivity : Activity() {
                     2 -> promptNote(entry.id, entry.note)
                     3 -> { Store.toggleFavorite(this, entry.id); refreshList() }
                     4 -> { selectionMode = true; selectedIds.add(entry.id); refreshList() }
-                    5 -> AlertDialog.Builder(this).setMessage("Chuyển tên này vào thùng rác?")
+                    5 -> AlertDialog.Builder(this).setMessage("Chuyển nội dung này vào thùng rác?")
                         .setNegativeButton("Hủy", null)
                         .setPositiveButton("Xóa") { _, _ ->
                             Store.deleteNames(this, setOf(entry.id))
@@ -1419,7 +1419,7 @@ class MainActivity : Activity() {
     private fun promptNote(id: String, currentNote: String) {
         val input = EditText(this).apply {
             setText(currentNote)
-            hint = "Ghi chú cho tên này"
+            hint = "Ghi chú cho nội dung này"
             minLines = 2
             maxLines = 5
             gravity = Gravity.TOP
@@ -1438,7 +1438,7 @@ class MainActivity : Activity() {
 
     private fun promptBulkAdd() {
         val input = EditText(this).apply {
-            hint = "Dán mỗi tên trên một dòng"
+            hint = "Dán mỗi nội dung trên một dòng"
             minLines = 4
             maxLines = 10
             gravity = Gravity.TOP
@@ -1446,8 +1446,8 @@ class MainActivity : Activity() {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
         }
-        AlertDialog.Builder(this).setTitle("Thêm nhiều tên")
-            .setMessage("Mỗi dòng là một tên. ICB giữ nguyên ký tự và khoảng trắng ở đầu/cuối dòng; dòng trống được bỏ qua.")
+        AlertDialog.Builder(this).setTitle("Thêm nhiều nội dung")
+            .setMessage("Mỗi dòng là một nội dung. ICB giữ nguyên ký tự và khoảng trắng ở đầu/cuối dòng; dòng trống được bỏ qua.")
             .setView(input)
             .setNegativeButton("Hủy", null)
             .setPositiveButton("Thêm") { _, _ ->
@@ -1459,9 +1459,9 @@ class MainActivity : Activity() {
     }
 
     private fun moveSelected() {
-        if (selectedIds.isEmpty()) { toast("Hãy chọn tên trước."); return }
+        if (selectedIds.isEmpty()) { toast("Hãy chọn nội dung trước."); return }
         val groups = Store.getGroups(this)
-        AlertDialog.Builder(this).setTitle("Chuyển các tên đã chọn")
+        AlertDialog.Builder(this).setTitle("Chuyển nội dung đã chọn")
             .setItems(groups.map { it.name }.toTypedArray()) { _, which ->
                 val ok = Store.moveNames(this, selectedIds, groups[which].id)
                 selectedIds.clear(); selectionMode = false
@@ -1472,7 +1472,7 @@ class MainActivity : Activity() {
 
     private fun copySelected() {
         val selected = Store.getEntries(this).filter { it.id in selectedIds }
-        if (selected.isEmpty()) { toast("Hãy chọn tên trước."); return }
+        if (selected.isEmpty()) { toast("Hãy chọn nội dung trước."); return }
         val text = selected.joinToString("\n") { it.value }
         (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
             .setPrimaryClip(android.content.ClipData.newPlainText("ICB names", text))
@@ -1743,9 +1743,9 @@ class MainActivity : Activity() {
     private fun moveSelectedHistory() {
         val values = Store.getRecent(this).filter { it.id in selectedRecentIds }.map { it.value }.toSet()
         val entries = Store.getEntries(this).filter { it.value in values }
-        if (entries.isEmpty()) { toast("Không có tên nào trong danh sách chính để chuyển nhóm."); return }
+        if (entries.isEmpty()) { toast("Không có nội dung nào trong danh sách chính để chuyển thư mục."); return }
         val groups = Store.getGroups(this)
-        AlertDialog.Builder(this).setTitle("Chuyển ${entries.size} tên sang nhóm")
+        AlertDialog.Builder(this).setTitle("Chuyển ${entries.size} nội dung sang thư mục")
             .setItems(groups.map { it.name }.toTypedArray()) { _, which ->
                 val ok = Store.moveNames(this, entries.map { it.id }.toSet(), groups[which].id)
                 toast(if (ok) "Đã chuyển tên sang ${groups[which].name}." else "Không có thay đổi.")
@@ -2706,7 +2706,7 @@ class MainActivity : Activity() {
         val entryCount = Store.getEntries(this).size
         val groupCount = Store.getGroups(this).size
         listContainer.addView(TextView(this).apply {
-            text = "TRUNG TÂM BẢO VỆ DỮ LIỆU\n$entryCount tên • $groupCount nhóm • ${backupLabels.size} điểm khôi phục\nBản sao gần nhất: ${backupLabels.firstOrNull() ?: "Chưa có bản sao tự động"}"
+            text = "TRUNG TÂM BẢO VỆ DỮ LIỆU\n$entryCount nội dung • $groupCount thư mục • ${backupLabels.size} điểm khôi phục\nBản sao gần nhất: ${backupLabels.firstOrNull() ?: "Chưa có bản sao tự động"}"
             textSize = 13f
             setTextColor(themeColor(0xFF182235.toInt()))
             setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -2719,7 +2719,7 @@ class MainActivity : Activity() {
         listContainer.addView(actionButton("Kiểm tra an toàn dữ liệu") {
             AlertDialog.Builder(this)
                 .setTitle("Tình trạng dữ liệu")
-                .setMessage("Hiện có $entryCount tên, $groupCount nhóm và ${Store.getRecent(this).size} hoạt động gần đây.\n\nBản sao tự động: ${backupLabels.size}/10.\n\nKhuyến nghị: xuất JSON định kỳ và xem trước tệp trước khi gộp hoặc thay thế.")
+                .setMessage("Hiện có $entryCount nội dung, $groupCount thư mục và ${Store.getRecent(this).size} hoạt động gần đây.\n\nBản sao tự động: ${backupLabels.size}/10.\n\nKhuyến nghị: xuất JSON định kỳ và xem trước tệp trước khi gộp hoặc thay thế.")
                 .setPositiveButton("Đã hiểu", null).show()
         })
         listContainer.addView(TextView(this).apply {
