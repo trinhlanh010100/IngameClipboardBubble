@@ -787,12 +787,22 @@ object Store {
             if (replace) state.names.clear()
             chosen.forEach { row ->
                 if (row.value.isNotEmpty() && state.names.none { it.value == row.value }) {
-                    val group = if (row.groupName.isBlank() || row.groupName == "Chưa phân nhóm") null
-                        else state.groups.firstOrNull { it.name == row.groupName }
-                            ?: IcbGroup(UUID.randomUUID().toString(), row.groupName, false)
-                                .also { state.groups.add(it) }
+                    var parentId: String? = null
+                    var targetGroup: IcbGroup? = null
+                    val pathParts = row.groupName.split("/").map { it.trim() }.filter { it.isNotEmpty() }
+                    if (pathParts.isNotEmpty() && row.groupName != "Chưa phân nhóm") {
+                        pathParts.forEach { part ->
+                            val existing = state.groups.firstOrNull {
+                                it.parentId == parentId && it.name.equals(part, true)
+                            }
+                            targetGroup = existing ?: IcbGroup(
+                                UUID.randomUUID().toString(), part, false, parentId = parentId
+                            ).also { state.groups.add(it) }
+                            parentId = targetGroup?.id
+                        }
+                    }
                     state.names.add(IcbName(
-                        UUID.randomUUID().toString(), row.value, group?.id ?: UNCATEGORIZED,
+                        UUID.randomUUID().toString(), row.value, targetGroup?.id ?: UNCATEGORIZED,
                         System.currentTimeMillis(), row.favorite, row.note
                     ))
                     state.recent.add(IcbRecent(row.value, System.currentTimeMillis(), "imported"))
