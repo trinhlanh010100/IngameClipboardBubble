@@ -1246,11 +1246,13 @@ class MainActivity : Activity() {
     private fun chooseExportFormat(entries: List<IcbName>, groups: List<IcbGroup>, filename: String) {
         val choices = arrayOf("JSON • dữ liệu đầy đủ", "TXT • danh sách văn bản", "Excel • bảng tính")
         AlertDialog.Builder(this).setTitle("Chọn định dạng xuất").setItems(choices) { _, which ->
+            val neededIds = entries.map { it.groupId }.filter { it != Store.UNCATEGORIZED_ID }.toSet()
+            val effectiveGroups = if (groups.isNotEmpty()) groups else Store.getGroups(this).filter { it.id in neededIds }
             pendingExportEntries = entries.toList()
-            pendingExportGroups = groups.toList()
+            pendingExportGroups = effectiveGroups
             when (which) {
                 0 -> {
-                    pendingJsonExport = Store.exportSelectedJson(this, groups.map { it.id }.toSet(), entries.map { it.id }.toSet())
+                    pendingJsonExport = Store.exportSelectedJson(this, effectiveGroups.map { it.id }.toSet(), entries.map { it.id }.toSet())
                     launchExport("application/json", "$filename.json", REQUEST_EXPORT)
                 }
                 1 -> launchExport("text/plain", "$filename.txt", REQUEST_EXPORT_TXT)
@@ -1788,10 +1790,10 @@ class MainActivity : Activity() {
                     toast("Đã đặt nơi lưu mặc định.")
                     refreshList()
                 }
-                3 -> {
-                    pendingJsonExport = Store.exportSelectedJson(this, setOf(group.id), emptySet())
-                    launchExport("application/json", "ICB-folder.json", REQUEST_EXPORT)
-                }
+                3 -> chooseExportFormat(
+                    Store.getEntries(this).filter { it.groupId == group.id },
+                    listOf(group), "ICB-folder"
+                )
                 4 -> AlertDialog.Builder(this)
                     .setMessage("Xóa '${group.name}'? Nội dung bên trong sẽ được chuyển về Chưa phân nhóm và không bị xóa.")
                     .setNegativeButton("Hủy", null)
@@ -3064,8 +3066,14 @@ class MainActivity : Activity() {
     private fun exportExternalTo(uri: Uri, requestCode: Int) {
         try {
             val bytes = when (requestCode) {
-                REQUEST_EXPORT_TXT -> DataTransfer.exportTxtStructured(Store.getEntries(this), Store.getGroups(this))
-                REQUEST_EXPORT_XLSX -> DataTransfer.exportXlsx(Store.getEntries(this), Store.getGroups(this))
+                REQUEST_EXPORT_TXT -> DataTransfer.exportTxtStructured(
+                    pendingExportEntries ?: Store.getEntries(this),
+                    pendingExportGroups ?: Store.getGroups(this)
+                )
+                REQUEST_EXPORT_XLSX -> DataTransfer.exportXlsx(
+                    pendingExportEntries ?: Store.getEntries(this),
+                    pendingExportGroups ?: Store.getGroups(this)
+                )
                 REQUEST_EXPORT_HISTORY_TXT, REQUEST_EXPORT_HISTORY_XLSX -> {
                     val history = Store.getRecent(this).asReversed()
                     val date = java.text.DateFormat.getDateTimeInstance()
@@ -3083,6 +3091,8 @@ class MainActivity : Activity() {
             }
             contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                 ?: throw IllegalStateException("Không mở được tệp đích")
+            pendingExportEntries = null
+            pendingExportGroups = null
             toast(when (requestCode) {
                 REQUEST_EXPORT_TXT -> "Đã xuất TXT."
                 REQUEST_EXPORT_HISTORY_TXT -> "Đã xuất lịch sử TXT."
