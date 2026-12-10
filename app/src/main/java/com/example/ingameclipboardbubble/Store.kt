@@ -704,11 +704,10 @@ object Store {
         context: Context, raw: String, replace: Boolean, selectedIndexes: Set<Int>?
     ): Boolean {
         val incoming = try { decode(raw) } catch (_: Exception) { return false }
-        if (incoming.groups.none { it.id == UNCATEGORIZED }) return false
         val chosenNames = incoming.names.filterIndexed { index, item ->
             (selectedIndexes == null || index in selectedIndexes) && item.value.isNotEmpty()
         }
-        if (chosenNames.isEmpty()) return false
+        if (chosenNames.isEmpty() && incoming.groups.isEmpty()) return false
         return mutate(context) { current ->
             if (replace) {
                 val replacementNames = chosenNames.distinctBy { it.value }
