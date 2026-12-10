@@ -112,6 +112,22 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun readableTextColor(backgroundColor: Int): Int {
+        fun luminance(color: Int): Double {
+            fun channel(value: Int): Double {
+                val normalized = value / 255.0
+                return if (normalized <= 0.03928) normalized / 12.92 else Math.pow((normalized + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * channel(android.graphics.Color.red(color)) +
+                0.7152 * channel(android.graphics.Color.green(color)) +
+                0.0722 * channel(android.graphics.Color.blue(color))
+        }
+        val background = luminance(backgroundColor)
+        val whiteContrast = 1.05 / (background + 0.05)
+        val blackContrast = (background + 0.05) / 0.05
+        return if (whiteContrast >= blackContrast) android.graphics.Color.WHITE else android.graphics.Color.BLACK
+    }
+
     private fun themeColor(lightColor: Int): Int {
         val visual = getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE)
         val style = visual.getString(KEY_UI_STYLE, STYLE_HYBRID) ?: STYLE_HYBRID
@@ -493,7 +509,7 @@ class MainActivity : Activity() {
         maxLines = 2
         setPadding(dp(6), dp(4), dp(6), dp(4))
         backgroundTintList = android.content.res.ColorStateList.valueOf(accentColor())
-        setTextColor(android.graphics.Color.WHITE)
+        setTextColor(readableTextColor(accentColor()))
         val style = getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE).getString(KEY_UI_STYLE, STYLE_HYBRID)
         background = android.graphics.drawable.GradientDrawable().apply {
             setColor(accentColor())
