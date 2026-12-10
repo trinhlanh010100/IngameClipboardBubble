@@ -37,6 +37,8 @@ class BubbleService : Service() {
     private val touchSlop by lazy { (12 * resources.displayMetrics.density).toInt() }
     private val mainHandler = Handler(Looper.getMainLooper())
     private var isCollapsed = false
+    private var collapsedHorizontal = false
+    private var collapsedOnBottom = false
     private var expandedWidth = 0
     private var expandedHeight = 0
     private var lastStatusColor = COLOR_IDLE
@@ -518,19 +520,45 @@ class BubbleService : Service() {
         }
         isCollapsed = true
         mainHandler.removeCallbacks(autoCollapse)
-        params.width = dp(30)
-        params.height = dp(58)
         val screenWidth = resources.displayMetrics.widthPixels
-        params.x = if (params.x + expandedWidth / 2 < screenWidth / 2) 0 else (screenWidth - params.width).coerceAtLeast(0)
-        bubbleLabel?.text = if (params.x == 0) "›" else "‹"
+        val screenHeight = resources.displayMetrics.heightPixels
+        val centerX = params.x + params.width / 2
+        val centerY = params.y + params.height / 2
+        val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val nearestHorizontalEdge = minOf(centerY, screenHeight - centerY) < minOf(centerX, screenWidth - centerX)
+        collapsedHorizontal = landscape && nearestHorizontalEdge
+        collapsedOnBottom = screenHeight - centerY <= centerY
+        if (collapsedHorizontal) {
+            params.width = dp(58)
+            params.height = dp(30)
+            params.x = (centerX - params.width / 2).coerceIn(0, (screenWidth - params.width).coerceAtLeast(0))
+            params.y = if (collapsedOnBottom) (screenHeight - params.height).coerceAtLeast(0) else 0
+            bubbleLabel?.text = if (collapsedOnBottom) "⌃" else "⌄"
+        } else {
+            val onRight = screenWidth - centerX <= centerX
+            params.width = dp(30)
+            params.height = dp(58)
+            params.x = if (onRight) (screenWidth - params.width).coerceAtLeast(0) else 0
+            params.y = (centerY - params.height / 2).coerceIn(0, (screenHeight - params.height).coerceAtLeast(0))
+            bubbleLabel?.text = if (onRight) "‹" else "›"
+        }
         try { windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
     }
 
     private fun snapCollapsedToEdge() {
         val params = layoutParams ?: return
         val screenWidth = resources.displayMetrics.widthPixels
-        params.x = if (params.x + params.width / 2 < screenWidth / 2) 0 else (screenWidth - params.width).coerceAtLeast(0)
-        bubbleLabel?.text = if (params.x == 0) "›" else "‹"
+        val screenHeight = resources.displayMetrics.heightPixels
+        if (collapsedHorizontal) {
+            params.x = (params.x).coerceIn(0, (screenWidth - params.width).coerceAtLeast(0))
+            params.y = if (collapsedOnBottom) (screenHeight - params.height).coerceAtLeast(0) else 0
+            bubbleLabel?.text = if (collapsedOnBottom) "⌃" else "⌄"
+        } else {
+            val onRight = params.x + params.width / 2 >= screenWidth / 2
+            params.x = if (onRight) (screenWidth - params.width).coerceAtLeast(0) else 0
+            params.y = params.y.coerceIn(0, (screenHeight - params.height).coerceAtLeast(0))
+            bubbleLabel?.text = if (onRight) "‹" else "›"
+        }
         try { bubble?.let { windowManager.updateViewLayout(it, params) } } catch (_: Exception) {}
     }
 
