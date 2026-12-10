@@ -344,7 +344,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         header.addView(TextView(this).apply {
-            text = "Ingame Clipboard"
+            text = "Clipboard Bubble"
             textSize = 21f
             setTextColor(themeColor(0xFF182235.toInt()))
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
