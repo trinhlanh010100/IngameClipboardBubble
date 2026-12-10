@@ -2486,8 +2486,10 @@ class MainActivity : Activity() {
                 val item = items[which]
                 applyProfileObject(getSharedPreferences(BubbleService.BUBBLE_PREFS, MODE_PRIVATE), item.optJSONObject("bubble"))
                 applyProfileObject(getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE), item.optJSONObject("visual"))
+                bubbleSettingsDraft = null
                 sendSettingsChanged()
                 recreate()
+                if (shouldAnimate()) overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
             }.setNegativeButton("Hủy", null).show()
     }
 
