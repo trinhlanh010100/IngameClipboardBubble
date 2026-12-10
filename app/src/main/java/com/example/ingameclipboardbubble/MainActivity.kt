@@ -794,6 +794,10 @@ class MainActivity : Activity() {
         val all = Store.getEntries(this)
         val query = searchBox.text.toString()
         val groups = Store.getGroups(this)
+        if (selectedGroup != "all" && selectedGroup != Store.UNCATEGORIZED_ID && groups.any { it.id == selectedGroup }) {
+            renderCompactFolderContents(all, groups)
+            return
+        }
         val filtered = all.filter { entry ->
             (selectedGroup == "all" || entry.groupId == selectedGroup) &&
                 (!favoriteOnly || entry.favorite) &&
@@ -1042,6 +1046,87 @@ class MainActivity : Activity() {
 
 
 
+
+
+    // Minimal folder view: show only saved values; tap to copy, long-press for management.
+    private fun renderCompactFolderContents(all: List<IcbEntry>, groups: List<IcbGroup>) {
+        val folder = groups.firstOrNull { it.id == selectedGroup } ?: return
+        val query = searchBox.text.toString()
+        val items = all.filter { it.groupId == folder.id &&
+            (query.isEmpty() || it.value.contains(query, ignoreCase = true) || it.note.contains(query, ignoreCase = true))
+        }
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, dp(8))
+        }
+        heading.addView(TextView(this).apply {
+            text = folder.name
+            textSize = 17f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(themeColor(0xFF182235.toInt()))
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        heading.addView(TextView(this).apply {
+            text = "${items.size}"
+            textSize = 12f
+            setTextColor(themeColor(0xFF667085.toInt()))
+            gravity = Gravity.CENTER
+        })
+        listContainer.addView(heading)
+        if (items.isEmpty()) {
+            listContainer.addView(TextView(this).apply {
+                text = if (query.isEmpty()) "Thư mục đang trống." else "Không tìm thấy nội dung."
+                textSize = 13f
+                setTextColor(themeColor(0xFF667085.toInt()))
+                setPadding(0, dp(8), 0, dp(8))
+            })
+            return
+        }
+        items.forEachIndexed { index, entry ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(48)
+                setPadding(dp(2), dp(3), 0, dp(3))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ICB", entry.value))
+                    toast("Đã sao chép nội dung.")
+                }
+                setOnLongClickListener {
+                    showEntryActions(entry)
+                    true
+                }
+            }
+            row.addView(TextView(this).apply {
+                text = entry.value
+                textSize = 15f
+                setTextColor(themeColor(0xFF182235.toInt()))
+                maxLines = 3
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(dp(6), dp(7), dp(6), dp(7))
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(TextView(this).apply {
+                text = "⧉"
+                textSize = 19f
+                gravity = Gravity.CENTER
+                minWidth = dp(40)
+                minHeight = dp(44)
+                setTextColor(themeColor(0xFF667085.toInt()))
+                contentDescription = "Sao chép"
+            })
+            listContainer.addView(row, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            if (index < items.lastIndex) {
+                listContainer.addView(View(this).apply {
+                    setBackgroundColor(themeColor(0xFFE6EAF0.toInt()))
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
+            }
+        }
+    }
 
     private fun showQuickActionsDialog() {
         val actions = arrayOf("Tìm nội dung", "Nội dung yêu thích", "Thư mục của tôi", "Lịch sử hoạt động", "Sao lưu dữ liệu", "Cài đặt")
