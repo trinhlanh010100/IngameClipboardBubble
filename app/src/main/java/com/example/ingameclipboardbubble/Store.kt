@@ -24,6 +24,8 @@ data class IcbGroup(
     val parentId: String? = null
 )
 
+data class IcbImportPreview(val groups: List<IcbGroup>, val entries: List<IcbName>)
+
 data class IcbRecent(
     val value: String,
     val time: Long,
@@ -683,6 +685,94 @@ object Store {
         )
         return JSONObject(encode(shareState)).put("exportType", "library_share")
             .put("exportedAt", System.currentTimeMillis()).toString()
+    }
+
+    @Synchronized fun previewImport(raw: String): IcbImportPreview? {
+        return try {
+            val trimmed = raw.trimStart()
+            if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return null
+            val state = decode(raw)
+            if (state.names.isEmpty() && state.groups.isEmpty()) return null
+            IcbImportPreview(state.groups.toList(), state.names.toList())
+        } catch (_: Exception) { null }
+    }
+
+    /** Import selected folders and/or entries with optional per-folder destination mapping.
+     * Null mapping means preserve/create the source path; a non-null ID maps into an existing folder. */
+    @Synchronized fun importJsonSelective(
+        context: Context,
+        raw: String,
+        selectedGroupIds: Set<String>,
+        selectedEntryIds: Set<String>,
+        targetFolderIds: Map<String, String?> = emptyMap(),
+        renamedFolders: Map<String, String> = emptyMap()
+    ): Boolean {
+        val incoming = try { decode(raw) } catch (_: Exception) { return false }
+        val explicitGroups = selectedGroupIds.toSet()
+        val includedGroups = explicitGroups.toMutableSet()
+        val sourceById = incoming.groups.associateBy { it.id }
+        explicitGroups.forEach { id ->
+            var parent = sourceById[id]?.parentId
+            while (parent != null && includedGroups.add(parent)) parent = sourceById[parent]?.parentId
+        }
+        val selectedEntries = incoming.names.filter {
+            it.id in selectedEntryIds || it.groupId in explicitGroups
+        }
+        if (selectedEntries.isEmpty() && explicitGroups.isEmpty()) return false
+
+        return mutate(context) { current ->
+            val mapped = mutableMapOf<String, String>()
+            val pending = incoming.groups.filter { it.id in includedGroups }.toMutableList()
+            var passes = 0
+            while (pending.isNotEmpty() && passes++ <= incoming.groups.size) {
+                val iterator = pending.iterator()
+                var progressed = false
+                while (iterator.hasNext()) {
+                    val source = iterator.next()
+                    if (source.parentId != null && source.parentId !in mapped && source.parentId in includedGroups) continue
+                    val requestedTarget = targetFolderIds[source.id]
+                    val target = requestedTarget?.let { id -> current.groups.firstOrNull { it.id == id } }
+                    if (requestedTarget != null && target == null) continue
+                    if (target != null) {
+                        mapped[source.id] = target.id
+                    } else {
+                        val parentId = source.parentId?.let { mapped[it] }
+                        val name = renamedFolders[source.id]?.trim().takeUnless { it.isNullOrEmpty() } ?: source.name
+                        val existing = current.groups.firstOrNull {
+                            it.parentId == parentId && it.name.equals(name, true)
+                        }
+                        if (existing != null) mapped[source.id] = existing.id
+                        else {
+                            val newId = if (current.groups.none { it.id == source.id }) source.id else UUID.randomUUID().toString()
+                            current.groups.add(source.copy(id = newId, name = name, parentId = parentId))
+                            mapped[source.id] = newId
+                        }
+                    }
+                    iterator.remove()
+                    progressed = true
+                }
+                if (!progressed) break
+            }
+            if (pending.isNotEmpty()) return@mutate false
+
+            var added = 0
+            selectedEntries.forEach { sourceEntry ->
+                if (current.names.none { it.value == sourceEntry.value }) {
+                    val destination = mapped[sourceEntry.groupId]
+                        ?: targetFolderIds[sourceEntry.groupId]?.takeIf { id -> current.groups.any { it.id == id } }
+                        ?: UNCATEGORIZED
+                    current.names.add(sourceEntry.copy(
+                        id = if (current.names.none { it.id == sourceEntry.id }) sourceEntry.id else UUID.randomUUID().toString(),
+                        groupId = destination,
+                        createdAt = System.currentTimeMillis()
+                    ))
+                    current.recent.add(IcbRecent(sourceEntry.value, System.currentTimeMillis(), "imported"))
+                    added++
+                }
+            }
+            while (current.recent.size > RECENT_LIMIT) current.recent.removeAt(0)
+            added > 0 || explicitGroups.isNotEmpty()
+        }
     }
 
     @Synchronized fun previewImportNames(raw: String): List<String>? {
