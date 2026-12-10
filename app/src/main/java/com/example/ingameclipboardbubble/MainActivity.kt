@@ -1206,7 +1206,7 @@ class MainActivity : Activity() {
     }
 
     private fun promptNickname(id: String, current: String) {
-        val input = EditText(this).apply { setText(current); hint = "Biệt danh"; singleLine = true }
+        val input = EditText(this).apply { setText(current); hint = "Biệt danh"; setSingleLine(true) }
         AlertDialog.Builder(this).setTitle("Biệt danh riêng")
             .setMessage("Biệt danh không làm thay đổi tên ingame.")
             .setView(input).setNegativeButton("Hủy", null)
