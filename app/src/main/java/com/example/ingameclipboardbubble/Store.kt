@@ -120,9 +120,9 @@ object Store {
             val legacySystemGroup = o.optBoolean("isDefault", false) ||
                 id == "friends" || id == "acc_cham" || id == "acc_trong"
             val hasAssignedContent = state.names.any { it.groupId == id }
-            // Migrate only legacy system folders that actually contain user data.
-            // Empty built-in categories disappear; populated ones become normal folders.
-            if (legacySystemGroup && !hasAssignedContent) continue
+            // Never keep built-in game/contact categories in the universal library.
+            // Their entries are preserved and safely reassigned to the ungrouped inbox below.
+            if (legacySystemGroup) continue
             val legacyIcon = when (id) {
                 "friends" -> "👥"
                 "acc_cham", "acc_trong" -> "🎮"
