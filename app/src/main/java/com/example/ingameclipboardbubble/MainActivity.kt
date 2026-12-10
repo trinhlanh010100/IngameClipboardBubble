@@ -63,6 +63,9 @@ class MainActivity : Activity() {
     private var requestedBubbleRunning: Boolean? = null
     private var pendingLogoGroupId: String? = null
     private var pendingJsonExport: String? = null
+    private var pendingExportEntries: List<IcbName>? = null
+    private var pendingExportGroups: List<IcbGroup>? = null
+    private var folderFilter = "all"
     private var folderSelectionMode = false
     private val selectedFolderIds = linkedSetOf<String>()
     private var bubbleToggleButton: Button? = null
@@ -791,14 +794,14 @@ class MainActivity : Activity() {
     }
 
     private fun renderNames() {
-        val all = Store.getEntries(this)
+        val all = Store.getEntries(this).sortedByDescending { it.pinned }
         val query = searchBox.text.toString()
         val groups = Store.getGroups(this)
         val filtered = all.filter { entry ->
             (selectedGroup == "all" || entry.groupId == selectedGroup) &&
                 (!favoriteOnly || entry.favorite) &&
                 (query.isEmpty() || entry.value.contains(query, ignoreCase = true) ||
-                    entry.note.contains(query, ignoreCase = true))
+                    entry.note.contains(query, ignoreCase = true) || entry.nickname.contains(query, ignoreCase = true))
         }
         listContainer.addView(TextView(this).apply {
             text = "Đã lưu: " + all.size + " nội dung • Đang hiển thị: " + filtered.size
@@ -978,7 +981,7 @@ class MainActivity : Activity() {
                 setPadding(dp(8), dp(7), dp(4), dp(7))
             }
             entryTextColumn.addView(TextView(this).apply {
-                text = String.format("%03d  %s\n%s", visibleIndex + 1, entry.value, groupName)
+                text = String.format("%s%03d  %s\n%s", if (entry.pinned) "📌 " else "", visibleIndex + 1, entry.value, groupName) + if (entry.nickname.isBlank()) "" else "\nBiệt danh: " + entry.nickname
                 textSize = 15f
                 setTextColor(themeColor(0xFF182235.toInt()))
                 setPadding(0, dp(3), 0, dp(3))
@@ -1194,43 +1197,93 @@ class MainActivity : Activity() {
     }
 
     private fun showEntryActions(entry: IcbName) {
-        val options = arrayOf(
-            "Sao chép nội dung",
-            "Chuyển thư mục",
-            "Thêm / sửa ghi chú",
-            if (entry.favorite) "Bỏ yêu thích" else "Đánh dấu yêu thích",
-            "Chọn để thao tác hàng loạt",
-            "Chuyển vào thùng rác"
-        )
-        AlertDialog.Builder(this).setTitle(entry.value)
-            .setItems(options) { _, which ->
-                when (which) {
-                    0 -> {
-                        val clip = android.content.ClipData.newPlainText("ICB name", entry.value)
-                        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clip)
-                        toast("Đã sao chép nội dung.")
-                    }
-                    1 -> {
-                        val groups = Store.getGroups(this)
-                        AlertDialog.Builder(this).setTitle("Chọn thư mục nhận")
-                            .setItems(groups.map { it.name }.toTypedArray()) { _, index ->
-                                Store.moveNames(this, setOf(entry.id), groups[index].id)
-                                toast("Đã chuyển thư mục.")
-                                refreshList()
-                            }.show()
-                    }
-                    2 -> promptNote(entry.id, entry.note)
-                    3 -> { Store.toggleFavorite(this, entry.id); refreshList() }
-                    4 -> { selectionMode = true; selectedIds.add(entry.id); refreshList() }
-                    5 -> AlertDialog.Builder(this).setMessage("Chuyển nội dung này vào thùng rác?")
-                        .setNegativeButton("Hủy", null)
-                        .setPositiveButton("Xóa") { _, _ ->
-                            Store.deleteNames(this, setOf(entry.id))
-                            toast("Đã chuyển vào thùng rác.")
-                            refreshList()
-                        }.show()
+        val options = arrayOf("Sao chép tên ingame", "Sao chép tên + biệt danh", "Chuyển thư mục",
+            "Thêm / sửa ghi chú", if (entry.favorite) "Bỏ yêu thích" else "Đánh dấu yêu thích",
+            if (entry.pinned) "Bỏ ghim" else "Ghim lên đầu", "Sửa biệt danh",
+            "Chọn để thao tác hàng loạt", "Chuyển vào thùng rác")
+        AlertDialog.Builder(this).setTitle(entry.value).setItems(options) { _, which ->
+            when (which) {
+                0 -> copyText(entry.value, "Đã sao chép tên ingame.")
+                1 -> copyText(if (entry.nickname.isBlank()) entry.value else "${entry.value} (${entry.nickname})", "Đã sao chép tên và biệt danh.")
+                2 -> {
+                    val groups = Store.getGroups(this)
+                    val labels = listOf("Chưa phân nhóm") + groups.map { it.name }
+                    AlertDialog.Builder(this).setTitle("Chọn thư mục nhận").setItems(labels.toTypedArray()) { _, index ->
+                        Store.moveNames(this, setOf(entry.id), if (index == 0) Store.UNCATEGORIZED_ID else groups[index - 1].id)
+                        refreshList()
+                    }.show()
                 }
+                3 -> promptNote(entry.id, entry.note)
+                4 -> { Store.toggleFavorite(this, entry.id); refreshList() }
+                5 -> { Store.togglePinned(this, entry.id); refreshList() }
+                6 -> promptNickname(entry.id, entry.nickname)
+                7 -> { selectionMode = true; selectedIds.add(entry.id); refreshList() }
+                8 -> AlertDialog.Builder(this).setMessage("Chuyển nội dung này vào thùng rác?")
+                    .setNegativeButton("Hủy", null).setPositiveButton("Xóa") { _, _ ->
+                        Store.deleteNames(this, setOf(entry.id)); refreshList()
+                    }.show()
+            }
+        }.show()
+    }
+
+    private fun copyText(value: String, message: String) {
+        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+            .setPrimaryClip(android.content.ClipData.newPlainText("ICB", value))
+        toast(message)
+    }
+
+    private fun promptNickname(id: String, current: String) {
+        val input = EditText(this).apply { setText(current); hint = "Biệt danh"; singleLine = true }
+        AlertDialog.Builder(this).setTitle("Biệt danh riêng")
+            .setMessage("Biệt danh không làm thay đổi tên ingame.")
+            .setView(input).setNegativeButton("Hủy", null)
+            .setNeutralButton("Xóa biệt danh") { _, _ -> Store.updateNickname(this, id, ""); refreshList() }
+            .setPositiveButton("Lưu") { _, _ ->
+                val ok = Store.updateNickname(this, id, input.text.toString())
+                toast(if (ok) "Đã cập nhật biệt danh." else "Không thể cập nhật biệt danh.")
+                refreshList()
             }.show()
+    }
+
+    private fun showSelectedActions() {
+        val selected = Store.getEntries(this).filter { it.id in selectedIds }
+        if (selected.isEmpty()) { toast("Chưa chọn nội dung."); return }
+        val allFavorite = selected.all { it.favorite }
+        val allPinned = selected.all { it.pinned }
+        val options = arrayOf("Chuyển thư mục", "Sao chép",
+            if (allFavorite) "Bỏ yêu thích" else "Thêm yêu thích",
+            if (allPinned) "Bỏ ghim" else "Ghim lên đầu",
+            "Xuất nội dung đã chọn", "Xóa nội dung đã chọn", "Bỏ chọn")
+        AlertDialog.Builder(this).setTitle("${selected.size} mục đã chọn").setItems(options) { _, which ->
+            when (which) {
+                0 -> moveSelected()
+                1 -> copySelected()
+                2 -> { Store.setFavorites(this, selectedIds, !allFavorite); selectedIds.clear(); selectionMode = false; refreshList() }
+                3 -> { Store.setPinned(this, selectedIds, !allPinned); selectedIds.clear(); selectionMode = false; refreshList() }
+                4 -> chooseExportFormat(selected, emptyList(), "ICB-selected")
+                5 -> AlertDialog.Builder(this).setMessage("Chuyển ${selected.size} mục vào thùng rác?")
+                    .setNegativeButton("Hủy", null).setPositiveButton("Xóa") { _, _ ->
+                        Store.deleteNames(this, selectedIds); selectedIds.clear(); selectionMode = false; refreshList()
+                    }.show()
+                6 -> { selectedIds.clear(); selectionMode = false; folderSelectionMode = false; refreshList() }
+            }
+        }.show()
+    }
+
+    private fun chooseExportFormat(entries: List<IcbName>, groups: List<IcbGroup>, filename: String) {
+        val choices = arrayOf("JSON • dữ liệu đầy đủ", "TXT • danh sách văn bản", "Excel • bảng tính")
+        AlertDialog.Builder(this).setTitle("Chọn định dạng xuất").setItems(choices) { _, which ->
+            pendingExportEntries = entries.toList()
+            pendingExportGroups = groups.toList()
+            when (which) {
+                0 -> {
+                    pendingJsonExport = Store.exportSelectedJson(this, groups.map { it.id }.toSet(), entries.map { it.id }.toSet())
+                    launchExport("application/json", "$filename.json", REQUEST_EXPORT)
+                }
+                1 -> launchExport("text/plain", "$filename.txt", REQUEST_EXPORT_TXT)
+                2 -> launchExport("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "$filename.xlsx", REQUEST_EXPORT_XLSX)
+            }
+        }.show()
     }
 
     private fun renderGuide() {
