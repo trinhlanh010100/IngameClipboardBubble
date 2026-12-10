@@ -2351,7 +2351,7 @@ class MainActivity : Activity() {
                 prefs.edit().putString(KEY_UI_STYLE, selected).apply()
                 recreate()
                 @Suppress("DEPRECATION")
-                overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+                if (shouldAnimate()) overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
             }.show()
     }
 
@@ -2835,9 +2835,45 @@ class MainActivity : Activity() {
     }
 
     private fun showClipboardPrivacySettingsInfo() {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(4))
+        }
+        fun step(icon: String, title: String, detail: String) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(9), dp(10), dp(9))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(themeColor(0xFFF3F6FB.toInt()))
+                    cornerRadius = dp(13).toFloat()
+                }
+            }
+            card.addView(TextView(this).apply { text = icon; textSize = 25f; gravity = Gravity.CENTER },
+                LinearLayout.LayoutParams(dp(42), ViewGroup.LayoutParams.WRAP_CONTENT))
+            val textColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            textColumn.addView(TextView(this).apply {
+                text = title; textSize = 14f; setTextColor(themeColor(0xFF182235.toInt()))
+            })
+            textColumn.addView(TextView(this).apply {
+                text = detail; textSize = 12f; setTextColor(themeColor(0xFF667085.toInt()))
+                setLineSpacing(dp(2).toFloat(), 1f)
+            })
+            card.addView(textColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            content.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(7)
+            })
+        }
+        addStep@ run {
+            step("🛡️", "1. Hiểu thông báo", "Đây là chỉ báo bảo mật do Android / nhà sản xuất quản lý, khác với quyền thông báo của riêng ICB.")
+            step("⚙️", "2. Mở cài đặt hệ thống", "Nhấn nút bên dưới để mở trang Quyền riêng tư. Tìm mục Clipboard / Bảng nhớ tạm nếu thiết bị có cung cấp.")
+            step("📋", "3. Kiểm tra công tắc", "Nếu có tùy chọn thông báo khi ứng dụng truy cập clipboard, bạn có thể tự bật hoặc tắt tại đây.")
+            step("🔎", "4. Nếu không thấy mục này", "Quay lại, dùng ô tìm kiếm trong Cài đặt Android với từ khóa “clipboard” hoặc “bảng nhớ tạm”. Đường dẫn và tên mục khác nhau theo hãng / phiên bản.")
+        }
+        val scroll = android.widget.ScrollView(this).apply { addView(content) }
         AlertDialog.Builder(this)
-            .setTitle("Thông báo bảo mật clipboard")
-            .setMessage("Thông báo này do Android hoặc nhà sản xuất thiết bị kiểm soát. Ứng dụng bên thứ ba không có quyền chung để tự bật/tắt hoặc đọc trạng thái trên mọi máy. Nút tiếp theo chỉ mở trang Quyền riêng tư chung của Android; nếu thiết bị có mục Clipboard, bạn có thể tự tìm và thay đổi tại đó. Nếu không có mục này, thiết bị không cung cấp đường dẫn công khai tương ứng.")
+            .setTitle("🛡️ Hướng dẫn thông báo clipboard")
+            .setView(scroll)
             .setNegativeButton("Đóng", null)
             .setPositiveButton("Mở cài đặt quyền riêng tư") { _, _ ->
                 try {
