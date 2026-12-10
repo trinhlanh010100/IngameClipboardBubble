@@ -56,7 +56,7 @@ object Store {
 
     private fun encode(state: State): String {
         val root = JSONObject()
-        root.put("schemaVersion", 3)
+        root.put("schemaVersion", 4)
         root.put("names", JSONArray().apply {
             state.names.forEach { put(JSONObject().apply {
                 put("id", it.id); put("value", it.value)
