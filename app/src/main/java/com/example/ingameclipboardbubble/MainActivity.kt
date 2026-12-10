@@ -1520,7 +1520,7 @@ class MainActivity : Activity() {
                     setTextColor(themeColor(0xFF667085.toInt()))
                 })
             }, LinearLayout.LayoutParams(0, -2, 1f))
-            header.addView(actionButton("⋮") { showFolderActions(currentFolder) })
+            header.setOnLongClickListener { showFolderActions(currentFolder); true }
             listContainer.addView(header)
 
             val folderEntries = entries.filter { it.groupId == currentFolder.id }
