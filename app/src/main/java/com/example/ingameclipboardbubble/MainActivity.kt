@@ -830,11 +830,11 @@ class MainActivity : Activity() {
             when (selectedGroup) {
                 "all" -> "Tất cả nội dung"
                 Store.UNCATEGORIZED_ID -> "Chưa phân nhóm"
-                else -> groups.firstOrNull { it.id == selectedGroup }?.name ?: "Chọn thư mục"
+                else -> groups.firstOrNull { it.id == selectedGroup }?.let { (if (it.logoUri.isNotBlank()) "▣" else it.icon) + " " + it.name } ?: "Chọn thư mục"
             }
         ) {
             val labels = mutableListOf("Tất cả nội dung", "Chưa phân nhóm")
-            labels.addAll(groups.map { it.name })
+            labels.addAll(groups.map { (if (it.logoUri.isNotBlank()) "▣" else it.icon) + " " + it.name })
             val ids = mutableListOf("all", Store.UNCATEGORIZED_ID)
             ids.addAll(groups.map { it.id })
             AlertDialog.Builder(this@MainActivity)
