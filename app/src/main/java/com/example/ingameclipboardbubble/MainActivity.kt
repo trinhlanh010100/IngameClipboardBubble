@@ -2422,13 +2422,15 @@ class MainActivity : Activity() {
 
         section("THAO TÁC & NHÓM NHẬN")
         val defaultGroupName = Store.getDefaultCaptureGroupName(this)
-        listContainer.addView(actionButton("Nhóm nhận tên mới: " + defaultGroupName) {
+        listContainer.addView(actionButton("Nơi lưu nội dung mới: " + defaultGroupName) {
             val groups = Store.getGroups(this)
-            AlertDialog.Builder(this).setTitle("Chọn nhóm nhận mặc định")
-                .setItems(groups.map { it.name }.toTypedArray()) { _, which ->
-                    if (Store.setDefaultCaptureGroupId(this, groups[which].id)) {
-                        toast("Tên mới sẽ được lưu vào " + groups[which].name + ".")
-                    } else toast("Không thể đổi nhóm nhận.")
+            val labels = listOf("Chưa phân nhóm") + groups.map { it.name }
+            val ids = listOf(Store.UNCATEGORIZED_ID) + groups.map { it.id }
+            AlertDialog.Builder(this).setTitle("Chọn nơi lưu mặc định")
+                .setItems(labels.toTypedArray()) { _, which ->
+                    if (Store.setDefaultCaptureGroupId(this, ids[which])) {
+                        toast("Nội dung mới sẽ được lưu vào " + labels[which] + ".")
+                    } else toast("Không thể đổi nơi lưu.")
                     refreshList()
                 }.show()
         })
@@ -3073,6 +3075,7 @@ class MainActivity : Activity() {
             }
             if (!isBubbleRunning()) startBubble()
         } else {
+            Store.setDefaultCaptureGroupId(this, Store.UNCATEGORIZED_ID)
             if (isBubbleRunning()) stopService(Intent(this, BubbleService::class.java))
         }
         serviceStateTimeout?.let { serviceStateHandler.removeCallbacks(it) }
