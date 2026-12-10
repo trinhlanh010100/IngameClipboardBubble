@@ -62,6 +62,9 @@ class MainActivity : Activity() {
     private var favoriteOnly = false
     private var requestedBubbleRunning: Boolean? = null
     private var pendingLogoGroupId: String? = null
+    private var pendingJsonExport: String? = null
+    private var folderSelectionMode = false
+    private val selectedFolderIds = linkedSetOf<String>()
     private var bubbleToggleButton: Button? = null
     private val serviceStateHandler = Handler(Looper.getMainLooper())
     private var serviceStateTimeout: Runnable? = null
@@ -403,7 +406,12 @@ class MainActivity : Activity() {
         searchRow.addView(clearSearchButton, LinearLayout.LayoutParams(dp(44), dp(48)))
         root.addView(searchRow)
 
-        listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        listContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4), 0, dp(10))
+            clipChildren = false
+            clipToPadding = false
+        }
         listScroll = ScrollView(this).apply {
             isFillViewport = true
             addView(listContainer)
@@ -510,7 +518,10 @@ class MainActivity : Activity() {
         minHeight = dp(48)
         gravity = Gravity.CENTER
         maxLines = 2
-        setPadding(dp(6), dp(4), dp(6), dp(4))
+        setPadding(dp(8), dp(6), dp(8), dp(6))
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(7) }
         backgroundTintList = android.content.res.ColorStateList.valueOf(accentColor())
         setTextColor(readableTextColor(accentColor()))
         val style = getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE).getString(KEY_UI_STYLE, STYLE_HYBRID)
@@ -904,6 +915,10 @@ class MainActivity : Activity() {
                         }.show()
                 }, weightParams())
                 selectionBar.addView(actionRow2)
+                selectionBar.addView(actionButton("Xuất nội dung đã chọn (JSON)") {
+                    pendingJsonExport = Store.exportSelectedJson(this, emptySet(), selectedIds)
+                    launchExport("application/json", "ICB-selected-items.json", REQUEST_EXPORT)
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(6) })
             }
             selectionActionContainer.addView(selectionBar)
             selectionActionContainer.visibility = View.VISIBLE
@@ -1458,119 +1473,250 @@ class MainActivity : Activity() {
         toast("Đã sao chép ${selected.size} tên.")
     }
 
+    private var currentFolderParentId: String? = null
+
     private fun renderGroups() {
-        val groups = Store.getGroups(this)
-        listContainer.addView(actionButton("+ Tạo thư mục mới") { promptGroupName() },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply { bottomMargin = dp(10) })
-        if (groups.isEmpty()) {
+        val allGroups = Store.getGroups(this)
+        val entries = Store.getEntries(this)
+        val parentId = currentFolderParentId?.takeIf { id -> allGroups.any { it.id == id } }
+        currentFolderParentId = parentId
+        val currentFolder = parentId?.let { id -> allGroups.firstOrNull { it.id == id } }
+        val children = allGroups.filter { it.parentId == parentId }
+        val path = currentFolder?.let { Store.getGroupPath(this, it.id) } ?: emptyList()
+
+        val breadcrumb = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8))
+        }
+        breadcrumb.addView(actionButton("Thư viện") {
+            currentFolderParentId = null
+            refreshList()
+        })
+        path.forEachIndexed { index, folder ->
+            breadcrumb.addView(TextView(this).apply {
+                text = "  ›  "
+                textSize = 14f
+                setTextColor(themeColor(0xFF667085.toInt()))
+            })
+            breadcrumb.addView(actionButton(folder.name) {
+                currentFolderParentId = folder.id
+                refreshList()
+            })
+        }
+        listContainer.addView(breadcrumb)
+
+        val createRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        createRow.addView(actionButton("+ Thư mục") { promptGroupName(parentId = parentId) },
+            LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(5) })
+        createRow.addView(actionButton(if (folderSelectionMode) "Hủy chọn" else "Chọn nhiều") {
+            folderSelectionMode = !folderSelectionMode
+            selectedFolderIds.clear()
+            refreshList()
+        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(5) })
+        listContainer.addView(createRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        if (folderSelectionMode) {
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            actions.addView(actionButton("Chọn tất cả") {
+                selectedFolderIds.addAll(children.map { it.id })
+                refreshList()
+            }, weightParams())
+            actions.addView(actionButton("Xuất đã chọn") {
+                if (selectedFolderIds.isEmpty()) { toast("Hãy chọn thư mục."); return@actionButton }
+                pendingJsonExport = Store.exportSelectedJson(this, selectedFolderIds, emptySet())
+                launchExport("application/json", "ICB-folders.json", REQUEST_EXPORT)
+            }, weightParams())
+            actions.addView(actionButton("Xóa đã chọn") {
+                if (selectedFolderIds.isEmpty()) { toast("Hãy chọn thư mục."); return@actionButton }
+                AlertDialog.Builder(this).setMessage("Xóa các thư mục đã chọn cùng nhánh con? Nội dung vẫn được giữ và chuyển về Chưa phân nhóm.")
+                    .setNegativeButton("Hủy", null)
+                    .setPositiveButton("Xóa") { _, _ ->
+                        val selected = allGroups.filter { it.id in selectedFolderIds }
+                        val roots = selected.filter { group ->
+                            Store.getGroupPath(this, group.id).dropLast(1).none { it.id in selectedFolderIds }
+                        }
+                        var deleted = 0
+                        roots.forEach { if (Store.deleteGroup(this, it.id)) deleted++ }
+                        selectedFolderIds.clear(); folderSelectionMode = false
+                        toast("Đã xóa " + deleted + " nhánh thư mục.")
+                        refreshList()
+                    }.show()
+            }, weightParams())
+            listContainer.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        }
+
+        if (currentFolder != null) {
+            val folderCount = allGroups.count { it.parentId == currentFolder.id }
+            val itemCount = entries.count { it.groupId == currentFolder.id }
             listContainer.addView(TextView(this).apply {
-                text = "Bạn chưa tạo thư mục nào. Hãy tạo thư mục theo mục đích sử dụng của mình; ICB không áp đặt danh mục có sẵn."
+                text = "${currentFolder.icon}  ${currentFolder.name}\n$folderCount thư mục con • $itemCount nội dung trực tiếp"
+                textSize = 14f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(themeColor(0xFF182235.toInt()))
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+            })
+            listContainer.addView(actionButton("Mở nội dung trong thư mục này") {
+                selectedGroup = currentFolder.id
+                favoriteOnly = false
+                showPage(PAGE_LIST)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply { bottomMargin = dp(8) })
+        }
+
+        if (children.isEmpty()) {
+            listContainer.addView(TextView(this).apply {
+                text = if (currentFolder == null)
+                    "Chưa có thư mục. Tạo thư mục để sắp xếp nội dung theo mục đích của bạn."
+                else "Thư mục này chưa có thư mục con. Bạn vẫn có thể lưu nội dung trực tiếp tại đây."
                 textSize = 13f
                 setTextColor(themeColor(0xFF667085.toInt()))
                 setPadding(dp(10), dp(12), dp(10), dp(12))
             })
         }
-        groups.forEach { group ->
-            val count = Store.getEntries(this).count { it.groupId == group.id }
+
+        fun descendants(id: String): Set<String> {
+            val result = mutableSetOf(id)
+            var changed = true
+            while (changed) {
+                changed = false
+                allGroups.filter { it.parentId in result }.forEach { if (result.add(it.id)) changed = true }
+            }
+            return result
+        }
+
+        children.forEach { group ->
+            val descendantIds = descendants(group.id)
+            val count = entries.count { it.groupId in descendantIds }
+            val childCount = allGroups.count { it.parentId == group.id }
             val folderColor = try { android.graphics.Color.parseColor(group.color) }
                 catch (_: Exception) { accentColor() }
             val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(10), dp(9), dp(10), dp(9))
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(10), dp(10), dp(10))
                 background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(if (isDarkTheme()) 0xFF202B3A.toInt() else 0xFFF4F7FB.toInt())
                     cornerRadius = dp(14).toFloat()
                     setStroke(dp(1), themeColor(0xFFDCE4EF.toInt()))
                 }
-            }
-            val top = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
             }
             val logo: View = if (group.logoUri.isNotBlank()) {
                 ImageView(this).apply {
                     try { setImageURI(Uri.parse(group.logoUri)) } catch (_: Exception) {}
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(folderColor)
-                        cornerRadius = dp(11).toFloat()
+                        setColor(folderColor); cornerRadius = dp(11).toFloat()
                     }
                 }
             } else TextView(this).apply {
                 text = group.icon.ifBlank { "📁" }
-                textSize = 23f
-                gravity = Gravity.CENTER
+                textSize = 23f; gravity = Gravity.CENTER
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(folderColor)
-                    cornerRadius = dp(11).toFloat()
+                    setColor(folderColor); cornerRadius = dp(11).toFloat()
                 }
             }
-            top.addView(logo, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(10) })
-            top.addView(LinearLayout(this).apply {
+            card.addView(logo, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(11) })
+            card.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(TextView(this@MainActivity).apply {
-                    text = group.name
-                    textSize = 15f
+                    text = group.name; textSize = 15f
                     setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    setTextColor(themeColor(0xFF182235.toInt()))
-                    maxLines = 2
+                    setTextColor(themeColor(0xFF182235.toInt())); maxLines = 2
                 })
                 addView(TextView(this@MainActivity).apply {
-                    text = count.toString() + " nội dung"
-                    textSize = 11f
-                    setTextColor(themeColor(0xFF667085.toInt()))
+                    text = buildString {
+                        append("$count nội dung")
+                        if (childCount > 0) append(" • $childCount thư mục con")
+                        if (Store.getDefaultCaptureGroupId(this@MainActivity) == group.id) append(" • Nơi lưu")
+                    }
+                    textSize = 11f; setTextColor(themeColor(0xFF667085.toInt()))
                 })
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            top.setOnClickListener {
-                selectedGroup = group.id; favoriteOnly = false; searchBox.setText(""); showPage(PAGE_LIST)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            // Keep folder tiles visually clean. All per-folder actions are revealed only on long press.
+            if (folderSelectionMode) {
+                val check = CheckBox(this).apply {
+                    isChecked = group.id in selectedFolderIds
+                    buttonTintList = android.content.res.ColorStateList.valueOf(accentColor())
+                    setOnCheckedChangeListener { _, checked ->
+                        if (checked) selectedFolderIds.add(group.id) else selectedFolderIds.remove(group.id)
+                    }
+                }
+                card.addView(check, 0, LinearLayout.LayoutParams(dp(42), dp(48)))
             }
-            card.addView(top)
-            val actionRowOne = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, dp(8), 0, 0)
+            card.setOnClickListener {
+                if (folderSelectionMode) {
+                    if (group.id in selectedFolderIds) selectedFolderIds.remove(group.id) else selectedFolderIds.add(group.id)
+                    refreshList()
+                } else {
+                    currentFolderParentId = group.id
+                    refreshList()
+                }
             }
-            actionRowOne.addView(actionButton("Mở") {
-                selectedGroup = group.id; favoriteOnly = false; searchBox.setText(""); showPage(PAGE_LIST)
-            }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(5) })
-            val isCaptureTarget = Store.getDefaultCaptureGroupId(this) == group.id
-            actionRowOne.addView(actionButton(if (isCaptureTarget) "Nơi lưu hiện tại" else "Đặt làm nơi lưu") {
-                Store.setDefaultCaptureGroupId(this, group.id)
-                toast("Nội dung mới sẽ được lưu vào " + group.name + ".")
-                refreshList()
-            }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(5) })
-            val actionRowTwo = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
+            card.setOnLongClickListener {
+                showFolderActions(group)
+                true
             }
-            actionRowTwo.addView(actionButton("Icon / logo") { showGroupAppearance(group) },
-                LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(5) })
-            actionRowTwo.addView(actionButton("Đổi tên") { promptGroupName(group.id, group.name) },
-                LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(5) })
-            val deleteButton = actionButton("Xóa thư mục") {
-                AlertDialog.Builder(this).setMessage("Xóa thư mục này? Nội dung bên trong sẽ được chuyển về Chưa phân nhóm, không bị xóa.")
-                    .setNegativeButton("Hủy", null)
-                    .setPositiveButton("Xóa") { _, _ ->
-                        Store.deleteGroup(this, group.id)
-                        toast("Đã xóa thư mục; nội dung vẫn được giữ.")
-                        refreshList()
-                    }.show()
-            }
-            card.addView(actionRowOne)
-            card.addView(actionRowTwo, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
-            card.addView(deleteButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(6) })
-            listContainer.addView(card, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) })
+            listContainer.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
     }
 
-    private fun promptGroupName(id: String? = null, old: String = "") {
+    private fun showFolderActions(group: IcbGroup) {
+        val options = arrayOf(
+            "Đổi tên", "Chỉnh sửa icon / logo / màu", "Tạo thư mục con",
+            "Đặt làm nơi lưu mặc định", "Di chuyển thư mục", "Xuất thư mục", "Xóa thư mục và nhánh con"
+        )
+        AlertDialog.Builder(this).setTitle("Quản lý: " + group.name).setItems(options) { _, which ->
+            when (which) {
+                0 -> promptGroupName(group.id, group.name)
+                1 -> showGroupAppearance(group)
+                2 -> promptGroupName(parentId = group.id)
+                3 -> {
+                    Store.setDefaultCaptureGroupId(this, group.id)
+                    toast("Đã đặt nơi lưu mặc định.")
+                    refreshList()
+                }
+                4 -> {
+                    val destinations = listOf("Thư viện gốc") + Store.getGroups(this)
+                        .filter { it.id != group.id && Store.getGroupPath(this, it.id).none { node -> node.id == group.id } }
+                        .map { Store.getGroupPath(this, it.id).joinToString(" / ") { node -> node.name } }
+                    val destinationIds = listOf<String?>(null) + Store.getGroups(this)
+                        .filter { it.id != group.id && Store.getGroupPath(this, it.id).none { node -> node.id == group.id } }
+                        .map { it.id }
+                    AlertDialog.Builder(this).setTitle("Di chuyển đến")
+                        .setItems(destinations.toTypedArray()) { _, index ->
+                            val ok = Store.moveGroup(this, group.id, destinationIds[index])
+                            toast(if (ok) "Đã di chuyển thư mục." else "Không thể di chuyển vào vị trí này.")
+                            refreshList()
+                        }.setNegativeButton("Hủy", null).show()
+                }
+                5 -> {
+                    pendingJsonExport = Store.exportSelectedJson(this, setOf(group.id), emptySet())
+                    launchExport("application/json", "ICB-folder.json", REQUEST_EXPORT)
+                }
+                6 -> AlertDialog.Builder(this)
+                    .setMessage("Xóa '${group.name}' cùng toàn bộ thư mục con? Nội dung bên trong sẽ được chuyển về Chưa phân nhóm và không bị xóa.")
+                    .setNegativeButton("Hủy", null)
+                    .setPositiveButton("Xóa") { _, _ ->
+                        val ok = Store.deleteGroup(this, group.id)
+                        if (currentFolderParentId == group.id) currentFolderParentId = null
+                        toast(if (ok) "Đã xóa nhánh thư mục; nội dung vẫn được giữ." else "Không thể xóa thư mục.")
+                        refreshList()
+                    }.show()
+            }
+        }.setNegativeButton("Đóng", null).show()
+    }
+
+    private fun promptGroupName(id: String? = null, old: String = "", parentId: String? = null) {
         val input = EditText(this).apply { setText(old); hint = "Tên thư mục" }
+        val parentName = parentId?.let { Store.getGroups(this).firstOrNull { group -> group.id == it }?.name }
         AlertDialog.Builder(this).setTitle(if (id == null) "Tạo thư mục" else "Đổi tên thư mục")
+            .setMessage(if (id == null && parentName != null) "Tạo bên trong: $parentName" else null)
             .setView(input).setNegativeButton("Hủy", null)
             .setPositiveButton("Lưu") { _, _ ->
                 val value = input.text.toString().trim()
-                val ok = if (id == null) Store.createGroup(this, value) else Store.renameGroup(this, id, value)
-                toast(if (ok) "Đã lưu thư mục." else "Tên thư mục không hợp lệ hoặc đã tồn tại.")
+                val ok = if (id == null) Store.createGroup(this, value, parentId) else Store.renameGroup(this, id, value)
+                toast(if (ok) "Đã lưu thư mục." else "Tên thư mục không hợp lệ hoặc đã tồn tại ở cùng cấp.")
                 refreshList()
             }.show()
     }
@@ -2764,8 +2910,14 @@ class MainActivity : Activity() {
             }
             return
         }
-        if (resultCode != RESULT_OK) return
-        val uri = data?.data ?: return
+        if (resultCode != RESULT_OK) {
+            if (requestCode == REQUEST_EXPORT) pendingJsonExport = null
+            return
+        }
+        val uri = data?.data ?: run {
+            if (requestCode == REQUEST_EXPORT) pendingJsonExport = null
+            return
+        }
         when (requestCode) {
             REQUEST_EXPORT -> exportTo(uri)
             REQUEST_IMPORT -> importFrom(uri)
@@ -2793,7 +2945,7 @@ class MainActivity : Activity() {
     private fun exportExternalTo(uri: Uri, requestCode: Int) {
         try {
             val bytes = when (requestCode) {
-                REQUEST_EXPORT_TXT -> DataTransfer.exportTxt(Store.getEntries(this))
+                REQUEST_EXPORT_TXT -> DataTransfer.exportTxtStructured(Store.getEntries(this), Store.getGroups(this))
                 REQUEST_EXPORT_XLSX -> DataTransfer.exportXlsx(Store.getEntries(this), Store.getGroups(this))
                 REQUEST_EXPORT_HISTORY_TXT, REQUEST_EXPORT_HISTORY_XLSX -> {
                     val history = Store.getRecent(this).asReversed()
@@ -2919,11 +3071,16 @@ class MainActivity : Activity() {
 
     private fun exportTo(uri: Uri) {
         try {
+            val payload = pendingJsonExport ?: Store.exportJson(this)
             contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                it.write(Store.exportJson(this))
+                it.write(payload)
             } ?: throw IllegalStateException("Không mở được tệp đích")
-            toast("Đã xuất bản sao JSON.")
-        } catch (e: Exception) { toast("Xuất thất bại: ${e.message}") }
+            pendingJsonExport = null
+            toast("Đã xuất tệp JSON.")
+        } catch (e: Exception) {
+            pendingJsonExport = null
+            toast("Xuất thất bại: ${e.message}")
+        }
     }
 
     private fun importFrom(uri: Uri) {
@@ -2931,88 +3088,228 @@ class MainActivity : Activity() {
             contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                 ?: throw IllegalStateException("Không đọc được tệp")
         } catch (e: Exception) { toast("Không đọc được JSON: ${e.message}"); return }
-        val names = Store.previewImportNames(raw)
-        if (names == null || names.isEmpty()) {
-            toast("Tệp JSON không hợp lệ hoặc không có tên. Dữ liệu hiện tại không bị thay đổi.")
+        val preview = Store.previewImport(raw)
+        if (preview == null) {
+            toast("Tệp JSON không hợp lệ hoặc không có dữ liệu thư viện. Dữ liệu hiện tại không bị thay đổi.")
             return
         }
-
-        val selected = linkedSetOf<Int>().apply { names.indices.forEach { add(it) } }
-        val previewBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(8), dp(16), dp(8))
+        val groupPaths = preview.groups.associate { group ->
+            group.id to StorePath.groupPath(group, preview.groups)
         }
-        val existingJsonNames = Store.getEntries(this).map { it.value }.toSet()
-        val seenJsonNames = mutableSetOf<String>()
-        val jsonDuplicateCount = names.count { it in existingJsonNames || !seenJsonNames.add(it) }
-        previewBox.addView(TextView(this).apply {
-            text = "Tệp có ${names.size} tên • $jsonDuplicateCount nội dung trùng. Bỏ chọn mục không muốn nhập."
-            textSize = 14f
+        val selectedGroups = preview.groups.map { it.id }.toMutableSet()
+        val selectedEntries = preview.entries.map { it.id }.toMutableSet()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+        }
+        val duplicateCount = preview.entries.count { item -> Store.getEntries(this).any { it.value == item.value } }
+        box.addView(TextView(this).apply {
+            text = "Tệp có ${preview.groups.size} thư mục và ${preview.entries.size} nội dung. Trùng chính xác với dữ liệu hiện tại: $duplicateCount. Chọn phần muốn nhập."
+            textSize = 13f
+            setTextColor(themeColor(0xFF667085.toInt()))
         })
-        var syncingChecks = false
-        val selectAll = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt())); text = "Chọn tất cả"; isChecked = true }
-        previewBox.addView(selectAll)
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val checks = mutableListOf<CheckBox>()
-        names.forEachIndexed { index, name ->
-            val check = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()));
-                text = if (name.isEmpty()) "(Chuỗi rỗng)" else name
+        var syncing = false
+        val allCheck = CheckBox(this).apply {
+            text = "Chọn tất cả thư mục và nội dung"
+            isChecked = true
+            setTextColor(themeColor(0xFF182235.toInt()))
+        }
+        box.addView(allCheck)
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val groupChecks = mutableMapOf<String, CheckBox>()
+        val entryChecks = mutableMapOf<String, CheckBox>()
+        val entriesByGroup = preview.entries.groupBy { it.groupId }
+        val sortedGroups = preview.groups.sortedBy { groupPaths[it.id]?.count { ch -> ch == '/' } ?: 0 }
+        sortedGroups.forEach { group ->
+            val folderCheck = CheckBox(this).apply {
+                text = "📁 ${groupPaths[group.id] ?: group.name}  • ${entriesByGroup[group.id]?.size ?: 0} nội dung"
                 isChecked = true
+                setTextColor(themeColor(0xFF182235.toInt()))
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
                 setOnCheckedChangeListener { _, checked ->
-                    if (!syncingChecks) {
-                        if (checked) selected.add(index) else selected.remove(index)
-                        syncingChecks = true
-                        selectAll.isChecked = selected.size == names.size
-                        syncingChecks = false
+                    if (!syncing) {
+                        if (checked) selectedGroups.add(group.id) else selectedGroups.remove(group.id)
+                        entriesByGroup[group.id].orEmpty().forEach { entry ->
+                            if (checked) selectedEntries.add(entry.id) else selectedEntries.remove(entry.id)
+                            entryChecks[entry.id]?.isChecked = checked
+                        }
+                        syncing = true
+                        allCheck.isChecked = selectedGroups.size == preview.groups.size && selectedEntries.size == preview.entries.size
+                        syncing = false
                     }
                 }
             }
-            checks.add(check)
-            list.addView(check)
-        }
-        selectAll.setOnCheckedChangeListener { _, checked ->
-            if (!syncingChecks) {
-                syncingChecks = true
-                checks.forEachIndexed { i, box ->
-                    box.isChecked = checked
-                    if (checked) selected.add(i) else selected.remove(i)
+            groupChecks[group.id] = folderCheck
+            rows.addView(folderCheck)
+            entriesByGroup[group.id].orEmpty().forEach { entry ->
+                val itemCheck = CheckBox(this).apply {
+                    text = entry.value
+                    isChecked = true
+                    setTextColor(themeColor(0xFF344054.toInt()))
+                    setPadding(dp(22), dp(2), 0, dp(2))
+                    setOnCheckedChangeListener { _, checked ->
+                        if (!syncing) {
+                            if (checked) selectedEntries.add(entry.id) else selectedEntries.remove(entry.id)
+                            syncing = true
+                            allCheck.isChecked = selectedGroups.size == preview.groups.size && selectedEntries.size == preview.entries.size
+                            syncing = false
+                        }
+                    }
                 }
-                syncingChecks = false
+                entryChecks[entry.id] = itemCheck
+                rows.addView(itemCheck)
             }
         }
-        val scroll = ScrollView(this).apply { addView(list) }
-        previewBox.addView(scroll, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(300)
-        ))
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Xem trước và chọn dữ liệu")
-            .setView(previewBox)
-            .setNegativeButton("Hủy", null)
-            .setNeutralButton("Gộp", null)
-            .setPositiveButton("Thay thế", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một mục nội dung."); return@setOnClickListener }
-                val ok = Store.importJsonSelected(this, raw, false, selected.toSet())
-                toast(if (ok) "Đã gộp dữ liệu đã chọn." else "Không thể nhập tệp này.")
-                dialog.dismiss()
-                refreshList()
+        val ungrouped = preview.entries.filter { it.groupId == Store.UNCATEGORIZED_ID || preview.groups.none { group -> group.id == it.groupId } }
+        if (ungrouped.isNotEmpty()) {
+            val header = TextView(this).apply {
+                text = "Chưa phân nhóm • ${ungrouped.size} nội dung"
+                textSize = 14f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(themeColor(0xFF182235.toInt()))
+                setPadding(0, dp(8), 0, dp(4))
             }
+            rows.addView(header)
+            ungrouped.forEach { entry ->
+                val itemCheck = CheckBox(this).apply {
+                    text = entry.value
+                    isChecked = true
+                    setTextColor(themeColor(0xFF344054.toInt()))
+                    setOnCheckedChangeListener { _, checked ->
+                        if (checked) selectedEntries.add(entry.id) else selectedEntries.remove(entry.id)
+                        allCheck.isChecked = selectedGroups.size == preview.groups.size && selectedEntries.size == preview.entries.size
+                    }
+                }
+                entryChecks[entry.id] = itemCheck
+                rows.addView(itemCheck)
+            }
+        }
+        allCheck.setOnCheckedChangeListener { _, checked ->
+            if (!syncing) {
+                syncing = true
+                if (checked) {
+                    selectedGroups.addAll(preview.groups.map { it.id })
+                    selectedEntries.addAll(preview.entries.map { it.id })
+                } else {
+                    selectedGroups.clear()
+                    selectedEntries.clear()
+                }
+                groupChecks.values.forEach { it.isChecked = checked }
+                entryChecks.values.forEach { it.isChecked = checked }
+                syncing = false
+            }
+        }
+        box.addView(ScrollView(this).apply { addView(rows) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(330)))
+        val dialog = AlertDialog.Builder(this).setTitle("Xem trước dữ liệu JSON")
+            .setView(box).setNegativeButton("Hủy", null)
+            .setPositiveButton("Tiếp tục", null).create()
+        dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một mục nội dung."); return@setOnClickListener }
-                AlertDialog.Builder(this)
-                    .setMessage("Thay thế sẽ thay dữ liệu hiện tại bằng các tên đã chọn trong tệp. Tiếp tục?")
-                    .setNegativeButton("Hủy", null)
-                    .setPositiveButton("Thay thế") { _, _ ->
-                        val ok = Store.importJsonSelected(this, raw, true, selected.toSet())
-                        toast(if (ok) "Đã thay thế dữ liệu." else "Không thể nhập tệp này.")
-                        dialog.dismiss()
-                        refreshList()
-                    }.show()
+                if (selectedGroups.isEmpty() && selectedEntries.isEmpty()) {
+                    toast("Hãy chọn thư mục hoặc nội dung cần nhập.")
+                    return@setOnClickListener
+                }
+                dialog.dismiss()
+                showImportFolderMappings(raw, preview, selectedGroups.toSet(), selectedEntries.toSet())
             }
         }
         dialog.show()
+    }
+
+    private fun showImportFolderMappings(
+        raw: String,
+        preview: IcbImportPreview,
+        selectedGroups: Set<String>,
+        selectedEntries: Set<String>
+    ) {
+        val selected = preview.groups.filter { it.id in selectedGroups }
+            .sortedBy { StorePath.groupPath(it, preview.groups).count { ch -> ch == '/' } }
+        val mappings = mutableMapOf<String, String?>()
+        val renamed = mutableMapOf<String, String>()
+        fun next(index: Int) {
+            if (index >= selected.size) {
+                val ok = Store.importJsonSelective(this, raw, selectedGroups, selectedEntries, mappings, renamed)
+                toast(if (ok) "Đã nhập dữ liệu đã chọn. Nội dung trùng được giữ an toàn." else "Không thể nhập dữ liệu; dữ liệu hiện tại không bị thay đổi.")
+                refreshList()
+                return
+            }
+            val source = selected[index]
+            val sourcePath = StorePath.groupPath(source, preview.groups)
+            val destinations = Store.getGroups(this)
+            val labels = mutableListOf("Giữ cấu trúc • tự ghép cùng đường dẫn", "Đưa vào Chưa phân nhóm")
+            labels.addAll(destinations.map { "Ghép vào: " + Store.getGroupPath(this, it.id).joinToString(" / ") { part -> part.name } })
+            labels.add("Tạo thư mục mới và đổi tên")
+            AlertDialog.Builder(this).setTitle("Nơi lưu: $sourcePath")
+                .setItems(labels.toTypedArray()) { _, choice ->
+                    when (choice) {
+                        0 -> mappings[source.id] = null
+                        1 -> mappings[source.id] = Store.UNCATEGORIZED_ID
+                        in 2 until 2 + destinations.size -> mappings[source.id] = destinations[choice - 2].id
+                        else -> {
+                            val input = EditText(this).apply { setText(source.name); hint = "Tên thư mục mới" }
+                            AlertDialog.Builder(this).setTitle("Đổi tên thư mục khi nhập").setView(input)
+                                .setNegativeButton("Hủy") { _, _ -> next(index) }
+                                .setPositiveButton("Lưu") { _, _ ->
+                                    val name = input.text.toString().trim()
+                                    if (name.isEmpty()) { toast("Tên thư mục không được để trống."); next(index) }
+                                    else { mappings[source.id] = null; renamed[source.id] = name; next(index + 1) }
+                                }.show()
+                            return@setItems
+                        }
+                    }
+                    next(index + 1)
+                }.setNegativeButton("Hủy", null).show()
+        }
+        if (selected.isEmpty()) {
+            val destinations = Store.getGroups(this)
+            val labels = listOf("Chưa phân nhóm") + destinations.map {
+                Store.getGroupPath(this, it.id).joinToString(" / ") { part -> part.name }
+            } + "Tạo thư mục mới"
+            AlertDialog.Builder(this).setTitle("Chọn nơi lưu nội dung đã chọn")
+                .setItems(labels.toTypedArray()) { _, choice ->
+                    val sourceGroupIds = preview.entries.filter { it.id in selectedEntries }
+                        .map { it.groupId }.filter { it != Store.UNCATEGORIZED_ID }.toSet()
+                    val mappings = mutableMapOf<String, String?>()
+                    when {
+                        choice == 0 -> sourceGroupIds.forEach { mappings[it] = Store.UNCATEGORIZED_ID }
+                        choice in 1..destinations.size -> sourceGroupIds.forEach { mappings[it] = destinations[choice - 1].id }
+                        else -> {
+                            val input = EditText(this).apply { hint = "Tên thư mục mới" }
+                            AlertDialog.Builder(this).setTitle("Tạo thư mục đích").setView(input)
+                                .setNegativeButton("Hủy", null)
+                                .setPositiveButton("Tạo") { _, _ ->
+                                    val name = input.text.toString().trim()
+                                    if (name.isEmpty()) { toast("Tên thư mục không được để trống."); return@setPositiveButton }
+                                    if (!Store.createGroup(this, name)) { toast("Không thể tạo thư mục với tên này."); return@setPositiveButton }
+                                    val newGroup = Store.getGroups(this).lastOrNull { it.name.equals(name, true) && it.parentId == null }
+                                    if (newGroup != null) sourceGroupIds.forEach { mappings[it] = newGroup.id }
+                                    val ok = Store.importJsonSelective(this, raw, selectedGroups, selectedEntries, mappings)
+                                    toast(if (ok) "Đã nhập nội dung vào thư mục mới." else "Không thể nhập dữ liệu.")
+                                    refreshList()
+                                }.show()
+                            return@setItems
+                        }
+                    }
+                    val ok = Store.importJsonSelective(this, raw, selectedGroups, selectedEntries, mappings)
+                    toast(if (ok) "Đã nhập nội dung vào vị trí đã chọn." else "Không thể nhập dữ liệu.")
+                    refreshList()
+                }.setNegativeButton("Hủy", null).show()
+        } else next(0)
+    }
+
+    private object StorePath {
+        fun groupPath(group: IcbGroup, groups: List<IcbGroup>): String {
+            val byId = groups.associateBy { it.id }
+            val parts = mutableListOf<String>()
+            var current: IcbGroup? = group
+            val seen = mutableSetOf<String>()
+            while (current != null && seen.add(current.id)) {
+                parts.add(current.name)
+                current = current.parentId?.let { byId[it] }
+            }
+            return parts.asReversed().joinToString(" / ")
+        }
     }
 
     private fun showClipboardPrivacySettingsInfo() {

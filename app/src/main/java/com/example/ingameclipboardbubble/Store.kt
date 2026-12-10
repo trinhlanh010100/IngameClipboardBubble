@@ -20,8 +20,11 @@ data class IcbGroup(
     val isDefault: Boolean = false,
     val icon: String = "📁",
     val color: String = "#356AE6",
-    val logoUri: String = ""
+    val logoUri: String = "",
+    val parentId: String? = null
 )
+
+data class IcbImportPreview(val groups: List<IcbGroup>, val entries: List<IcbName>)
 
 data class IcbRecent(
     val value: String,
@@ -56,7 +59,7 @@ object Store {
 
     private fun encode(state: State): String {
         val root = JSONObject()
-        root.put("schemaVersion", 4)
+        root.put("schemaVersion", 5)
         root.put("names", JSONArray().apply {
             state.names.forEach { put(JSONObject().apply {
                 put("id", it.id); put("value", it.value)
@@ -67,7 +70,7 @@ object Store {
         root.put("groups", JSONArray().apply {
             state.groups.forEach { put(JSONObject().apply {
                 put("id", it.id); put("name", it.name); put("isDefault", false)
-                put("icon", it.icon); put("color", it.color); put("logoUri", it.logoUri)
+                put("icon", it.icon); put("color", it.color); put("logoUri", it.logoUri); put("parentId", it.parentId ?: JSONObject.NULL)
             }) }
         })
         root.put("recent", JSONArray().apply {
@@ -133,10 +136,27 @@ object Store {
                 isDefault = false,
                 icon = o.optString("icon", legacyIcon).ifBlank { legacyIcon },
                 color = o.optString("color", "#356AE6").ifBlank { "#356AE6" },
-                logoUri = o.optString("logoUri", "")
+                logoUri = o.optString("logoUri", ""),
+                parentId = o.optString("parentId").takeIf { it.isNotBlank() && it != "null" }
             ))
         }
         val validGroupIds = state.groups.map { it.id }.toSet()
+        // Schema v5: sanitize missing parents and break malformed cycles without losing folders.
+        state.groups.replaceAll { group ->
+            if (group.parentId == null || group.parentId in validGroupIds && group.parentId != group.id) group
+            else group.copy(parentId = null)
+        }
+        val groupById = state.groups.associateBy { it.id }
+        state.groups.replaceAll { group ->
+            var cursor = group.parentId
+            val visited = mutableSetOf(group.id)
+            var safeParent = group.parentId
+            while (cursor != null) {
+                if (!visited.add(cursor)) { safeParent = null; break }
+                cursor = groupById[cursor]?.parentId
+            }
+            if (safeParent == group.parentId) group else group.copy(parentId = safeParent)
+        }
         state.names.replaceAll { item ->
             if (item.groupId == UNCATEGORIZED || item.groupId !in validGroupIds)
                 item.copy(groupId = UNCATEGORIZED) else item
@@ -180,7 +200,7 @@ object Store {
                     root.optString("names_json", "").isNotEmpty()
                 if (hasNames) {
                     val decoded = decode(raw)
-                    if (root.optInt("schemaVersion", 0) < 4) {
+                    if (root.optInt("schemaVersion", 0) < 5) {
                         // Persist the folder migration once and reset legacy category capture targets.
                         write(context, decoded)
                         val previousTarget = prefs(context).getString(KEY_DEFAULT_CAPTURE_GROUP, UNCATEGORIZED)
@@ -447,32 +467,79 @@ object Store {
         return count
     }
 
-    @Synchronized fun createGroup(context: Context, name: String): Boolean {
-        if (name.isEmpty()) return false
+    @Synchronized fun createGroup(context: Context, name: String, parentId: String? = null): Boolean {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return false
         return mutate(context) { s ->
-            if (s.groups.any { it.name == name }) false else {
-                s.groups.add(IcbGroup(UUID.randomUUID().toString(), name, false)); true
+            if (parentId != null && s.groups.none { it.id == parentId }) false
+            else if (s.groups.any { it.parentId == parentId && it.name.equals(cleanName, true) }) false
+            else {
+                s.groups.add(IcbGroup(UUID.randomUUID().toString(), cleanName, false, parentId = parentId))
+                true
             }
         }
     }
 
     @Synchronized fun renameGroup(context: Context, id: String, name: String): Boolean {
-        if (name.isEmpty()) return false
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return false
         return mutate(context) { s ->
-            val index = s.groups.indexOfFirst { it.id == id && !it.isDefault }
-            if (index < 0 || s.groups.any { it.name == name }) false
-            else { s.groups[index] = s.groups[index].copy(name = name); true }
+            val group = s.groups.firstOrNull { it.id == id && !it.isDefault } ?: return@mutate false
+            if (s.groups.any { it.id != id && it.parentId == group.parentId && it.name.equals(cleanName, true) }) false
+            else {
+                val index = s.groups.indexOfFirst { it.id == id }
+                s.groups[index] = group.copy(name = cleanName)
+                true
+            }
         }
     }
 
-    @Synchronized fun deleteGroup(context: Context, id: String): Boolean {
-        val deleted = mutate(context) { s ->
+    @Synchronized fun moveGroup(context: Context, id: String, newParentId: String?): Boolean =
+        mutate(context) { s ->
             val group = s.groups.firstOrNull { it.id == id && !it.isDefault } ?: return@mutate false
-            s.names.replaceAll { if (it.groupId == id) it.copy(groupId = UNCATEGORIZED) else it }
-            s.groups.remove(group)
+            if (newParentId == id || (newParentId != null && s.groups.none { it.id == newParentId })) return@mutate false
+            var ancestor = newParentId
+            while (ancestor != null) {
+                if (ancestor == id) return@mutate false
+                ancestor = s.groups.firstOrNull { it.id == ancestor }?.parentId
+            }
+            if (s.groups.any { it.id != id && it.parentId == newParentId && it.name.equals(group.name, true) }) return@mutate false
+            val index = s.groups.indexOfFirst { it.id == id }
+            s.groups[index] = group.copy(parentId = newParentId)
             true
         }
-        if (deleted && prefs(context).getString(KEY_DEFAULT_CAPTURE_GROUP, UNCATEGORIZED) == id) {
+
+    @Synchronized fun getChildGroups(context: Context, parentId: String?): List<IcbGroup> =
+        read(context).groups.filter { it.parentId == parentId }
+
+    @Synchronized fun getGroupPath(context: Context, id: String): List<IcbGroup> {
+        val groups = read(context).groups.associateBy { it.id }
+        val path = mutableListOf<IcbGroup>()
+        var current = groups[id]
+        val seen = mutableSetOf<String>()
+        while (current != null && seen.add(current.id)) {
+            path.add(current)
+            current = current.parentId?.let { groups[it] }
+        }
+        return path.asReversed()
+    }
+
+    @Synchronized fun deleteGroup(context: Context, id: String): Boolean {
+        val deletedIds = mutableSetOf<String>()
+        val deleted = mutate(context) { s ->
+            if (s.groups.none { it.id == id && !it.isDefault }) return@mutate false
+            var changed = true
+            deletedIds.add(id)
+            while (changed) {
+                changed = false
+                s.groups.filter { it.parentId in deletedIds }.forEach { if (deletedIds.add(it.id)) changed = true }
+            }
+            s.names.replaceAll { if (it.groupId in deletedIds) it.copy(groupId = UNCATEGORIZED) else it }
+            s.trash.replaceAll { if (it.groupId in deletedIds) it.copy(groupId = UNCATEGORIZED) else it }
+            s.groups.removeAll { it.id in deletedIds }
+            true
+        }
+        if (deleted && prefs(context).getString(KEY_DEFAULT_CAPTURE_GROUP, UNCATEGORIZED) in deletedIds) {
             prefs(context).edit().putString(KEY_DEFAULT_CAPTURE_GROUP, UNCATEGORIZED).commit()
         }
         return deleted
@@ -596,6 +663,136 @@ object Store {
 
     @Synchronized fun exportJson(context: Context): String = encode(read(context))
 
+    /** Share selected folders (and descendants) or individual entries only. */
+    @Synchronized fun exportSelectedJson(
+        context: Context,
+        selectedGroupIds: Set<String>,
+        selectedEntryIds: Set<String>
+    ): String {
+        val source = read(context)
+        val contentGroupIds = selectedGroupIds.toMutableSet()
+        var changed = true
+        while (changed) {
+            changed = false
+            source.groups.filter { it.parentId in contentGroupIds }.forEach {
+                if (contentGroupIds.add(it.id)) changed = true
+            }
+        }
+        val includedGroups = contentGroupIds.toMutableSet()
+        val byId = source.groups.associateBy { it.id }
+        selectedEntryIds.forEach { entryId ->
+            var parent = source.names.firstOrNull { it.id == entryId }?.groupId
+            while (parent != null && parent != UNCATEGORIZED && includedGroups.add(parent)) {
+                parent = byId[parent]?.parentId
+            }
+        }
+        val selectedEntries = source.names.filter { it.id in selectedEntryIds || it.groupId in contentGroupIds }
+        val shareState = State(
+            names = selectedEntries.toMutableList(),
+            groups = source.groups.filter { it.id in includedGroups }.toMutableList()
+        )
+        return JSONObject(encode(shareState)).put("exportType", "library_share")
+            .put("exportedAt", System.currentTimeMillis()).toString()
+    }
+
+    @Synchronized fun previewImport(raw: String): IcbImportPreview? {
+        return try {
+            val trimmed = raw.trimStart()
+            if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return null
+            val state = decode(raw)
+            if (state.names.isEmpty() && state.groups.isEmpty()) return null
+            IcbImportPreview(state.groups.toList(), state.names.toList())
+        } catch (_: Exception) { null }
+    }
+
+    /** Import selected folders and/or entries with optional per-folder destination mapping.
+     * Null mapping means preserve/create the source path; a non-null ID maps into an existing folder. */
+    @Synchronized fun importJsonSelective(
+        context: Context,
+        raw: String,
+        selectedGroupIds: Set<String>,
+        selectedEntryIds: Set<String>,
+        targetFolderIds: Map<String, String?> = emptyMap(),
+        renamedFolders: Map<String, String> = emptyMap()
+    ): Boolean {
+        val incoming = try { decode(raw) } catch (_: Exception) { return false }
+        val explicitGroups = selectedGroupIds.toSet()
+        val contentGroupIds = explicitGroups.toMutableSet()
+        var expanded = true
+        while (expanded) {
+            expanded = false
+            incoming.groups.filter { it.parentId in contentGroupIds }.forEach {
+                if (contentGroupIds.add(it.id)) expanded = true
+            }
+        }
+        val includedGroups = contentGroupIds.toMutableSet()
+        val sourceById = incoming.groups.associateBy { it.id }
+        explicitGroups.forEach { id ->
+            var parent = sourceById[id]?.parentId
+            while (parent != null && includedGroups.add(parent)) parent = sourceById[parent]?.parentId
+        }
+        val selectedEntries = incoming.names.filter {
+            it.id in selectedEntryIds || it.groupId in contentGroupIds
+        }
+        if (selectedEntries.isEmpty() && explicitGroups.isEmpty()) return false
+
+        return mutate(context) { current ->
+            val mapped = mutableMapOf<String, String>()
+            val pending = incoming.groups.filter { it.id in includedGroups }.toMutableList()
+            var passes = 0
+            while (pending.isNotEmpty() && passes++ <= incoming.groups.size) {
+                val iterator = pending.iterator()
+                var progressed = false
+                while (iterator.hasNext()) {
+                    val source = iterator.next()
+                    if (source.parentId != null && source.parentId !in mapped && source.parentId in includedGroups) continue
+                    val requestedTarget = targetFolderIds[source.id]
+                    val target = requestedTarget?.takeUnless { it == UNCATEGORIZED }?.let { id -> current.groups.firstOrNull { it.id == id } }
+                    if (requestedTarget != null && requestedTarget != UNCATEGORIZED && target == null) continue
+                    if (requestedTarget == UNCATEGORIZED) {
+                        mapped[source.id] = UNCATEGORIZED
+                    } else if (target != null) {
+                        mapped[source.id] = target.id
+                    } else {
+                        val parentId = source.parentId?.let { mapped[it] }?.takeUnless { it == UNCATEGORIZED }
+                        val name = renamedFolders[source.id]?.trim().takeUnless { it.isNullOrEmpty() } ?: source.name
+                        val existing = current.groups.firstOrNull {
+                            it.parentId == parentId && it.name.equals(name, true)
+                        }
+                        if (existing != null) mapped[source.id] = existing.id
+                        else {
+                            val newId = if (current.groups.none { it.id == source.id }) source.id else UUID.randomUUID().toString()
+                            current.groups.add(source.copy(id = newId, name = name, parentId = parentId))
+                            mapped[source.id] = newId
+                        }
+                    }
+                    iterator.remove()
+                    progressed = true
+                }
+                if (!progressed) break
+            }
+            if (pending.isNotEmpty()) return@mutate false
+
+            var added = 0
+            selectedEntries.forEach { sourceEntry ->
+                if (current.names.none { it.value == sourceEntry.value }) {
+                    val destination = mapped[sourceEntry.groupId]
+                        ?: targetFolderIds[sourceEntry.groupId]?.takeIf { id -> current.groups.any { it.id == id } }
+                        ?: UNCATEGORIZED
+                    current.names.add(sourceEntry.copy(
+                        id = if (current.names.none { it.id == sourceEntry.id }) sourceEntry.id else UUID.randomUUID().toString(),
+                        groupId = destination,
+                        createdAt = System.currentTimeMillis()
+                    ))
+                    current.recent.add(IcbRecent(sourceEntry.value, System.currentTimeMillis(), "imported"))
+                    added++
+                }
+            }
+            while (current.recent.size > RECENT_LIMIT) current.recent.removeAt(0)
+            added > 0 || explicitGroups.isNotEmpty()
+        }
+    }
+
     @Synchronized fun previewImportNames(raw: String): List<String>? {
         return try {
             val trimmed = raw.trimStart()
@@ -615,11 +812,10 @@ object Store {
         context: Context, raw: String, replace: Boolean, selectedIndexes: Set<Int>?
     ): Boolean {
         val incoming = try { decode(raw) } catch (_: Exception) { return false }
-        if (incoming.groups.none { it.id == UNCATEGORIZED }) return false
         val chosenNames = incoming.names.filterIndexed { index, item ->
             (selectedIndexes == null || index in selectedIndexes) && item.value.isNotEmpty()
         }
-        if (chosenNames.isEmpty()) return false
+        if (chosenNames.isEmpty() && incoming.groups.isEmpty()) return false
         return mutate(context) { current ->
             if (replace) {
                 val replacementNames = chosenNames.distinctBy { it.value }
@@ -634,16 +830,36 @@ object Store {
                 }
             } else {
                 val groupIdMap = mutableMapOf<String, String>()
-                incoming.groups.forEach { incomingGroup ->
-                    val existing = current.groups.firstOrNull {
-                        it.id == incomingGroup.id || it.name == incomingGroup.name
+                // Resolve parents before children. Names are unique only within one parent.
+                val pendingGroups = incoming.groups.toMutableList()
+                var passes = 0
+                while (pendingGroups.isNotEmpty() && passes++ <= incoming.groups.size) {
+                    val iterator = pendingGroups.iterator()
+                    var progressed = false
+                    while (iterator.hasNext()) {
+                        val sourceGroup = iterator.next()
+                        val sourceParent = sourceGroup.parentId
+                        if (sourceParent != null && sourceParent !in groupIdMap) continue
+                        val mappedParent = sourceParent?.let { groupIdMap[it] }
+                        val existing = current.groups.firstOrNull {
+                            it.parentId == mappedParent && it.name.equals(sourceGroup.name, true)
+                        }
+                        if (existing != null) groupIdMap[sourceGroup.id] = existing.id
+                        else {
+                            val safeId = if (current.groups.none { it.id == sourceGroup.id }) sourceGroup.id else UUID.randomUUID().toString()
+                            current.groups.add(sourceGroup.copy(id = safeId, parentId = mappedParent))
+                            groupIdMap[sourceGroup.id] = safeId
+                        }
+                        iterator.remove()
+                        progressed = true
                     }
-                    if (existing != null) {
-                        groupIdMap[incomingGroup.id] = existing.id
-                    } else {
-                        current.groups.add(incomingGroup)
-                        groupIdMap[incomingGroup.id] = incomingGroup.id
-                    }
+                    if (!progressed) break
+                }
+                pendingGroups.forEach { sourceGroup ->
+                    val existing = current.groups.firstOrNull { it.parentId == null && it.name.equals(sourceGroup.name, true) }
+                    val safeId = existing?.id ?: if (current.groups.none { it.id == sourceGroup.id }) sourceGroup.id else UUID.randomUUID().toString()
+                    if (existing == null) current.groups.add(sourceGroup.copy(id = safeId, parentId = null))
+                    groupIdMap[sourceGroup.id] = safeId
                 }
                 val newlyAdded = mutableListOf<IcbName>()
                 chosenNames.forEach { item ->
@@ -678,12 +894,22 @@ object Store {
             if (replace) state.names.clear()
             chosen.forEach { row ->
                 if (row.value.isNotEmpty() && state.names.none { it.value == row.value }) {
-                    val group = if (row.groupName.isBlank() || row.groupName == "Chưa phân nhóm") null
-                        else state.groups.firstOrNull { it.name == row.groupName }
-                            ?: IcbGroup(UUID.randomUUID().toString(), row.groupName, false)
-                                .also { state.groups.add(it) }
+                    var parentId: String? = null
+                    var targetGroup: IcbGroup? = null
+                    val pathParts = row.groupName.split("/").map { it.trim() }.filter { it.isNotEmpty() }
+                    if (pathParts.isNotEmpty() && row.groupName != "Chưa phân nhóm") {
+                        pathParts.forEach { part ->
+                            val existing = state.groups.firstOrNull {
+                                it.parentId == parentId && it.name.equals(part, true)
+                            }
+                            targetGroup = existing ?: IcbGroup(
+                                UUID.randomUUID().toString(), part, false, parentId = parentId
+                            ).also { state.groups.add(it) }
+                            parentId = targetGroup?.id
+                        }
+                    }
                     state.names.add(IcbName(
-                        UUID.randomUUID().toString(), row.value, group?.id ?: UNCATEGORIZED,
+                        UUID.randomUUID().toString(), row.value, targetGroup?.id ?: UNCATEGORIZED,
                         System.currentTimeMillis(), row.favorite, row.note
                     ))
                     state.recent.add(IcbRecent(row.value, System.currentTimeMillis(), "imported"))

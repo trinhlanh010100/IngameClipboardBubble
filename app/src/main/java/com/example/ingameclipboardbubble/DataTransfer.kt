@@ -20,11 +20,53 @@ object DataTransfer {
     fun exportTxt(entries: List<IcbName>): ByteArray =
         entries.joinToString("\n") { it.value }.toByteArray(Charsets.UTF_8)
 
+    fun exportTxtStructured(entries: List<IcbName>, groups: List<IcbGroup>): ByteArray {
+        val byId = groups.associateBy { it.id }
+        fun path(id: String): String {
+            val parts = mutableListOf<String>()
+            var current = byId[id]
+            val seen = mutableSetOf<String>()
+            while (current != null && seen.add(current.id)) {
+                parts.add(current.name)
+                current = current.parentId?.let { byId[it] }
+            }
+            return parts.asReversed().joinToString("/")
+        }
+        fun escape(value: String) = value.replace("\\", "\\\\")
+            .replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t")
+        val body = entries.joinToString("\n") { item ->
+            "@${escape(path(item.groupId))}\n=${escape(item.value)}"
+        }
+        return ("#ICB-TXT/2\n" + body).toByteArray(Charsets.UTF_8)
+    }
+
     fun importTxt(bytes: ByteArray): List<IcbImportRow> {
         val text = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
-        return text.split("\n").map { it.removeSuffix("\r") }
-            .filter { it.isNotEmpty() }
-            .map { IcbImportRow(it) }
+        if (!text.startsWith("#ICB-TXT/2")) {
+            return text.split("\n").map { it.removeSuffix("\r") }
+                .filter { it.isNotEmpty() }.map { IcbImportRow(it) }
+        }
+        fun unescape(value: String): String {
+            val out = StringBuilder()
+            var i = 0
+            while (i < value.length) {
+                if (value[i] == '\\' && i + 1 < value.length) {
+                    i++
+                    out.append(when (value[i]) { 'n' -> '\n'; 'r' -> '\r'; 't' -> '\t'; else -> value[i] })
+                } else out.append(value[i])
+                i++
+            }
+            return out.toString()
+        }
+        var groupPath = ""
+        val rows = mutableListOf<IcbImportRow>()
+        text.lineSequence().drop(1).forEach { line ->
+            when {
+                line.startsWith("@") -> groupPath = unescape(line.drop(1))
+                line.startsWith("=") -> rows.add(IcbImportRow(unescape(line.drop(1)), groupPath.ifBlank { "Chưa phân nhóm" }))
+            }
+        }
+        return rows
     }
 
     private fun xml(value: String): String = buildString {
@@ -44,13 +86,23 @@ object DataTransfer {
         "<c r=\"$ref\" t=\"inlineStr\"><is><t xml:space=\"preserve\">${xml(value)}</t></is></c>"
 
     fun exportXlsx(entries: List<IcbName>, groups: List<IcbGroup>): ByteArray {
-        val groupNames = groups.associate { it.id to it.name }
+        val byId = groups.associateBy { it.id }
+        fun groupPath(id: String): String {
+            val parts = mutableListOf<String>()
+            var current = byId[id]
+            val seen = mutableSetOf<String>()
+            while (current != null && seen.add(current.id)) {
+                parts.add(current.name)
+                current = current.parentId?.let { byId[it] }
+            }
+            return parts.asReversed().joinToString("/")
+        }
         val rows = mutableListOf<List<String>>()
         rows.add(listOf("Nội dung", "Thư mục", "Ghi chú", "Yêu thích"))
         entries.forEach { item ->
             rows.add(listOf(
                 item.value,
-                groupNames[item.groupId] ?: "Chưa phân nhóm",
+                groupPath(item.groupId).ifBlank { "Chưa phân nhóm" },
                 item.note,
                 if (item.favorite) "Có" else "Không"
             ))
