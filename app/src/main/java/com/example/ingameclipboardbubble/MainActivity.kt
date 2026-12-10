@@ -278,6 +278,28 @@ class MainActivity : Activity() {
         }
     }
 
+    @Deprecated("Deprecated by Android; retained for document picker compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_GROUP_LOGO) {
+            val groupId = pendingLogoGroupId
+            pendingLogoGroupId = null
+            if (resultCode == RESULT_OK && groupId != null) {
+                val uri = data?.data
+                if (uri != null) {
+                    try {
+                        contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        Store.updateGroupAppearance(this, groupId, logoUri = uri.toString())
+                        toast("Đã cập nhật logo thư mục.")
+                    } catch (_: Exception) {
+                        toast("Không thể lưu quyền truy cập ảnh này.")
+                    }
+                    refreshList()
+                }
+            }
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         if (!captureReceiverRegistered) {
@@ -1443,30 +1465,95 @@ class MainActivity : Activity() {
 
     private fun renderGroups() {
         val groups = Store.getGroups(this)
-        listContainer.addView(actionButton("+ Tạo nhóm mới") { promptGroupName() })
-        groups.forEach { group ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            val count = Store.getEntries(this).count { it.groupId == group.id }
-            row.addView(TextView(this).apply {
-                text = "${group.name}  ($count)  ›"
-                textSize = 16f
-                setTextColor(themeColor(0xFF182235.toInt()))
-                setPadding(dp(4), dp(12), dp(4), dp(12))
-                setOnClickListener { selectedGroup = group.id; favoriteOnly = false; searchBox.setText(""); showPage(PAGE_LIST) }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(actionButton("Mở") {
-                selectedGroup = group.id; favoriteOnly = false; searchBox.setText(""); showPage(PAGE_LIST)
+        listContainer.addView(actionButton("+ Tạo thư mục mới") { promptGroupName() },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply { bottomMargin = dp(10) })
+        if (groups.isEmpty()) {
+            listContainer.addView(TextView(this).apply {
+                text = "Bạn chưa tạo thư mục nào. Hãy tạo thư mục theo mục đích sử dụng của mình; ICB không áp đặt danh mục có sẵn."
+                textSize = 13f
+                setTextColor(themeColor(0xFF667085.toInt()))
+                setPadding(dp(10), dp(12), dp(10), dp(12))
             })
-            if (!group.isDefault) {
-                row.addView(actionButton("Đổi tên") { promptGroupName(group.id, group.name) })
-                row.addView(actionButton("Xóa nhóm") {
-                    AlertDialog.Builder(this).setMessage("Xóa nhóm này? Các tên bên trong sẽ chuyển về Chưa phân nhóm.")
-                        .setNegativeButton("Hủy", null)
-                        .setPositiveButton("Xóa") { _, _ -> Store.deleteGroup(this, group.id); refreshList() }
-                        .show()
-                })
+        }
+        groups.forEach { group ->
+            val count = Store.getEntries(this).count { it.groupId == group.id }
+            val folderColor = try { android.graphics.Color.parseColor(group.color) }
+                catch (_: Exception) { accentColor() }
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(9), dp(10), dp(9))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (isDarkTheme()) 0xFF202B3A.toInt() else 0xFFF4F7FB.toInt())
+                    cornerRadius = dp(14).toFloat()
+                    setStroke(dp(1), themeColor(0xFFDCE4EF.toInt()))
+                }
             }
-            listContainer.addView(row)
+            val top = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val logo: View = if (group.logoUri.isNotBlank()) {
+                ImageView(this).apply {
+                    try { setImageURI(Uri.parse(group.logoUri)) } catch (_: Exception) {}
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(folderColor)
+                        cornerRadius = dp(11).toFloat()
+                    }
+                }
+            } else TextView(this).apply {
+                text = group.icon.ifBlank { "📁" }
+                textSize = 23f
+                gravity = Gravity.CENTER
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(folderColor)
+                    cornerRadius = dp(11).toFloat()
+                }
+            }
+            top.addView(logo, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(10) })
+            top.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(this@MainActivity).apply {
+                    text = group.name
+                    textSize = 15f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setTextColor(themeColor(0xFF182235.toInt()))
+                    maxLines = 2
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = count.toString() + " nội dung"
+                    textSize = 11f
+                    setTextColor(themeColor(0xFF667085.toInt()))
+                })
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            top.setOnClickListener {
+                selectedGroup = group.id; favoriteOnly = false; searchBox.setText(""); showPage(PAGE_LIST)
+            }
+            card.addView(top)
+            val actions = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(8), 0, 0)
+            }
+            actions.addView(actionButton("Mở") {
+                selectedGroup = group.id; favoriteOnly = false; searchBox.setText(""); showPage(PAGE_LIST)
+            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
+            actions.addView(actionButton("Icon / logo") { showGroupAppearance(group) },
+                LinearLayout.LayoutParams(0, dp(42), 1.3f).apply { marginStart = dp(3); marginEnd = dp(3) })
+            actions.addView(actionButton("Đổi tên") { promptGroupName(group.id, group.name) },
+                LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(4); marginEnd = dp(3) })
+            actions.addView(actionButton("Xóa") {
+                AlertDialog.Builder(this).setMessage("Xóa thư mục này? Nội dung bên trong sẽ được chuyển về Chưa phân nhóm, không bị xóa.")
+                    .setNegativeButton("Hủy", null)
+                    .setPositiveButton("Xóa") { _, _ ->
+                        Store.deleteGroup(this, group.id)
+                        toast("Đã xóa thư mục; nội dung vẫn được giữ.")
+                        refreshList()
+                    }.show()
+            }, LinearLayout.LayoutParams(0, dp(42), 0.8f).apply { marginStart = dp(4) })
+            card.addView(actions)
+            listContainer.addView(card, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) })
         }
     }
 
@@ -1475,10 +1562,53 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle(if (id == null) "Tạo thư mục" else "Đổi tên thư mục")
             .setView(input).setNegativeButton("Hủy", null)
             .setPositiveButton("Lưu") { _, _ ->
-                val value = input.text.toString()
+                val value = input.text.toString().trim()
                 val ok = if (id == null) Store.createGroup(this, value) else Store.renameGroup(this, id, value)
-                toast(if (ok) "Đã lưu nhóm." else "Tên nhóm không hợp lệ hoặc đã tồn tại.")
+                toast(if (ok) "Đã lưu thư mục." else "Tên thư mục không hợp lệ hoặc đã tồn tại.")
                 refreshList()
+            }.show()
+    }
+
+    private fun showGroupAppearance(group: IcbGroup) {
+        val options = arrayOf("Chọn icon", "Chọn màu đại diện", "Chọn ảnh làm logo", "Bỏ ảnh logo")
+        AlertDialog.Builder(this).setTitle("Tùy chỉnh " + group.name)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> {
+                        val icons = arrayOf("📁", "⭐", "💬", "👥", "🎮", "📌", "🔗", "📝", "📷", "🎯", "💼", "🧩", "❤️", "⚙️", "📚", "🎵", "🎬", "🛒", "🏠", "🗂️")
+                        AlertDialog.Builder(this).setTitle("Chọn biểu tượng")
+                            .setItems(icons) { _, index ->
+                                Store.updateGroupAppearance(this, group.id, icon = icons[index], logoUri = "")
+                                refreshList()
+                            }.show()
+                    }
+                    1 -> {
+                        val colors = arrayOf(
+                            "Xanh dương" to "#356AE6", "Tím" to "#7657D6", "Xanh ngọc" to "#168C8C",
+                            "Xanh lá" to "#22A06B", "Cam" to "#D97706", "Đỏ" to "#D9485F",
+                            "Hồng" to "#C04491", "Xám" to "#667085"
+                        )
+                        AlertDialog.Builder(this).setTitle("Chọn màu thư mục")
+                            .setItems(colors.map { it.first }.toTypedArray()) { _, index ->
+                                Store.updateGroupAppearance(this, group.id, color = colors[index].second)
+                                refreshList()
+                            }.show()
+                    }
+                    2 -> {
+                        pendingLogoGroupId = group.id
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "image/*"
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                        }
+                        try { startActivityForResult(intent, REQUEST_GROUP_LOGO) }
+                        catch (_: Exception) { pendingLogoGroupId = null; toast("Không mở được trình chọn ảnh.") }
+                    }
+                    3 -> {
+                        Store.updateGroupAppearance(this, group.id, logoUri = "")
+                        refreshList()
+                    }
+                }
             }.show()
     }
 
@@ -3021,6 +3151,7 @@ class MainActivity : Activity() {
         private const val REQUEST_IMPORT_XLSX = 76
         private const val REQUEST_EXPORT_HISTORY_TXT = 77
         private const val REQUEST_EXPORT_HISTORY_XLSX = 78
+        private const val REQUEST_GROUP_LOGO = 79
     }
 }
 
