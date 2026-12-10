@@ -378,7 +378,7 @@ class QuickPanelOverlay(
         }
         if (filtered.isEmpty()) {
             target.addView(TextView(context).apply {
-                text = if (filter == FILTER_NONE) "Chọn danh mục ở phía trên để xem tên." else "Danh mục này chưa có tên."
+                text = if (filter == FILTER_NONE) "Chọn bộ lọc ở phía trên để xem nội dung." else "Mục này chưa có nội dung."
                 setTextColor(secondary)
                 textSize = 13f
                 setPadding(dp(8), dp(18), dp(8), dp(18))
@@ -422,7 +422,7 @@ class QuickPanelOverlay(
         autoHideButton?.text = if (settings.getBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, false)) "Tự ẩn: Bật" else "Tự ẩn: Tắt"
         val seconds = settings.getInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, 30).coerceAtLeast(0)
         autoHideTimeButton?.text = if (seconds == 0) "Không tự ẩn" else "Sau ${seconds}s"
-        duplicateButton?.text = if (settings.getBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, false)) "Lưu tên trùng: Bật" else "Lưu tên trùng: Tắt"
+        duplicateButton?.text = if (settings.getBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, false)) "Lưu nội dung trùng: Bật" else "Lưu nội dung trùng: Tắt"
     }
 
     private fun setExpanded(value: Boolean, updateWindow: Boolean = true) {
