@@ -678,6 +678,13 @@ object Store {
                 if (includedGroups.add(it.id)) changed = true
             }
         }
+        val byId = source.groups.associateBy { it.id }
+        selectedEntryIds.forEach { entryId ->
+            var parent = source.names.firstOrNull { it.id == entryId }?.groupId
+            while (parent != null && parent != UNCATEGORIZED && includedGroups.add(parent)) {
+                parent = byId[parent]?.parentId
+            }
+        }
         val selectedEntries = source.names.filter { it.id in selectedEntryIds || it.groupId in includedGroups }
         val shareState = State(
             names = selectedEntries.toMutableList(),
