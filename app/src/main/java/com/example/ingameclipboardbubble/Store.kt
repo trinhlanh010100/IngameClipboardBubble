@@ -119,8 +119,7 @@ object Store {
             if (id.isBlank() || id == UNCATEGORIZED) continue
             val legacySystemGroup = o.optBoolean("isDefault", false) ||
                 id == "friends" || id == "acc_cham" || id == "acc_trong"
-            val hasAssignedContent = state.names.any { it.groupId == id }
-            // Never keep built-in game/contact categories in the universal library.
+            // Never keep built-in platform-specific categories in the universal library.
             // Their entries are preserved and safely reassigned to the ungrouped inbox below.
             if (legacySystemGroup) continue
             val legacyIcon = when (id) {
@@ -182,7 +181,7 @@ object Store {
                 if (hasNames) {
                     val decoded = decode(raw)
                     if (root.optInt("schemaVersion", 0) < 4) {
-                        // Persist the folder migration once and reset legacy game-folder capture targets.
+                        // Persist the folder migration once and reset legacy category capture targets.
                         write(context, decoded)
                         val previousTarget = prefs(context).getString(KEY_DEFAULT_CAPTURE_GROUP, UNCATEGORIZED)
                         if (previousTarget == "friends" || previousTarget == "acc_cham" || previousTarget == "acc_trong") {
