@@ -60,6 +60,7 @@ class MainActivity : Activity() {
     private var selectedGroup = "all"
     private var selectionMode = false
     private var favoriteOnly = false
+    private var pinnedOnly = false
     private var requestedBubbleRunning: Boolean? = null
     private var pendingLogoGroupId: String? = null
     private var pendingJsonExport: String? = null
@@ -800,6 +801,7 @@ class MainActivity : Activity() {
         val filtered = all.filter { entry ->
             (selectedGroup == "all" || entry.groupId == selectedGroup) &&
                 (!favoriteOnly || entry.favorite) &&
+                (!pinnedOnly || entry.pinned) &&
                 (query.isEmpty() || entry.value.contains(query, ignoreCase = true) ||
                     entry.note.contains(query, ignoreCase = true) || entry.nickname.contains(query, ignoreCase = true))
         }
@@ -858,6 +860,17 @@ class MainActivity : Activity() {
                 }.show()
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
         controls.addView(filterRow)
+        val stateFilters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        stateFilters.addView(actionButton(if (!favoriteOnly && !pinnedOnly) "• Tất cả" else "Tất cả") {
+            favoriteOnly = false; pinnedOnly = false; refreshList()
+        }, weightParams())
+        stateFilters.addView(actionButton(if (pinnedOnly) "• 📌 Đã ghim" else "📌 Đã ghim") {
+            pinnedOnly = true; favoriteOnly = false; refreshList()
+        }, weightParams())
+        stateFilters.addView(actionButton(if (favoriteOnly) "• ⭐ Yêu thích" else "⭐ Yêu thích") {
+            favoriteOnly = true; pinnedOnly = false; refreshList()
+        }, weightParams())
+        controls.addView(stateFilters)
         // Quick actions are shortcuts only. Selection-dependent actions stay in the
         // contextual selection bar and are deliberately not configurable here.
         val quickPrefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
