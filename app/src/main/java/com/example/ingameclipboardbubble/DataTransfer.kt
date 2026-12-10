@@ -50,9 +50,9 @@ object DataTransfer {
             val out = StringBuilder()
             var i = 0
             while (i < value.length) {
-                if (value[i] == '\\\\' && i + 1 < value.length) {
+                if (value[i] == '\\' && i + 1 < value.length) {
                     i++
-                    out.append(when (value[i]) { 'n' -> '\\n'; 'r' -> '\\r'; 't' -> '\\t'; else -> value[i] })
+                    out.append(when (value[i]) { 'n' -> '\n'; 'r' -> '\r'; 't' -> '\t'; else -> value[i] })
                 } else out.append(value[i])
                 i++
             }
