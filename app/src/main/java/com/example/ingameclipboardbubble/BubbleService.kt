@@ -153,6 +153,12 @@ class BubbleService : Service() {
             .build()
     }
 
+    private fun isLandscapeNow(): Boolean =
+        resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+
+    private fun positionXKey(): String = if (isLandscapeNow()) KEY_BUBBLE_X_LANDSCAPE else KEY_BUBBLE_X_PORTRAIT
+    private fun positionYKey(): String = if (isLandscapeNow()) KEY_BUBBLE_Y_LANDSCAPE else KEY_BUBBLE_Y_PORTRAIT
+
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
     private fun defaultBubbleY(settings: android.content.SharedPreferences): Int {
         val ratio = if (settings.getBoolean(KEY_ONE_HAND, false)) 0.72f else 0.35f
@@ -230,8 +236,8 @@ class BubbleService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = settings.getInt(KEY_BUBBLE_X, (resources.displayMetrics.widthPixels - width - dp(12)))
-            y = settings.getInt(KEY_BUBBLE_Y, defaultBubbleY(settings))
+            x = settings.getInt(positionXKey(), settings.getInt(KEY_BUBBLE_X, (resources.displayMetrics.widthPixels - width - dp(12))))
+            y = settings.getInt(positionYKey(), settings.getInt(KEY_BUBBLE_Y, defaultBubbleY(settings)))
         }
         layoutParams = params
 
@@ -341,7 +347,8 @@ class BubbleService : Service() {
 
     private fun saveBubblePosition(params: WindowManager.LayoutParams) {
         getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).edit()
-            .putInt(KEY_BUBBLE_X, params.x).putInt(KEY_BUBBLE_Y, params.y).apply()
+             .putInt(KEY_BUBBLE_X, params.x).putInt(KEY_BUBBLE_Y, params.y)
+            .putInt(positionXKey(), params.x).putInt(positionYKey(), params.y).apply()
     }
 
     private fun scheduleAutoCollapse() {
@@ -570,8 +577,8 @@ class BubbleService : Service() {
         params.width = expandedWidth
         params.height = expandedHeight
         val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
-        params.x = prefs.getInt(KEY_BUBBLE_X, (resources.displayMetrics.widthPixels - expandedWidth - dp(12))).coerceIn(0, (resources.displayMetrics.widthPixels - expandedWidth).coerceAtLeast(0))
-        params.y = prefs.getInt(KEY_BUBBLE_Y, params.y)
+        params.x = prefs.getInt(positionXKey(), prefs.getInt(KEY_BUBBLE_X, (resources.displayMetrics.widthPixels - expandedWidth - dp(12)))).coerceIn(0, (resources.displayMetrics.widthPixels - expandedWidth).coerceAtLeast(0))
+        params.y = prefs.getInt(positionYKey(), prefs.getInt(KEY_BUBBLE_Y, params.y)).coerceIn(0, (resources.displayMetrics.heightPixels - expandedHeight).coerceAtLeast(0))
         bubbleLabel?.text = prefs.getString(KEY_BUBBLE_ICON, "▣") ?: "▣"
         try { windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
         scheduleAutomaticVisualTimers()
@@ -593,12 +600,17 @@ class BubbleService : Service() {
             layoutParams?.let { it.width = expandedWidth; it.height = expandedHeight }
         }
         layoutParams?.let { params ->
-            if (!settings.contains(KEY_BUBBLE_X) || !settings.contains(KEY_BUBBLE_Y)) {
+            val xKey = positionXKey()
+            val yKey = positionYKey()
+            if ((!settings.contains(xKey) && !settings.contains(KEY_BUBBLE_X)) ||
+                (!settings.contains(yKey) && !settings.contains(KEY_BUBBLE_Y))) {
                 params.x = (resources.displayMetrics.widthPixels - params.width - dp(12)).coerceAtLeast(0)
                 params.y = defaultBubbleY(settings)
             } else if (!isCollapsed) {
-                params.x = settings.getInt(KEY_BUBBLE_X, params.x)
-                params.y = settings.getInt(KEY_BUBBLE_Y, params.y)
+                params.x = settings.getInt(xKey, settings.getInt(KEY_BUBBLE_X, params.x))
+                    .coerceIn(0, (resources.displayMetrics.widthPixels - params.width).coerceAtLeast(0))
+                params.y = settings.getInt(yKey, settings.getInt(KEY_BUBBLE_Y, params.y))
+                    .coerceIn(0, (resources.displayMetrics.heightPixels - params.height).coerceAtLeast(0))
             }
             try { bubble?.let { windowManager.updateViewLayout(it, params) } } catch (_: Exception) {}
         }
@@ -685,6 +697,27 @@ class BubbleService : Service() {
         super.onDestroy()
     }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_BUBBLE_HIDDEN, false)) {
+            hideEdgeHandle()
+            hideBubbleToHandle()
+        } else if (isCollapsed) {
+            isCollapsed = false
+            layoutParams?.let { params ->
+                params.width = expandedWidth
+                params.height = expandedHeight
+                params.x = prefs.getInt(positionXKey(), prefs.getInt(KEY_BUBBLE_X, params.x))
+                    .coerceIn(0, (resources.displayMetrics.widthPixels - expandedWidth).coerceAtLeast(0))
+                params.y = prefs.getInt(positionYKey(), prefs.getInt(KEY_BUBBLE_Y, params.y))
+                    .coerceIn(0, (resources.displayMetrics.heightPixels - expandedHeight).coerceAtLeast(0))
+                try { bubble?.let { windowManager.updateViewLayout(it, params) } } catch (_: Exception) {}
+            }
+            collapseBubble()
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
@@ -707,6 +740,10 @@ class BubbleService : Service() {
         const val KEY_BUBBLE_LOCKED = "bubble_locked"
         const val KEY_BUBBLE_X = "bubble_x"
         const val KEY_BUBBLE_Y = "bubble_y"
+        const val KEY_BUBBLE_X_PORTRAIT = "bubble_x_portrait"
+        const val KEY_BUBBLE_Y_PORTRAIT = "bubble_y_portrait"
+        const val KEY_BUBBLE_X_LANDSCAPE = "bubble_x_landscape"
+        const val KEY_BUBBLE_Y_LANDSCAPE = "bubble_y_landscape"
         const val KEY_BUBBLE_RUNNING = "bubble_running"
         const val KEY_BUBBLE_HIDDEN = "bubble_hidden"
         const val KEY_AUTO_DIM_ENABLED = "auto_dim_enabled"
