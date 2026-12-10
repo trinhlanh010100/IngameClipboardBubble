@@ -406,7 +406,12 @@ class MainActivity : Activity() {
         searchRow.addView(clearSearchButton, LinearLayout.LayoutParams(dp(44), dp(48)))
         root.addView(searchRow)
 
-        listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        listContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4), 0, dp(10))
+            clipChildren = false
+            clipToPadding = false
+        }
         listScroll = ScrollView(this).apply {
             isFillViewport = true
             addView(listContainer)
@@ -513,7 +518,10 @@ class MainActivity : Activity() {
         minHeight = dp(48)
         gravity = Gravity.CENTER
         maxLines = 2
-        setPadding(dp(6), dp(4), dp(6), dp(4))
+        setPadding(dp(8), dp(6), dp(8), dp(6))
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(7) }
         backgroundTintList = android.content.res.ColorStateList.valueOf(accentColor())
         setTextColor(readableTextColor(accentColor()))
         val style = getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE).getString(KEY_UI_STYLE, STYLE_HYBRID)
