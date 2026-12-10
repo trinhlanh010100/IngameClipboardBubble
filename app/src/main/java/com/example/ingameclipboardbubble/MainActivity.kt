@@ -2864,12 +2864,10 @@ class MainActivity : Activity() {
                 bottomMargin = dp(7)
             })
         }
-        addStep@ run {
-            step("🛡️", "1. Hiểu thông báo", "Đây là chỉ báo bảo mật do Android / nhà sản xuất quản lý, khác với quyền thông báo của riêng ICB.")
-            step("⚙️", "2. Mở cài đặt hệ thống", "Nhấn nút bên dưới để mở trang Quyền riêng tư. Tìm mục Clipboard / Bảng nhớ tạm nếu thiết bị có cung cấp.")
-            step("📋", "3. Kiểm tra công tắc", "Nếu có tùy chọn thông báo khi ứng dụng truy cập clipboard, bạn có thể tự bật hoặc tắt tại đây.")
-            step("🔎", "4. Nếu không thấy mục này", "Quay lại, dùng ô tìm kiếm trong Cài đặt Android với từ khóa “clipboard” hoặc “bảng nhớ tạm”. Đường dẫn và tên mục khác nhau theo hãng / phiên bản.")
-        }
+        step("🛡️", "1. Hiểu thông báo", "Đây là chỉ báo bảo mật do Android / nhà sản xuất quản lý, khác với quyền thông báo của riêng ICB.")
+        step("⚙️", "2. Mở cài đặt hệ thống", "Nhấn nút bên dưới để mở trang Quyền riêng tư. Tìm mục Clipboard / Bảng nhớ tạm nếu thiết bị có cung cấp.")
+        step("📋", "3. Kiểm tra công tắc", "Nếu có tùy chọn thông báo khi ứng dụng truy cập clipboard, bạn có thể tự bật hoặc tắt tại đây.")
+        step("🔎", "4. Nếu không thấy mục này", "Quay lại, dùng ô tìm kiếm trong Cài đặt Android với từ khóa “clipboard” hoặc “bảng nhớ tạm”. Đường dẫn và tên mục khác nhau theo hãng / phiên bản.")
         val scroll = android.widget.ScrollView(this).apply { addView(content) }
         AlertDialog.Builder(this)
             .setTitle("🛡️ Hướng dẫn thông báo clipboard")
