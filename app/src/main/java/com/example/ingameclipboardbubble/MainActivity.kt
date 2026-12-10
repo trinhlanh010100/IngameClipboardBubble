@@ -1554,18 +1554,45 @@ class MainActivity : Activity() {
             header.setOnLongClickListener { showFolderActions(currentFolder); true }
             listContainer.addView(header)
 
-            val folderEntries = entries.filter { it.groupId == currentFolder.id }
+            val folderEntries = entries.filter { entry ->
+                entry.groupId == currentFolder.id &&
+                    (folderFilter == "all" || folderFilter == "pinned" && entry.pinned || folderFilter == "favorites" && entry.favorite)
+            }.sortedByDescending { it.pinned }
+            val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            listOf("Tất cả" to "all", "📌 Ghim" to "pinned", "⭐ Yêu thích" to "favorites").forEach { (label, value) ->
+                filters.addView(actionButton(if (folderFilter == value) "• $label" else label) {
+                    folderFilter = value
+                    refreshList()
+                }, weightParams())
+            }
+            listContainer.addView(filters, LinearLayout.LayoutParams(-1, dp(42)))
+            val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            controls.addView(actionButton(if (folderSelectionMode) "Thoát chọn" else "Chọn nhiều") {
+                folderSelectionMode = !folderSelectionMode
+                selectedIds.clear()
+                refreshList()
+            }, weightParams())
+            if (folderSelectionMode) controls.addView(actionButton("Chọn tất cả") {
+                folderEntries.forEach { selectedIds.add(it.id) }
+                refreshList()
+            }, weightParams())
+            listContainer.addView(controls, LinearLayout.LayoutParams(-1, dp(42)))
+            if (folderSelectionMode && selectedIds.isNotEmpty()) {
+                listContainer.addView(actionButton("Thao tác • ${selectedIds.size} mục") { showSelectedActions() },
+                    LinearLayout.LayoutParams(-1, dp(42)))
+            }
             if (folderEntries.isEmpty()) {
                 listContainer.addView(TextView(this).apply {
-                    text = "Thư mục chưa có nội dung."
+                    text = if (folderFilter == "all") "Thư mục chưa có nội dung." else "Không có mục phù hợp với bộ lọc."
                     textSize = 13f
                     setTextColor(themeColor(0xFF667085.toInt()))
                     setPadding(dp(8), dp(18), dp(8), dp(18))
                 })
             } else folderEntries.forEach { entry ->
                 val item = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
                     background = android.graphics.drawable.GradientDrawable().apply {
                         setColor(if (isDarkTheme()) 0xFF202B3A.toInt() else 0xFFF4F7FB.toInt())
                         cornerRadius = dp(12).toFloat()
@@ -1573,30 +1600,45 @@ class MainActivity : Activity() {
                     isClickable = true
                     isFocusable = true
                 }
-                item.addView(TextView(this).apply {
-                    text = entry.value
+                if (folderSelectionMode) item.addView(CheckBox(this).apply {
+                    isChecked = entry.id in selectedIds
+                    buttonTintList = android.content.res.ColorStateList.valueOf(accentColor())
+                    setOnCheckedChangeListener { _, checked ->
+                        if (checked) selectedIds.add(entry.id) else selectedIds.remove(entry.id)
+                        refreshList()
+                    }
+                })
+                val textColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                textColumn.addView(TextView(this).apply {
+                    text = (if (entry.pinned) "📌 " else "") + entry.value
                     textSize = 14f
                     setTextColor(themeColor(0xFF182235.toInt()))
-                    maxLines = 3
+                    maxLines = 2
                     ellipsize = android.text.TextUtils.TruncateAt.END
                 })
-                if (entry.note.isNotBlank()) item.addView(TextView(this).apply {
+                if (entry.nickname.isNotBlank()) textColumn.addView(TextView(this).apply {
+                    text = "Biệt danh: " + entry.nickname
+                    textSize = 11f
+                    setTextColor(themeColor(0xFF667085.toInt()))
+                })
+                if (entry.note.isNotBlank()) textColumn.addView(TextView(this).apply {
                     text = entry.note
                     textSize = 11f
                     setTextColor(themeColor(0xFF667085.toInt()))
                     maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                    setPadding(0, dp(3), 0, 0)
+                })
+                item.addView(textColumn, LinearLayout.LayoutParams(0, -2, 1f))
+                item.addView(actionButton(if (entry.favorite) "★" else "☆") {
+                    Store.toggleFavorite(this@MainActivity, entry.id)
+                    refreshList()
                 })
                 item.setOnClickListener {
-                    (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                        .setPrimaryClip(android.content.ClipData.newPlainText("ICB name", entry.value))
-                    toast("Đã sao chép nội dung.")
+                    if (folderSelectionMode) {
+                        if (entry.id in selectedIds) selectedIds.remove(entry.id) else selectedIds.add(entry.id)
+                        refreshList()
+                    } else copyText(entry.value, "Đã sao chép tên ingame.")
                 }
-                item.setOnLongClickListener {
-                    showEntryActions(entry)
-                    true
-                }
+                item.setOnLongClickListener { showEntryActions(entry); true }
                 listContainer.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
             }
             return
