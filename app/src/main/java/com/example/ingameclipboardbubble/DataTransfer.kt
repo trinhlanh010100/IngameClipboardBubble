@@ -46,7 +46,7 @@ object DataTransfer {
     fun exportXlsx(entries: List<IcbName>, groups: List<IcbGroup>): ByteArray {
         val groupNames = groups.associate { it.id to it.name }
         val rows = mutableListOf<List<String>>()
-        rows.add(listOf("Tên ingame", "Nhóm", "Ghi chú", "Yêu thích"))
+        rows.add(listOf("Nội dung", "Thư mục", "Ghi chú", "Yêu thích"))
         entries.forEach { item ->
             rows.add(listOf(
                 item.value,
@@ -133,7 +133,7 @@ object DataTransfer {
                     "row" -> {
                         if (row.isNotEmpty()) {
                             val name = row[0] ?: ""
-                            if (!name.equals("Tên ingame", true) && name.isNotEmpty()) rows.add(IcbImportRow(
+                            if (!name.equals("Tên ingame", true) && !name.equals("Nội dung", true) && name.isNotEmpty()) rows.add(IcbImportRow(
                                 name,
                                 row[1]?.ifEmpty { "Chưa phân nhóm" } ?: "Chưa phân nhóm",
                                 row[2] ?: "",
@@ -145,7 +145,7 @@ object DataTransfer {
             }
             event = parser.next()
         }
-        if (rows.isEmpty()) throw IllegalArgumentException("Excel không có tên ingame hợp lệ.")
+        if (rows.isEmpty()) throw IllegalArgumentException("Excel không có nội dung hợp lệ.")
         return rows
     }
 

@@ -18,7 +18,7 @@ import android.view.WindowManager
  *
  * The floating BubbleService remains FLAG_NOT_FOCUSABLE. This Activity does not show
  * the manager, an input field, or the soft keyboard. It reports a result and immediately
- * finishes so the foreground app/game is not covered by an ICB screen.
+ * finishes so the foreground application is not covered by an ICB screen.
  */
 class ClipboardCaptureActivity : Activity() {
     private var captureStarted = false

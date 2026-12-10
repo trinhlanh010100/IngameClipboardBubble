@@ -14,7 +14,14 @@ data class IcbName(
     val note: String = ""
 )
 
-data class IcbGroup(val id: String, val name: String, val isDefault: Boolean)
+data class IcbGroup(
+    val id: String,
+    val name: String,
+    val isDefault: Boolean = false,
+    val icon: String = "📁",
+    val color: String = "#356AE6",
+    val logoUri: String = ""
+)
 
 data class IcbRecent(
     val value: String,
@@ -34,20 +41,14 @@ object Store {
     private const val KEY_DEFAULT_CAPTURE_GROUP = "default_capture_group_id"
     private const val UNDO_LIMIT = 80
     private const val RECENT_LIMIT = 100
-    private const val UNCATEGORIZED = "uncategorized"
+    const val UNCATEGORIZED_ID = "uncategorized"
+    private const val UNCATEGORIZED = UNCATEGORIZED_ID
 
     private data class State(
         val names: MutableList<IcbName> = mutableListOf(),
-        val groups: MutableList<IcbGroup> = defaultGroups(),
+        val groups: MutableList<IcbGroup> = mutableListOf(),
         val recent: MutableList<IcbRecent> = mutableListOf(),
         val trash: MutableList<IcbName> = mutableListOf()
-    )
-
-    private fun defaultGroups() = mutableListOf(
-        IcbGroup("friends", "Bạn bè", true),
-        IcbGroup("acc_cham", "Acc chăm", true),
-        IcbGroup("acc_trong", "Acc trồng", true),
-        IcbGroup(UNCATEGORIZED, "Chưa phân nhóm", true)
     )
 
     private fun prefs(context: Context) =
@@ -55,7 +56,7 @@ object Store {
 
     private fun encode(state: State): String {
         val root = JSONObject()
-        root.put("schemaVersion", 3)
+        root.put("schemaVersion", 4)
         root.put("names", JSONArray().apply {
             state.names.forEach { put(JSONObject().apply {
                 put("id", it.id); put("value", it.value)
@@ -65,7 +66,8 @@ object Store {
         })
         root.put("groups", JSONArray().apply {
             state.groups.forEach { put(JSONObject().apply {
-                put("id", it.id); put("name", it.name); put("isDefault", it.isDefault)
+                put("id", it.id); put("name", it.name); put("isDefault", false)
+                put("icon", it.icon); put("color", it.color); put("logoUri", it.logoUri)
             }) }
         })
         root.put("recent", JSONArray().apply {
@@ -113,14 +115,31 @@ object Store {
         val groups = root.optJSONArray("groups") ?: JSONArray()
         for (i in 0 until groups.length()) {
             val o = groups.optJSONObject(i) ?: continue
+            val id = o.optString("id")
+            if (id.isBlank() || id == UNCATEGORIZED) continue
+            val legacySystemGroup = o.optBoolean("isDefault", false) ||
+                id == "friends" || id == "acc_cham" || id == "acc_trong"
+            // Never keep built-in platform-specific categories in the universal library.
+            // Their entries are preserved and safely reassigned to the ungrouped inbox below.
+            if (legacySystemGroup) continue
+            val legacyIcon = when (id) {
+                "friends" -> "👥"
+                "acc_cham", "acc_trong" -> "🎮"
+                else -> "📁"
+            }
             state.groups.add(IcbGroup(
-                o.optString("id"), o.optString("name"),
-                o.optBoolean("isDefault", false)
+                id = id,
+                name = o.optString("name", "Thư mục"),
+                isDefault = false,
+                icon = o.optString("icon", legacyIcon).ifBlank { legacyIcon },
+                color = o.optString("color", "#356AE6").ifBlank { "#356AE6" },
+                logoUri = o.optString("logoUri", "")
             ))
         }
-        if (state.groups.isEmpty()) state.groups.addAll(defaultGroups())
-        if (state.groups.none { it.id == UNCATEGORIZED }) {
-            state.groups.add(IcbGroup(UNCATEGORIZED, "Chưa phân nhóm", true))
+        val validGroupIds = state.groups.map { it.id }.toSet()
+        state.names.replaceAll { item ->
+            if (item.groupId == UNCATEGORIZED || item.groupId !in validGroupIds)
+                item.copy(groupId = UNCATEGORIZED) else item
         }
         val recent = root.optJSONArray("recent") ?: JSONArray()
         for (i in 0 until recent.length()) {
@@ -159,7 +178,18 @@ object Store {
                 val hasNames = root.optJSONArray("names") != null ||
                     root.optJSONArray("names_json") != null ||
                     root.optString("names_json", "").isNotEmpty()
-                if (hasNames) return decode(raw)
+                if (hasNames) {
+                    val decoded = decode(raw)
+                    if (root.optInt("schemaVersion", 0) < 4) {
+                        // Persist the folder migration once and reset legacy category capture targets.
+                        write(context, decoded)
+                        val previousTarget = prefs(context).getString(KEY_DEFAULT_CAPTURE_GROUP, UNCATEGORIZED)
+                        if (previousTarget == "friends" || previousTarget == "acc_cham" || previousTarget == "acc_trong") {
+                            prefs(context).edit().putString(KEY_DEFAULT_CAPTURE_GROUP, UNCATEGORIZED).commit()
+                        }
+                    }
+                    return decoded
+                }
             } catch (_: Exception) { }
         }
         // One-time migration from the V1 string-array format. Original values/order are retained.
@@ -257,7 +287,7 @@ object Store {
     }
 
     @Synchronized fun setDefaultCaptureGroupId(context: Context, groupId: String): Boolean {
-        if (read(context).groups.none { it.id == groupId }) return false
+        if (groupId != UNCATEGORIZED && read(context).groups.none { it.id == groupId }) return false
         return prefs(context).edit().putString(KEY_DEFAULT_CAPTURE_GROUP, groupId).commit()
     }
 
@@ -435,11 +465,36 @@ object Store {
         }
     }
 
-    @Synchronized fun deleteGroup(context: Context, id: String): Boolean = mutate(context) { s ->
-        val group = s.groups.firstOrNull { it.id == id && !it.isDefault } ?: return@mutate false
-        s.names.replaceAll { if (it.groupId == id) it.copy(groupId = UNCATEGORIZED) else it }
-        s.groups.remove(group)
-        true
+    @Synchronized fun deleteGroup(context: Context, id: String): Boolean {
+        val deleted = mutate(context) { s ->
+            val group = s.groups.firstOrNull { it.id == id && !it.isDefault } ?: return@mutate false
+            s.names.replaceAll { if (it.groupId == id) it.copy(groupId = UNCATEGORIZED) else it }
+            s.groups.remove(group)
+            true
+        }
+        if (deleted && prefs(context).getString(KEY_DEFAULT_CAPTURE_GROUP, UNCATEGORIZED) == id) {
+            prefs(context).edit().putString(KEY_DEFAULT_CAPTURE_GROUP, UNCATEGORIZED).commit()
+        }
+        return deleted
+    }
+
+    @Synchronized fun updateGroupAppearance(
+        context: Context,
+        id: String,
+        icon: String? = null,
+        color: String? = null,
+        logoUri: String? = null
+    ): Boolean = mutate(context) { state ->
+        val index = state.groups.indexOfFirst { it.id == id && !it.isDefault }
+        if (index < 0) false else {
+            val current = state.groups[index]
+            state.groups[index] = current.copy(
+                icon = icon ?: current.icon,
+                color = color ?: current.color,
+                logoUri = logoUri ?: current.logoUri
+            )
+            true
+        }
     }
 
     @Synchronized fun toggleFavorite(context: Context, id: String): Boolean =
@@ -623,11 +678,12 @@ object Store {
             if (replace) state.names.clear()
             chosen.forEach { row ->
                 if (row.value.isNotEmpty() && state.names.none { it.value == row.value }) {
-                    val group = state.groups.firstOrNull { it.name == row.groupName }
-                        ?: IcbGroup(UUID.randomUUID().toString(), row.groupName.ifEmpty { "Chưa phân nhóm" }, false)
-                            .also { state.groups.add(it) }
+                    val group = if (row.groupName.isBlank() || row.groupName == "Chưa phân nhóm") null
+                        else state.groups.firstOrNull { it.name == row.groupName }
+                            ?: IcbGroup(UUID.randomUUID().toString(), row.groupName, false)
+                                .also { state.groups.add(it) }
                     state.names.add(IcbName(
-                        UUID.randomUUID().toString(), row.value, group.id,
+                        UUID.randomUUID().toString(), row.value, group?.id ?: UNCATEGORIZED,
                         System.currentTimeMillis(), row.favorite, row.note
                     ))
                     state.recent.add(IcbRecent(row.value, System.currentTimeMillis(), "imported"))

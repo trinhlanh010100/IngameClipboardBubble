@@ -25,6 +25,7 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
@@ -60,6 +61,7 @@ class MainActivity : Activity() {
     private var selectionMode = false
     private var favoriteOnly = false
     private var requestedBubbleRunning: Boolean? = null
+    private var pendingLogoGroupId: String? = null
     private var bubbleToggleButton: Button? = null
     private val serviceStateHandler = Handler(Looper.getMainLooper())
     private var serviceStateTimeout: Runnable? = null
@@ -276,6 +278,7 @@ class MainActivity : Activity() {
         }
     }
 
+
     override fun onStart() {
         super.onStart()
         if (!captureReceiverRegistered) {
@@ -320,7 +323,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         header.addView(TextView(this).apply {
-            text = "Ingame Clipboard"
+            text = "Clipboard Bubble"
             textSize = 21f
             setTextColor(themeColor(0xFF182235.toInt()))
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -376,7 +379,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         searchBox = EditText(this).apply {
-            hint = "Tìm tên ingame hoặc ghi chú..."
+            hint = "Tìm nội dung hoặc ghi chú..."
             setSingleLine(true)
             addTextChangedListener(SimpleTextWatcher {
                 clearSearchButton.visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
@@ -478,7 +481,7 @@ class MainActivity : Activity() {
         addIllustrationCard("💡", "Đèn LED báo trạng thái", "Quan sát màu đèn ở góc bong bóng để nhận biết kết quả thao tác.")
         val rows = listOf(
             Triple(0xFF22C55E.toInt(), "Xanh lá", "Đã lưu thành công"),
-            Triple(0xFFF4B740.toInt(), "Vàng / hổ phách", "Tên đã tồn tại"),
+            Triple(0xFFF4B740.toInt(), "Vàng / hổ phách", "Nội dung đã tồn tại"),
             Triple(0xFFEF4444.toInt(), "Đỏ", "Lỗi lưu"),
             Triple(0xFF3B82F6.toInt(), "Xanh dương sáng", "Clipboard không thể truy cập / chưa xác nhận"),
             Triple(0xFF245B8F.toInt(), "Xanh dương đậm", "Chờ / nhàn; clipboard rỗng cũng dùng màu này")
@@ -614,36 +617,47 @@ class MainActivity : Activity() {
                 setStroke(dp(1), themeColor(0xFFDCE4EF.toInt()))
             }
             elevation = dp(1).toFloat()
-            minimumHeight = dp(88)
+            minimumHeight = dp(96)
+            maxLines = 2
             setOnClickListener { action() }
         }
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(stat("Tổng số tên", entries.size) { selectedGroup = "all"; favoriteOnly = false; showPage(PAGE_LIST) }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginEnd = dp(4) })
-        row1.addView(stat("Số nhóm", groups.size) { showPage(PAGE_GROUPS) }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginStart = dp(4) })
-        listContainer.addView(row1)
+        row1.addView(stat("Tổng nội dung", entries.size) { selectedGroup = "all"; favoriteOnly = false; showPage(PAGE_LIST) },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        row1.addView(stat("Thư mục", groups.size) { showPage(PAGE_GROUPS) },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
+        listContainer.addView(row1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row2.addView(stat("Yêu thích", entries.count { it.favorite }) {
             selectedGroup = "all"; favoriteOnly = true; showPage(PAGE_LIST)
-        }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginEnd = dp(4) })
-        row2.addView(stat("Thùng rác", trash.size) { showPage(PAGE_TRASH) }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginStart = dp(4) })
-        listContainer.addView(row2)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        row2.addView(stat("Thùng rác", trash.size) { showPage(PAGE_TRASH) },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
+        listContainer.addView(row2, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
         val primaryDestinations = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        primaryDestinations.addView(actionButton("☷ Danh sách tên") {
+        primaryDestinations.addView(actionButton("☷ Nội dung đã lưu") {
             selectedGroup = "all"; favoriteOnly = false; showPage(PAGE_LIST)
-        }, weightParams())
-        primaryDestinations.addView(actionButton("▦ Quản lý nhóm") { showPage(PAGE_GROUPS) }, weightParams())
-        listContainer.addView(primaryDestinations)
+        }, LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginEnd = dp(6) })
+        primaryDestinations.addView(actionButton("▦ Thư mục của tôi") { showPage(PAGE_GROUPS) },
+            LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginStart = dp(6) })
+        listContainer.addView(primaryDestinations, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
-        val quickActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        quickActions.addView(actionButton("Tìm tên") {
+        val quickActions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val quickRowOne = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        quickRowOne.addView(actionButton("Tìm nội dung") {
             selectedGroup = "all"; favoriteOnly = false; showPage(PAGE_LIST); searchBox.requestFocus()
-        }, weightParams())
-        quickActions.addView(actionButton("Yêu thích") {
+        }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(6) })
+        quickRowOne.addView(actionButton("Yêu thích") {
             selectedGroup = "all"; favoriteOnly = true; showPage(PAGE_LIST)
-        }, weightParams())
-        quickActions.addView(actionButton("Sao lưu") { showPage(PAGE_BACKUP) }, weightParams())
-        quickActions.addView(actionButton("Cài đặt") { showPage(PAGE_SETTINGS) }, weightParams())
-        listContainer.addView(quickActions)
+        }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(6) })
+        val quickRowTwo = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        quickRowTwo.addView(actionButton("Sao lưu") { showPage(PAGE_BACKUP) },
+            LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(6) })
+        quickRowTwo.addView(actionButton("Cài đặt") { showPage(PAGE_SETTINGS) },
+            LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(6) })
+        quickActions.addView(quickRowOne)
+        quickActions.addView(quickRowTwo, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        listContainer.addView(quickActions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
         // The status panel lives on the dashboard only; the menu remains the single
         // navigation entry point for full screens, avoiding duplicate destinations.
         listContainer.addView(statusPanel, LinearLayout.LayoutParams(
@@ -664,7 +678,7 @@ class MainActivity : Activity() {
             .take(3).toList()
         if (latestNames.isNotEmpty()) {
             listContainer.addView(TextView(this).apply {
-                text = "TÊN VỪA THU THẬP • Chạm để sao chép"
+                text = "NỘI DUNG VỪA LƯU • Chạm để sao chép"
                 textSize = 11f
                 setTextColor(themeColor(0xFF667085.toInt()))
                 setPadding(0, dp(8), 0, dp(5))
@@ -673,16 +687,16 @@ class MainActivity : Activity() {
                 listContainer.addView(actionButton(item.value) {
                     val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ICB", item.value))
-                    toast("Đã sao chép tên.")
+                    toast("Đã sao chép nội dung.")
                 })
             }
         }
         recent.take(5).forEach { item ->
             val label = when (item.result) {
-                "saved" -> "Đã thu thập"
-                "duplicate" -> "Tên đã tồn tại"
-                "failed" -> "Thu thập thất bại"
-                "moved" -> "Đã chuyển nhóm"
+                "saved" -> "Đã lưu nội dung"
+                "duplicate" -> "Nội dung đã tồn tại"
+                "failed" -> "Lưu nội dung thất bại"
+                "moved" -> "Đã chuyển thư mục"
                 "deleted" -> "Đã đưa vào thùng rác"
                 "restored" -> "Đã khôi phục"
                 "imported" -> "Đã nhập"
@@ -776,7 +790,7 @@ class MainActivity : Activity() {
                     entry.note.contains(query, ignoreCase = true))
         }
         listContainer.addView(TextView(this).apply {
-            text = "Đã lưu: " + all.size + " tên • Đang hiển thị: " + filtered.size
+            text = "Đã lưu: " + all.size + " nội dung • Đang hiển thị: " + filtered.size
             textSize = 13f
             setPadding(0, dp(6), 0, dp(6))
         })
@@ -792,7 +806,7 @@ class MainActivity : Activity() {
                 setBackgroundColor(themeColor(0xFFEAF7EF.toInt()))
             }
             latestCard.addView(TextView(this).apply {
-                text = "MỚI THU THẬP"
+                text = "MỚI LƯU"
                 textSize = 11f
                 setTextColor(themeColor(0xFF18794E.toInt()))
             })
@@ -809,17 +823,22 @@ class MainActivity : Activity() {
             latestCard.setOnClickListener { showEntryActions(latestEntry) }
             listContainer.addView(latestCard)
         }
-        listContainer.addView(actionButton("＋ Dán nhiều tên") { promptBulkAdd() })
+        listContainer.addView(actionButton("＋ Thêm nhiều nội dung") { promptBulkAdd() })
         val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        filterRow.addView(actionButton(if (selectedGroup == "all") "Tất cả nhóm" else
-            (groups.firstOrNull { it.id == selectedGroup }?.name ?: "Chọn nhóm")) {
-            val labels = mutableListOf("Tất cả nhóm")
-            labels.addAll(groups.map { it.name })
-            val ids = mutableListOf("all")
+        filterRow.addView(actionButton(
+            when (selectedGroup) {
+                "all" -> "Tất cả nội dung"
+                Store.UNCATEGORIZED_ID -> "Chưa phân nhóm"
+                else -> groups.firstOrNull { it.id == selectedGroup }?.let { (if (it.logoUri.isNotBlank()) "▣" else it.icon) + " " + it.name } ?: "Chọn thư mục"
+            }
+        ) {
+            val labels = mutableListOf("Tất cả nội dung", "Chưa phân nhóm")
+            labels.addAll(groups.map { (if (it.logoUri.isNotBlank()) "▣" else it.icon) + " " + it.name })
+            val ids = mutableListOf("all", Store.UNCATEGORIZED_ID)
             ids.addAll(groups.map { it.id })
             AlertDialog.Builder(this@MainActivity)
-                .setTitle("Lọc danh sách theo nhóm")
+                .setTitle("Lọc nội dung theo thư mục")
                 .setItems(labels.toTypedArray()) { _, which ->
                     selectedGroup = ids[which]; refreshList()
                 }.show()
@@ -863,7 +882,7 @@ class MainActivity : Activity() {
                 val selectedEntries = all.filter { it.id in selectedIds }
                 val allFavorite = selectedEntries.isNotEmpty() && selectedEntries.all { it.favorite }
                 val actionRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                actionRow1.addView(actionButton("Chuyển nhóm") { moveSelected() }, weightParams())
+                actionRow1.addView(actionButton("Chuyển thư mục") { moveSelected() }, weightParams())
                 actionRow1.addView(actionButton("Sao chép") { copySelected() }, weightParams())
                 selectionBar.addView(actionRow1)
                 val actionRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -875,7 +894,7 @@ class MainActivity : Activity() {
                     refreshList()
                 }, weightParams())
                 actionRow2.addView(actionButton("Xóa (${selectedIds.size})") {
-                    AlertDialog.Builder(this).setMessage("Chuyển ${selectedIds.size} tên vào thùng rác?")
+                    AlertDialog.Builder(this).setMessage("Chuyển ${selectedIds.size} mục nội dung vào thùng rác?")
                         .setNegativeButton("Hủy", null)
                         .setPositiveButton("Xóa") { _, _ ->
                             val count = Store.deleteNames(this, selectedIds)
@@ -892,8 +911,8 @@ class MainActivity : Activity() {
 
         if (filtered.isEmpty()) {
             listContainer.addView(TextView(this).apply {
-                text = if (all.isEmpty()) "Chưa có tên nào. Hãy bật bong bóng và lưu tên đầu tiên."
-                else "Không tìm thấy tên phù hợp."
+                text = if (all.isEmpty()) "Chưa có nội dung nào. Hãy sao chép nội dung đầu tiên để bắt đầu."
+                else "Không tìm thấy nội dung phù hợp."
                 setPadding(0, dp(12), 0, dp(12))
             })
         }
@@ -1010,7 +1029,7 @@ class MainActivity : Activity() {
 
 
     private fun showQuickActionsDialog() {
-        val actions = arrayOf("Tìm tên", "Tên yêu thích", "Quản lý nhóm", "Lịch sử hoạt động", "Sao lưu dữ liệu", "Cài đặt")
+        val actions = arrayOf("Tìm nội dung", "Nội dung yêu thích", "Thư mục của tôi", "Lịch sử hoạt động", "Sao lưu dữ liệu", "Cài đặt")
         AlertDialog.Builder(this).setTitle("Tác vụ nhanh")
             .setItems(actions) { _, which ->
                 when (which) {
@@ -1026,14 +1045,14 @@ class MainActivity : Activity() {
 
     private fun showTaskMenu() {
         val items = arrayOf(
-            "Danh sách tên",
-            "Quản lý nhóm",
+            "Nội dung đã lưu",
+            "Thư mục của tôi",
             "Lịch sử hoạt động",
             "Thùng rác",
             "Hoàn tác",
             "Làm lại",
             "Nhập / Xuất dữ liệu",
-            "Cài đặt bóng và nhóm nhận",
+            "Cài đặt bong bóng & nơi lưu",
             "Hướng dẫn sử dụng"
         )
         AlertDialog.Builder(this).setTitle("☰ Tác vụ")
@@ -1161,8 +1180,8 @@ class MainActivity : Activity() {
 
     private fun showEntryActions(entry: IcbName) {
         val options = arrayOf(
-            "Sao chép tên",
-            "Chuyển sang nhóm khác",
+            "Sao chép nội dung",
+            "Chuyển thư mục",
             "Thêm / sửa ghi chú",
             if (entry.favorite) "Bỏ yêu thích" else "Đánh dấu yêu thích",
             "Chọn để thao tác hàng loạt",
@@ -1174,21 +1193,21 @@ class MainActivity : Activity() {
                     0 -> {
                         val clip = android.content.ClipData.newPlainText("ICB name", entry.value)
                         (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clip)
-                        toast("Đã sao chép tên.")
+                        toast("Đã sao chép nội dung.")
                     }
                     1 -> {
                         val groups = Store.getGroups(this)
-                        AlertDialog.Builder(this).setTitle("Chọn nhóm nhận")
+                        AlertDialog.Builder(this).setTitle("Chọn thư mục nhận")
                             .setItems(groups.map { it.name }.toTypedArray()) { _, index ->
                                 Store.moveNames(this, setOf(entry.id), groups[index].id)
-                                toast("Đã chuyển nhóm.")
+                                toast("Đã chuyển thư mục.")
                                 refreshList()
                             }.show()
                     }
                     2 -> promptNote(entry.id, entry.note)
                     3 -> { Store.toggleFavorite(this, entry.id); refreshList() }
                     4 -> { selectionMode = true; selectedIds.add(entry.id); refreshList() }
-                    5 -> AlertDialog.Builder(this).setMessage("Chuyển tên này vào thùng rác?")
+                    5 -> AlertDialog.Builder(this).setMessage("Chuyển nội dung này vào thùng rác?")
                         .setNegativeButton("Hủy", null)
                         .setPositiveButton("Xóa") { _, _ ->
                             Store.deleteNames(this, setOf(entry.id))
@@ -1201,27 +1220,27 @@ class MainActivity : Activity() {
 
     private fun renderGuide() {
         val lessons = listOf(
-            Pair("01 • Làm quen với bóng ICB", "CHẠM MỘT LẦN: ICB lưu nội dung clipboard hiện tại (tên, số điện thoại, địa chỉ, liên kết hoặc văn bản). Clipboard trống thì chỉ báo đèn.\nCHẠM HAI LẦN: mở bảng tác vụ nhanh.\nNHẤN GIỮ + KÉO: di chuyển bong bóng. Nhấn giữ đứng yên không mở ứng dụng. Muốn vào ứng dụng chính, nhấn nút Mở ứng dụng chính trong bảng tác vụ."),
-            Pair("02 • Thu thập tên trong game", "1. Mở ZingSpeed Mobile.\n2. Sao chép chính xác tên người chơi.\n3. Chạm bóng ICB một lần.\n4. Quan sát màu phản hồi.\n5. Mở ICB: tên mới nằm ở đầu danh sách và thẻ Mới thu thập cho biết nhóm nhận.\nNếu Android chặn quyền đọc clipboard khi game đang giữ focus, ICB chỉ báo trạng thái không thể truy cập; không mở màn hình nhập, không gọi bàn phím và không giả vờ đã lưu."),
-            Pair("03 • Nhóm và nhóm nhận mặc định", "Tên mới ban đầu được lưu vào Chưa phân nhóm. Vào ☰ > Cài đặt bóng và nhóm nhận > Nhóm nhận tên mới để đổi sang nhóm khác. Cài đặt này chỉ áp dụng cho tên thu thập về sau, không chuyển các tên cũ.\nVào ☰ > Quản lý nhóm, chạm tên nhóm hoặc nút Mở để xem danh sách tên bên trong; tại đó có thể thao tác từng tên hoặc chọn nhiều. Khi xóa nhóm tự tạo, các tên trong đó được chuyển về Chưa phân nhóm."),
-            Pair("04 • Xem và thao tác với một tên", "Chạm vào một dòng tên để mở các thao tác: Sao chép tên, Chuyển nhóm, Thêm/sửa ghi chú, Yêu thích, Chọn hàng loạt hoặc chuyển vào thùng rác. Chạm dòng không tự sao chép nữa, nhờ vậy bạn không vô tình thay clipboard khi đang quản lý."),
-            Pair("05 • Chọn nhiều tên", "Có thể bấm Chọn nhiều hoặc nhấn giữ trực tiếp một tên để bật chế độ chọn; tên vừa nhấn giữ sẽ tự được tích. Khi chọn nhiều, thanh thao tác cố định ở cuối màn hình nên vẫn dùng được khi cuộn danh sách dài. Chạm các dòng để thêm/bỏ chọn hoặc dùng Chọn tất cả. Sau khi Thêm/Bỏ yêu thích, chế độ chọn tự kết thúc và checkbox tự ẩn. Bấm Bỏ chọn để thoát thủ công. Bộ lọc nhóm và tìm kiếm giúp thu hẹp danh sách trước khi chọn."),
-            Pair("06 • Tìm kiếm và sắp xếp", "Gõ một phần tên vào ô tìm kiếm. Dùng bộ lọc nhóm để chỉ xem một nhóm. Nút Yêu thích lọc các tên đã đánh dấu. Sắp xếp cho phép A–Z, mới thêm trước hoặc cũ thêm trước. Có thể nhấn giữ một dòng rồi thả lên dòng khác để đổi thứ tự."),
+            Pair("01 • Làm quen với bóng ICB", "CHẠM MỘT LẦN: ICB lưu nội dung clipboard hiện tại (văn bản, số điện thoại, địa chỉ, liên kết, mã hoặc thông tin khác). Clipboard trống thì chỉ báo đèn.\nCHẠM HAI LẦN: mở bảng tác vụ nhanh.\nNHẤN GIỮ + KÉO: di chuyển bong bóng. Nhấn giữ đứng yên không mở ứng dụng. Muốn vào ứng dụng chính, nhấn nút Mở ứng dụng chính trong bảng tác vụ."),
+            Pair("02 • Lưu nội dung từ mọi ứng dụng", "1. Mở bất kỳ ứng dụng nào có nội dung cần lưu.\n2. Sao chép văn bản, số điện thoại, địa chỉ, mã, đường dẫn hoặc thông tin khác.\n3. Chạm bóng ICB một lần.\n4. Quan sát phản hồi trạng thái.\n5. Mở ICB để xem nội dung vừa lưu và nơi lưu đã chọn.\nNếu Android hạn chế quyền đọc clipboard trong ngữ cảnh hiện tại, ICB chỉ báo không thể truy cập; không mở màn hình nhập, không gọi bàn phím và không giả vờ đã lưu."),
+            Pair("03 • Thư mục và nơi lưu mặc định", "ICB không tạo sẵn thư mục chuyên biệt. Vào ☰ > Thư mục của tôi để tự tạo thư mục, đổi tên, chọn icon/logo và màu đại diện. Nội dung mới mặc định lưu vào Chưa phân nhóm; trong Cài đặt có thể chọn một thư mục làm nơi lưu. Lựa chọn được ghi nhớ đến khi bạn đổi/đặt lại hoặc chủ động tắt hoàn toàn dịch vụ ICB. Khi xóa thư mục, nội dung bên trong được chuyển về Chưa phân nhóm, không bị xóa."),
+            Pair("04 • Xem và thao tác với nội dung", "Chạm vào một dòng nội dung để mở các thao tác: Sao chép nội dung, Chuyển thư mục, Thêm/sửa ghi chú, Yêu thích, Chọn hàng loạt hoặc chuyển vào thùng rác. Chạm dòng không tự sao chép nữa, nhờ vậy bạn không vô tình thay clipboard khi đang quản lý."),
+            Pair("05 • Chọn nhiều nội dung", "Có thể bấm Chọn nhiều hoặc nhấn giữ trực tiếp một mục nội dung để bật chế độ chọn; mục vừa nhấn giữ sẽ tự được tích. Khi chọn nhiều, thanh thao tác cố định ở cuối màn hình nên vẫn dùng được khi cuộn danh sách dài. Chạm các dòng để thêm/bỏ chọn hoặc dùng Chọn tất cả. Sau khi Thêm/Bỏ yêu thích, chế độ chọn tự kết thúc và checkbox tự ẩn. Bấm Bỏ chọn để thoát thủ công. Bộ lọc nhóm và tìm kiếm giúp thu hẹp danh sách trước khi chọn."),
+            Pair("06 • Tìm kiếm và sắp xếp", "Gõ một phần nội dung vào ô tìm kiếm. Dùng bộ lọc thư mục để chỉ xem một nhóm. Nút Yêu thích lọc các nội dung đã đánh dấu. Sắp xếp cho phép A–Z, mới thêm trước hoặc cũ thêm trước. Có thể nhấn giữ một dòng rồi thả lên dòng khác để đổi thứ tự."),
             Pair("07 • Lịch sử, thùng rác, hoàn tác", "Lịch sử có thể tìm kiếm, chọn nhiều bản ghi, sao chép tên, mở tên trong danh sách hoặc khôi phục nếu tên đang ở thùng rác. Xóa nhật ký không xóa danh sách chính. Thùng rác có Chọn tất cả, Bỏ chọn, khôi phục và xóa vĩnh viễn. Hoàn tác/Làm lại nằm trong menu ☰ và hỗ trợ nhiều bước."),
-            Pair("08 • Nhập và xuất TXT, Excel, JSON", "Vào ☰ > Nhập / Xuất dữ liệu. TXT phù hợp danh sách tên mỗi dòng; Excel lưu bảng Tên ingame, Nhóm, Ghi chú, Yêu thích; JSON sao lưu đầy đủ cấu trúc ứng dụng. Khi nhập TXT/Excel, ICB xem trước, cho chọn từng mục hoặc chọn tất cả, phát hiện tên trùng và cho phép Gộp hoặc Thay thế. Tệp lỗi hoặc thao tác Hủy không được làm thay đổi dữ liệu hiện tại."),
+            Pair("08 • Nhập và xuất TXT, Excel, JSON", "Vào ☰ > Nhập / Xuất dữ liệu. TXT phù hợp danh sách nội dung mỗi dòng; Excel lưu bảng Nội dung, Thư mục, Ghi chú, Yêu thích; JSON sao lưu đầy đủ cấu trúc ứng dụng. Khi nhập TXT/Excel, ICB xem trước, cho chọn từng mục hoặc chọn tất cả, phát hiện nội dung trùng và cho phép Gộp hoặc Thay thế. Tệp lỗi hoặc thao tác Hủy không được làm thay đổi dữ liệu hiện tại."),
             Pair("09 • Sao lưu và khôi phục", "ICB tự tạo điểm sao lưu trước thay đổi dữ liệu quan trọng và giữ tối đa 10 điểm gần nhất. Bạn cũng có thể xuất JSON thủ công. Khi khôi phục, hãy đọc kỹ cảnh báo vì dữ liệu hiện tại sẽ được thay bằng bản sao đã chọn; trạng thái hiện tại được sao lưu trước khi khôi phục."),
-            Pair("10 • Cài đặt bóng và xử lý lỗi", "Trong Cài đặt, điều chỉnh kích thước, độ trong suốt, khóa vị trí và nhóm nhận tên mới. Nếu không thấy bóng, kiểm tra quyền Hiển thị trên ứng dụng khác và bật dịch vụ. Nếu tên không xuất hiện, kiểm tra bộ lọc nhóm, ô tìm kiếm, thẻ Mới thu thập và lịch sử. Android 10 trở lên có thể hạn chế đọc clipboard; ICB không thể đọc toàn bộ lịch sử clipboard của bàn phím."),
-            Pair("11 • Bảo vệ tên ingame", "ICB giữ nguyên chữ hoa/thường, Unicode, ký hiệu và khoảng trắng ở đầu/cuối. Không tự sửa tên. Tên trùng được nhận diện bằng so sánh chính xác; khác một ký tự vẫn là tên khác. Khi cập nhật APK, không gỡ ứng dụng và không xóa dữ liệu."),
-            Pair("12 • Trang tổng quan và thao tác nhanh", "Mỗi lần mở ứng dụng, Trang tổng quan hiển thị số tên, nhóm, yêu thích, thùng rác và hoạt động mới. Chạm thẻ Tổng số tên để mở danh sách; chạm Số nhóm hoặc Thùng rác để quản lý. Bảng Trạng thái & quyền nằm ngay dưới thống kê: đèn xanh là đang bật/đã cấp, đỏ là tắt/chưa cấp, vàng là quyền cần chú ý. Chạm bảng để mở chi tiết và bật/tắt ICB. Khi đang chuyển trạng thái, nút hiển thị Đang bật/Đang tắt; bạn có thể chạm lần nữa để đổi ý, không cần chờ Toast hoặc thông báo biến mất. Menu ☰ là nơi mở các màn hình đầy đủ; thanh dưới có Quay lại và Trang chính. Danh sách dùng mật độ thoáng. Nút ⚙ cho phép chọn và sắp xếp ba lối tắt: Chọn nhiều, Yêu thích, Sắp xếp; các thao tác Chuyển nhóm/Sao chép chỉ hiện khi đã chọn tên để tránh trùng chức năng. Nút Back Android hoặc Quay lại sẽ trở về màn hình trước."),
-            Pair("13 • Quick Panel trong game", "Chạm nhanh hai lần vào bubble để mở Quick Panel. Màn hình đầu là danh mục gọn: Tất cả tên, Yêu thích, Gần đây và từng nhóm; chọn đúng danh mục trước khi xem danh sách. Khi mở rộng, bộ lọc vẫn nằm cố định phía trên danh sách. Đổi danh mục chỉ cập nhật các dòng tên, không dựng lại toàn bộ cửa sổ. Bảng không lấy focus và không gọi bàn phím. Nút Mở rộng/Thu nhỏ thay đổi kích thước; × đóng bảng. Kéo thanh tiêu đề để di chuyển. Nếu cần tìm kiếm bằng bàn phím, chọn Tìm kiếm trong ứng dụng chính; thao tác này sẽ rời game và có thể khiến game tải lại tùy thiết bị."),
-            Pair("14 • Phân biệt thu gọn, ẩn và tắt hẳn", "Thu gọn: bubble nhỏ sát cạnh nhưng ICB vẫn chạy. Ẩn: bubble biến mất, dịch vụ vẫn chạy và để lại tay nắm nhỏ sát cạnh; chạm tay nắm để hiện lại ngay trong game. Tắt hẳn: kéo bubble vào vùng X đỏ ở cạnh dưới; dịch vụ dừng, không còn bubble hoặc tay nắm, không chạy nền. Muốn dùng lại sau khi tắt hẳn, mở ứng dụng ICB và bật lại trong Trạng thái & quyền. Không nhầm nút ẩn với lệnh tắt."),
-            Pair("15 • Tay nắm gọi lại và vị trí", "Mặc định tay nắm tự nằm cùng phía với bubble ngay trước khi ẩn: bubble ở nửa trái thì tay nắm bên trái, nửa phải thì bên phải; nếu đúng giữa màn hình thì ưu tiên bên phải. Trong Cài đặt có thể đổi chế độ sang luôn trái hoặc luôn phải. Có thể chỉnh độ rõ, độ rộng, chiều cao, bo góc, ký hiệu, cỡ ký hiệu, màu nền và màu chữ để tránh che nút game; tay nắm không lấy focus. Nếu không thấy tay nắm, kiểm tra quyền Hiển thị trên ứng dụng khác và bảo đảm ICB đang ở trạng thái Ẩn chứ không phải Tắt hẳn."),
+            Pair("10 • Cài đặt bóng và xử lý lỗi", "Trong Cài đặt, điều chỉnh kích thước, độ trong suốt, khóa vị trí và nơi lưu nội dung mới. Nếu không thấy bóng, kiểm tra quyền Hiển thị trên ứng dụng khác và bật dịch vụ. Nếu nội dung không xuất hiện, kiểm tra bộ lọc thư mục, ô tìm kiếm, thẻ Mới lưu và lịch sử. Android 10 trở lên có thể hạn chế đọc clipboard; ICB không thể đọc toàn bộ lịch sử clipboard của bàn phím."),
+            Pair("11 • Bảo toàn nội dung", "ICB giữ nguyên văn bản được sao chép, gồm chữ hoa/thường, Unicode, ký hiệu, số, URL và khoảng trắng ở đầu/cuối. Không tự ý chuẩn hóa hoặc sửa nội dung. Khi cập nhật APK, không gỡ ứng dụng và không xóa dữ liệu."),
+            Pair("12 • Trang tổng quan và thao tác nhanh", "Mỗi lần mở ứng dụng, Trang tổng quan hiển thị số tên, thư mục, yêu thích, thùng rác và hoạt động mới. Chạm thẻ Tổng nội dung để mở danh sách; chạm Số thư mục hoặc Thùng rác để quản lý. Bảng Trạng thái & quyền nằm ngay dưới thống kê: đèn xanh là đang bật/đã cấp, đỏ là tắt/chưa cấp, vàng là quyền cần chú ý. Chạm bảng để mở chi tiết và bật/tắt ICB. Khi đang chuyển trạng thái, nút hiển thị Đang bật/Đang tắt; bạn có thể chạm lần nữa để đổi ý, không cần chờ Toast hoặc thông báo biến mất. Menu ☰ là nơi mở các màn hình đầy đủ; thanh dưới có Quay lại và Trang chính. Danh sách dùng mật độ thoáng. Nút ⚙ cho phép chọn và sắp xếp ba lối tắt: Chọn nhiều, Yêu thích, Sắp xếp; các thao tác Chuyển thư mục/Sao chép chỉ hiện khi đã chọn nội dung để tránh trùng chức năng. Nút Back Android hoặc Quay lại sẽ trở về màn hình trước."),
+            Pair("13 • Quick Panel", "Chạm nhanh hai lần vào bubble để mở Quick Panel. Màn hình đầu hiển thị các bộ lọc chung và thư mục do bạn tạo; chọn mục cần xem để mở danh sách nội dung tương ứng. Khi mở rộng, bộ lọc vẫn nằm phía trên danh sách. Đổi bộ lọc chỉ cập nhật nội dung, không dựng lại toàn bộ cửa sổ. Bảng không lấy focus và không gọi bàn phím. Nút Mở rộng/Thu nhỏ thay đổi kích thước; × đóng bảng. Kéo thanh tiêu đề để di chuyển. Nếu cần tìm kiếm bằng bàn phím, chọn Tìm kiếm trong ứng dụng chính."),
+            Pair("14 • Phân biệt thu gọn, ẩn và tắt hẳn", "Thu gọn: bubble nhỏ sát cạnh nhưng ICB vẫn chạy. Ẩn: bubble biến mất, dịch vụ vẫn chạy và để lại tay nắm nhỏ sát cạnh; chạm tay nắm để hiện lại ngay trong ứng dụng khác. Tắt hẳn: kéo bubble vào vùng X đỏ ở cạnh dưới; dịch vụ dừng, không còn bubble hoặc tay nắm, không chạy nền. Muốn dùng lại sau khi tắt hẳn, mở ứng dụng ICB và bật lại trong Trạng thái & quyền. Không nhầm nút ẩn với lệnh tắt."),
+            Pair("15 • Tay nắm gọi lại và vị trí", "Mặc định tay nắm tự nằm cùng phía với bubble ngay trước khi ẩn: bubble ở nửa trái thì tay nắm bên trái, nửa phải thì bên phải; nếu đúng giữa màn hình thì ưu tiên bên phải. Trong Cài đặt có thể đổi chế độ sang luôn trái hoặc luôn phải. Có thể chỉnh độ rõ, độ rộng, chiều cao, bo góc, ký hiệu, cỡ ký hiệu, màu nền và màu chữ để tránh che nội dung trên màn hình; tay nắm không lấy focus. Nếu không thấy tay nắm, kiểm tra quyền Hiển thị trên ứng dụng khác và bảo đảm ICB đang ở trạng thái Ẩn chứ không phải Tắt hẳn."),
             Pair("16 • Tự thu gọn, làm mờ và tự ẩn", "Ba bộ đếm độc lập: tự thu gọn chỉ đổi bubble sang dạng nhỏ; tự làm mờ giảm độ rõ nhưng bubble vẫn chạm được; tự ẩn giấu bubble và giữ tay nắm gọi lại. Có thể bật/tắt từng chức năng, đặt thời gian riêng hoặc chọn Không giới hạn. Chạm hoặc kéo bubble sẽ hủy bộ đếm đang chờ và khôi phục độ rõ hoạt động. Chạm tay nắm sẽ hiện lại bubble với độ rõ hoạt động đã cài."),
-            Pair("17 • Tốc độ thao tác và phản hồi", "ICB dùng cửa sổ nhận diện chạm đôi để phân biệt chạm đơn với mở Quick Panel, vì vậy chạm đơn có thể có một khoảng chờ ngắn trước khi đọc clipboard. Mặc định 220 ms; vào ☰ > Cài đặt bóng và nhóm nhận > Tốc độ phản hồi cử chỉ để chọn 150–400 ms. Khuyến nghị 220 ms; chọn 180–200 ms nếu ưu tiên nhanh, hoặc 250–320 ms nếu hay chạm nhầm mở Quick Panel. Nếu thấy thao tác chậm, kiểm tra chế độ tiết kiệm pin, quyền hiển thị nổi và tình trạng game. ICB không nên chặn thao tác trong lúc thông báo hiện; trạng thái bật/tắt được cập nhật theo xác nhận dịch vụ. Nếu Android chặn clipboard khi game giữ focus, phản hồi đúng là Không thể truy cập, không phải đã lưu."),
-            Pair("18 • Cá nhân hóa và hồ sơ", "Các thiết lập bubble, Quick Panel, màu sắc, độ rõ, thời gian tự động và tay nắm được lưu riêng. Hồ sơ Chơi game/Quản lý/Ban đêm là cấu hình gợi ý, không khóa các mục khác; bạn có thể chỉnh tiếp và lưu hồ sơ cá nhân. Chế độ vị trí tay nắm gồm Tự theo bubble, Cạnh trái và Cạnh phải. Hãy kiểm tra lại các thiết lập sau khi đổi hồ sơ vì hồ sơ sẽ áp dụng các giá trị đã lưu."),
-            Pair("19 • Xử lý nhanh khi có lỗi", "Bubble không xuất hiện: kiểm tra quyền overlay và trạng thái dịch vụ. Quick Panel bị mất: chạm đôi bubble để mở lại. Không lưu được tên: xem màu LED và lịch sử để phân biệt clipboard trống, Android không cho truy cập, tên trùng hoặc lỗi lưu. Không thấy tay nắm: xác nhận đang Ẩn, không phải Tắt hẳn. Nếu game bị tải lại khi mở ứng dụng chính, đó là hành vi quản lý bộ nhớ của thiết bị/game; hãy ưu tiên thao tác trong Quick Panel không focus."),
-            Pair("20 • Kiểu phản hồi thao tác", "Vào Cài đặt bóng và nhóm nhận > Phản hồi thao tác để chọn Đèn LED + thông báo chữ, Chỉ đèn LED, Chỉ thông báo chữ hoặc Tắt phản hồi. Thông báo chữ dùng Toast ngắn, không phải hộp thoại chặn thao tác; bạn có thể tiếp tục chạm ngay. Phản hồi khi thu thập cho biết đã lưu, tên trùng, clipboard trống hay Android không cho phép truy cập. Nếu game vẫn giữ focus, Android 10 trở lên có thể chặn ICB đọc clipboard; bật thông báo chữ chỉ giúp giải thích trạng thái, không vượt qua giới hạn hệ điều hành."),
-            Pair("21 • Đèn LED: ý nghĩa từng màu và cách đọc", "Đèn LED là chấm nhỏ ở góc trên bên phải bong bóng; màu LED độc lập với màu nền bong bóng. XANH LÁ: ICB đã đọc được nội dung và lưu tên thành công. VÀNG / HỔ PHÁCH: tên đã có trong danh sách nên ICB bỏ qua bản trùng khi tùy chọn cho phép trùng đang tắt. ĐỎ: ICB không lưu được dữ liệu dù đã thử xử lý. XANH DƯƠNG SÁNG: không thể xác nhận quyền truy cập clipboard; Android hoặc hệ thống chưa trả nội dung nên ICB không báo đã lưu. XANH DƯƠNG ĐẬM: trạng thái chờ/nhàn, cũng là màu trở về sau khi đèn báo kết quả. LƯU Ý: clipboard rỗng hiện dùng cùng màu xanh dương đậm với trạng thái chờ, vì vậy chỉ nhìn LED sẽ không phân biệt được hai trường hợp; hãy bật thông báo chữ hoặc xem Lịch sử để biết chính xác. Màu kết quả chỉ hiển thị khoảng 1,1 giây rồi trở về xanh dương đậm. Nếu LED bị tắt trong cài đặt, đèn sẽ ẩn nhưng thông báo chữ vẫn có thể hoạt động."),
+            Pair("17 • Tốc độ thao tác và phản hồi", "ICB dùng cửa sổ nhận diện chạm đôi để phân biệt chạm đơn với mở Quick Panel, vì vậy chạm đơn có thể có một khoảng chờ ngắn trước khi đọc clipboard. Mặc định 220 ms; vào ☰ > Cài đặt bong bóng & nơi lưu > Tốc độ phản hồi cử chỉ để chọn 150–400 ms. Khuyến nghị 220 ms; chọn 180–200 ms nếu ưu tiên nhanh, hoặc 250–320 ms nếu hay chạm nhầm mở Quick Panel. Nếu thấy thao tác chậm, kiểm tra chế độ tiết kiệm pin, quyền hiển thị nổi và tình trạng ứng dụng đang dùng. ICB không nên chặn thao tác trong lúc thông báo hiện; trạng thái bật/tắt được cập nhật theo xác nhận dịch vụ. Nếu Android chặn clipboard khi ứng dụng khác đang giữ focus, phản hồi đúng là Không thể truy cập, không phải đã lưu."),
+            Pair("18 • Cá nhân hóa và hồ sơ", "Các thiết lập bubble, Quick Panel, màu sắc, độ rõ, thời gian tự động và tay nắm được lưu riêng. Hồ sơ Cơ bản/Tập trung/Ban đêm là cấu hình gợi ý, không khóa các mục khác; bạn có thể chỉnh tiếp và lưu hồ sơ cá nhân. Chế độ vị trí tay nắm gồm Tự theo bubble, Cạnh trái và Cạnh phải. Hãy kiểm tra lại các thiết lập sau khi đổi hồ sơ vì hồ sơ sẽ áp dụng các giá trị đã lưu."),
+            Pair("19 • Xử lý nhanh khi có lỗi", "Bubble không xuất hiện: kiểm tra quyền overlay và trạng thái dịch vụ. Quick Panel bị mất: chạm đôi bubble để mở lại. Không lưu được tên: xem màu LED và lịch sử để phân biệt clipboard trống, Android không cho truy cập, nội dung trùng hoặc lỗi lưu. Không thấy tay nắm: xác nhận đang Ẩn, không phải Tắt hẳn. Nếu ứng dụng đang dùng bị tải lại khi mở ứng dụng chính, đó là hành vi quản lý bộ nhớ của thiết bị hoặc ứng dụng đang dùng; hãy ưu tiên thao tác trong Quick Panel không focus."),
+            Pair("20 • Kiểu phản hồi thao tác", "Vào Cài đặt bong bóng & nơi lưu > Phản hồi thao tác để chọn Đèn LED + thông báo chữ, Chỉ đèn LED, Chỉ thông báo chữ hoặc Tắt phản hồi. Thông báo chữ dùng Toast ngắn, không phải hộp thoại chặn thao tác; bạn có thể tiếp tục chạm ngay. Phản hồi khi thu thập cho biết đã lưu, nội dung trùng, clipboard trống hay Android không cho phép truy cập. Nếu ứng dụng khác vẫn giữ focus, Android 10 trở lên có thể chặn ICB đọc clipboard; bật thông báo chữ chỉ giúp giải thích trạng thái, không vượt qua giới hạn hệ điều hành."),
+            Pair("21 • Đèn LED: ý nghĩa từng màu và cách đọc", "Đèn LED là chấm nhỏ ở góc trên bên phải bong bóng; màu LED độc lập với màu nền bong bóng. XANH LÁ: ICB đã đọc được nội dung và lưu nội dung thành công. VÀNG / HỔ PHÁCH: nội dung đã có trong danh sách nên ICB bỏ qua bản trùng khi tùy chọn cho phép trùng đang tắt. ĐỎ: ICB không lưu được dữ liệu dù đã thử xử lý. XANH DƯƠNG SÁNG: không thể xác nhận quyền truy cập clipboard; Android hoặc hệ thống chưa trả nội dung nên ICB không báo đã lưu. XANH DƯƠNG ĐẬM: trạng thái chờ/nhàn, cũng là màu trở về sau khi đèn báo kết quả. LƯU Ý: clipboard rỗng hiện dùng cùng màu xanh dương đậm với trạng thái chờ, vì vậy chỉ nhìn LED sẽ không phân biệt được hai trường hợp; hãy bật thông báo chữ hoặc xem Lịch sử để biết chính xác. Màu kết quả chỉ hiển thị khoảng 1,1 giây rồi trở về xanh dương đậm. Nếu LED bị tắt trong cài đặt, đèn sẽ ẩn nhưng thông báo chữ vẫn có thể hoạt động."),
             Pair("22 • Phong cách giao diện và cá nhân hóa", "Vào ☰ > Cài đặt > Giao diện & cá nhân hóa. Chọn Minimal (tối giản), Premium (sang trọng), Futuristic (công nghệ) hoặc Hybrid (kết hợp). Trong cửa sổ chọn phong cách, chạm từng lựa chọn để xem trước màu nền, viền và màu nhấn; chỉ nhấn Áp dụng khi đã chọn xong. Bạn có thể chọn màu nhấn có sẵn hoặc nhập mã HEX. Chủ đề Sáng/Tối/Theo hệ thống độc lập với phong cách. Mức chuyển động gồm Tắt, Nhẹ và Đầy đủ; ICB vẫn tôn trọng thiết lập giảm hoạt ảnh của Android. Đổi phong cách chỉ thay lớp trình bày, không thay đổi thao tác một chạm, hai chạm hoặc nhấn giữ-kéo."),
             Pair("23 • Checkbox: áp dụng hoặc hủy thay đổi", "Các checkbox trong Cài đặt bóng là bản nháp cho đến khi nhấn Áp dụng cài đặt bong bóng. Chuyển qua làm mới nội dung hoặc tái tạo màn hình khi vẫn ở Settings sẽ giữ bản nháp. Nếu nhấn Trang chính hoặc Quay lại để rời Settings mà chưa áp dụng, ICB hủy các lựa chọn tạm thời; lần mở Settings tiếp theo sẽ hiển thị lại trạng thái đã lưu gần nhất. Chỉ nút Áp dụng mới ghi những checkbox đó vào cài đặt chính thức."),
             Pair("24 • Tắt thông báo bảo mật clipboard", "Thông báo “Quyền truy cập bảng nhớ tạm” do Android hoặc nhà sản xuất thiết bị quản lý, khác với quyền thông báo của ứng dụng ICB. Trong Trạng thái & quyền, mở mục hướng dẫn clipboard rồi nhấn Mở cài đặt quyền riêng tư. Ở trang hệ thống, tìm Clipboard / Bảng nhớ tạm hoặc dùng tìm kiếm trong Cài đặt Android. Nếu có công tắc thông báo truy cập clipboard, bạn có thể tự bật/tắt. Tên mục và đường dẫn thay đổi theo hãng, phiên bản Android; nếu không có mục này thì thiết bị không cung cấp tùy chọn công khai tương ứng. ICB không giả lập công tắc và không tự thay đổi cài đặt hệ thống.")
@@ -1241,7 +1260,7 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, dp(8))
         })
         visible.forEach { lesson ->
-            val lessonIcons = listOf("👆", "🎮", "🗂️", "📝", "☑️", "🔎", "♻️", "📦", "💾", "⚙️", "🔤", "🏠", "⚡", "👻", "↔️", "🌙", "⚡", "🧩", "☑️", "🛡️", "💡", "🎨", "☑️", "🔒")
+            val lessonIcons = listOf("👆", "📋", "🗂️", "📝", "☑️", "🔎", "♻️", "📦", "💾", "⚙️", "🔤", "🏠", "⚡", "👻", "↔️", "🌙", "⚡", "🧩", "☑️", "🛡️", "💡", "🎨", "☑️", "🔒")
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -1379,7 +1398,7 @@ class MainActivity : Activity() {
     private fun promptNote(id: String, currentNote: String) {
         val input = EditText(this).apply {
             setText(currentNote)
-            hint = "Ghi chú cho tên này"
+            hint = "Ghi chú cho nội dung này"
             minLines = 2
             maxLines = 5
             gravity = Gravity.TOP
@@ -1398,7 +1417,7 @@ class MainActivity : Activity() {
 
     private fun promptBulkAdd() {
         val input = EditText(this).apply {
-            hint = "Dán mỗi tên trên một dòng"
+            hint = "Dán mỗi nội dung trên một dòng"
             minLines = 4
             maxLines = 10
             gravity = Gravity.TOP
@@ -1406,33 +1425,33 @@ class MainActivity : Activity() {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
         }
-        AlertDialog.Builder(this).setTitle("Thêm nhiều tên")
-            .setMessage("Mỗi dòng là một tên. ICB giữ nguyên ký tự và khoảng trắng ở đầu/cuối dòng; dòng trống được bỏ qua.")
+        AlertDialog.Builder(this).setTitle("Thêm nhiều nội dung")
+            .setMessage("Mỗi dòng là một nội dung. ICB giữ nguyên ký tự và khoảng trắng ở đầu/cuối dòng; dòng trống được bỏ qua.")
             .setView(input)
             .setNegativeButton("Hủy", null)
             .setPositiveButton("Thêm") { _, _ ->
                 val lines = input.text.toString().split(Regex("\\r?\n"))
                 val count = Store.addNames(this, lines)
-                toast("Đã thêm $count tên mới.")
+                toast("Đã thêm $count nội dung mới.")
                 refreshList()
             }.show()
     }
 
     private fun moveSelected() {
-        if (selectedIds.isEmpty()) { toast("Hãy chọn tên trước."); return }
+        if (selectedIds.isEmpty()) { toast("Hãy chọn nội dung trước."); return }
         val groups = Store.getGroups(this)
-        AlertDialog.Builder(this).setTitle("Chuyển các tên đã chọn")
+        AlertDialog.Builder(this).setTitle("Chuyển nội dung đã chọn")
             .setItems(groups.map { it.name }.toTypedArray()) { _, which ->
                 val ok = Store.moveNames(this, selectedIds, groups[which].id)
                 selectedIds.clear(); selectionMode = false
-                toast(if (ok) "Đã chuyển nhóm." else "Không có thay đổi.")
+                toast(if (ok) "Đã chuyển thư mục." else "Không có thay đổi.")
                 refreshList()
             }.show()
     }
 
     private fun copySelected() {
         val selected = Store.getEntries(this).filter { it.id in selectedIds }
-        if (selected.isEmpty()) { toast("Hãy chọn tên trước."); return }
+        if (selected.isEmpty()) { toast("Hãy chọn nội dung trước."); return }
         val text = selected.joinToString("\n") { it.value }
         (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
             .setPrimaryClip(android.content.ClipData.newPlainText("ICB names", text))
@@ -1441,42 +1460,161 @@ class MainActivity : Activity() {
 
     private fun renderGroups() {
         val groups = Store.getGroups(this)
-        listContainer.addView(actionButton("+ Tạo nhóm mới") { promptGroupName() })
-        groups.forEach { group ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            val count = Store.getEntries(this).count { it.groupId == group.id }
-            row.addView(TextView(this).apply {
-                text = "${group.name}  ($count)  ›"
-                textSize = 16f
-                setTextColor(themeColor(0xFF182235.toInt()))
-                setPadding(dp(4), dp(12), dp(4), dp(12))
-                setOnClickListener { selectedGroup = group.id; favoriteOnly = false; searchBox.setText(""); showPage(PAGE_LIST) }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(actionButton("Mở") {
-                selectedGroup = group.id; favoriteOnly = false; searchBox.setText(""); showPage(PAGE_LIST)
+        listContainer.addView(actionButton("+ Tạo thư mục mới") { promptGroupName() },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply { bottomMargin = dp(10) })
+        if (groups.isEmpty()) {
+            listContainer.addView(TextView(this).apply {
+                text = "Bạn chưa tạo thư mục nào. Hãy tạo thư mục theo mục đích sử dụng của mình; ICB không áp đặt danh mục có sẵn."
+                textSize = 13f
+                setTextColor(themeColor(0xFF667085.toInt()))
+                setPadding(dp(10), dp(12), dp(10), dp(12))
             })
-            if (!group.isDefault) {
-                row.addView(actionButton("Đổi tên") { promptGroupName(group.id, group.name) })
-                row.addView(actionButton("Xóa nhóm") {
-                    AlertDialog.Builder(this).setMessage("Xóa nhóm này? Các tên bên trong sẽ chuyển về Chưa phân nhóm.")
-                        .setNegativeButton("Hủy", null)
-                        .setPositiveButton("Xóa") { _, _ -> Store.deleteGroup(this, group.id); refreshList() }
-                        .show()
-                })
+        }
+        groups.forEach { group ->
+            val count = Store.getEntries(this).count { it.groupId == group.id }
+            val folderColor = try { android.graphics.Color.parseColor(group.color) }
+                catch (_: Exception) { accentColor() }
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(9), dp(10), dp(9))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (isDarkTheme()) 0xFF202B3A.toInt() else 0xFFF4F7FB.toInt())
+                    cornerRadius = dp(14).toFloat()
+                    setStroke(dp(1), themeColor(0xFFDCE4EF.toInt()))
+                }
             }
-            listContainer.addView(row)
+            val top = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val logo: View = if (group.logoUri.isNotBlank()) {
+                ImageView(this).apply {
+                    try { setImageURI(Uri.parse(group.logoUri)) } catch (_: Exception) {}
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(folderColor)
+                        cornerRadius = dp(11).toFloat()
+                    }
+                }
+            } else TextView(this).apply {
+                text = group.icon.ifBlank { "📁" }
+                textSize = 23f
+                gravity = Gravity.CENTER
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(folderColor)
+                    cornerRadius = dp(11).toFloat()
+                }
+            }
+            top.addView(logo, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(10) })
+            top.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(this@MainActivity).apply {
+                    text = group.name
+                    textSize = 15f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setTextColor(themeColor(0xFF182235.toInt()))
+                    maxLines = 2
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = count.toString() + " nội dung"
+                    textSize = 11f
+                    setTextColor(themeColor(0xFF667085.toInt()))
+                })
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            top.setOnClickListener {
+                selectedGroup = group.id; favoriteOnly = false; searchBox.setText(""); showPage(PAGE_LIST)
+            }
+            card.addView(top)
+            val actionRowOne = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(8), 0, 0)
+            }
+            actionRowOne.addView(actionButton("Mở") {
+                selectedGroup = group.id; favoriteOnly = false; searchBox.setText(""); showPage(PAGE_LIST)
+            }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(5) })
+            val isCaptureTarget = Store.getDefaultCaptureGroupId(this) == group.id
+            actionRowOne.addView(actionButton(if (isCaptureTarget) "Nơi lưu hiện tại" else "Đặt làm nơi lưu") {
+                Store.setDefaultCaptureGroupId(this, group.id)
+                toast("Nội dung mới sẽ được lưu vào " + group.name + ".")
+                refreshList()
+            }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(5) })
+            val actionRowTwo = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            actionRowTwo.addView(actionButton("Icon / logo") { showGroupAppearance(group) },
+                LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(5) })
+            actionRowTwo.addView(actionButton("Đổi tên") { promptGroupName(group.id, group.name) },
+                LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(5) })
+            val deleteButton = actionButton("Xóa thư mục") {
+                AlertDialog.Builder(this).setMessage("Xóa thư mục này? Nội dung bên trong sẽ được chuyển về Chưa phân nhóm, không bị xóa.")
+                    .setNegativeButton("Hủy", null)
+                    .setPositiveButton("Xóa") { _, _ ->
+                        Store.deleteGroup(this, group.id)
+                        toast("Đã xóa thư mục; nội dung vẫn được giữ.")
+                        refreshList()
+                    }.show()
+            }
+            card.addView(actionRowOne)
+            card.addView(actionRowTwo, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+            card.addView(deleteButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(6) })
+            listContainer.addView(card, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) })
         }
     }
 
     private fun promptGroupName(id: String? = null, old: String = "") {
-        val input = EditText(this).apply { setText(old); hint = "Tên nhóm" }
-        AlertDialog.Builder(this).setTitle(if (id == null) "Tạo nhóm" else "Đổi tên nhóm")
+        val input = EditText(this).apply { setText(old); hint = "Tên thư mục" }
+        AlertDialog.Builder(this).setTitle(if (id == null) "Tạo thư mục" else "Đổi tên thư mục")
             .setView(input).setNegativeButton("Hủy", null)
             .setPositiveButton("Lưu") { _, _ ->
-                val value = input.text.toString()
+                val value = input.text.toString().trim()
                 val ok = if (id == null) Store.createGroup(this, value) else Store.renameGroup(this, id, value)
-                toast(if (ok) "Đã lưu nhóm." else "Tên nhóm không hợp lệ hoặc đã tồn tại.")
+                toast(if (ok) "Đã lưu thư mục." else "Tên thư mục không hợp lệ hoặc đã tồn tại.")
                 refreshList()
+            }.show()
+    }
+
+    private fun showGroupAppearance(group: IcbGroup) {
+        val options = arrayOf("Chọn icon", "Chọn màu đại diện", "Chọn ảnh làm logo", "Bỏ ảnh logo")
+        AlertDialog.Builder(this).setTitle("Tùy chỉnh " + group.name)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> {
+                        val icons = arrayOf("📁", "⭐", "💬", "👥", "🎮", "📌", "🔗", "📝", "📷", "🎯", "💼", "🧩", "❤️", "⚙️", "📚", "🎵", "🎬", "🛒", "🏠", "🗂️")
+                        AlertDialog.Builder(this).setTitle("Chọn biểu tượng")
+                            .setItems(icons) { _, index ->
+                                Store.updateGroupAppearance(this, group.id, icon = icons[index], logoUri = "")
+                                refreshList()
+                            }.show()
+                    }
+                    1 -> {
+                        val colors = arrayOf(
+                            "Xanh dương" to "#356AE6", "Tím" to "#7657D6", "Xanh ngọc" to "#168C8C",
+                            "Xanh lá" to "#22A06B", "Cam" to "#D97706", "Đỏ" to "#D9485F",
+                            "Hồng" to "#C04491", "Xám" to "#667085"
+                        )
+                        AlertDialog.Builder(this).setTitle("Chọn màu thư mục")
+                            .setItems(colors.map { it.first }.toTypedArray()) { _, index ->
+                                Store.updateGroupAppearance(this, group.id, color = colors[index].second)
+                                refreshList()
+                            }.show()
+                    }
+                    2 -> {
+                        pendingLogoGroupId = group.id
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "image/*"
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                        }
+                        try { startActivityForResult(intent, REQUEST_GROUP_LOGO) }
+                        catch (_: Exception) { pendingLogoGroupId = null; toast("Không mở được trình chọn ảnh.") }
+                    }
+                    3 -> {
+                        Store.updateGroupAppearance(this, group.id, logoUri = "")
+                        refreshList()
+                    }
+                }
             }.show()
     }
 
@@ -1504,7 +1642,7 @@ class MainActivity : Activity() {
             refreshList()
         }, weightParams())
         toolbarRow.addView(actionButton(if (historyFilter == "all") "Lọc loại" else "Đang lọc") {
-            val labels = arrayOf("Tất cả hoạt động", "Thu thập", "Tên trùng", "Chuyển nhóm", "Đã xóa", "Khôi phục", "Đã nhập", "Yêu thích", "Ghi chú")
+            val labels = arrayOf("Tất cả hoạt động", "Thu thập", "Nội dung trùng", "Chuyển thư mục", "Đã xóa", "Khôi phục", "Đã nhập", "Yêu thích", "Ghi chú")
             val values = arrayOf("all", "saved", "duplicate", "moved", "deleted", "restored", "imported", "favorited", "note_updated")
             AlertDialog.Builder(this).setTitle("Lọc lịch sử")
                 .setItems(labels) { _, which -> historyFilter = values[which]; refreshList() }.show()
@@ -1526,7 +1664,7 @@ class MainActivity : Activity() {
             val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             val actionRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             actionRow1.addView(actionButton("Sao chép") { copySelectedHistory() }, weightParams())
-            actionRow1.addView(actionButton("Chuyển nhóm") { moveSelectedHistory() }, weightParams())
+            actionRow1.addView(actionButton("Chuyển thư mục") { moveSelectedHistory() }, weightParams())
             actions.addView(actionRow1)
             val actionRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             actionRow2.addView(actionButton("Khôi phục") { restoreSelectedHistory() }, weightParams())
@@ -1556,10 +1694,10 @@ class MainActivity : Activity() {
                 })
             }
             val label = when (item.result) {
-                "saved" -> "Đã thu thập"
-                "duplicate" -> "Tên trùng"
-                "failed" -> "Thu thập thất bại"
-                "moved" -> "Đã chuyển nhóm"
+                "saved" -> "Đã lưu nội dung"
+                "duplicate" -> "Nội dung trùng"
+                "failed" -> "Lưu nội dung thất bại"
+                "moved" -> "Đã chuyển thư mục"
                 "deleted" -> "Đã đưa vào thùng rác"
                 "restored" -> "Đã khôi phục"
                 "imported" -> "Đã nhập"
@@ -1591,9 +1729,9 @@ class MainActivity : Activity() {
     private fun moveSelectedHistory() {
         val values = Store.getRecent(this).filter { it.id in selectedRecentIds }.map { it.value }.toSet()
         val entries = Store.getEntries(this).filter { it.value in values }
-        if (entries.isEmpty()) { toast("Không có tên nào trong danh sách chính để chuyển nhóm."); return }
+        if (entries.isEmpty()) { toast("Không có nội dung nào trong danh sách chính để chuyển thư mục."); return }
         val groups = Store.getGroups(this)
-        AlertDialog.Builder(this).setTitle("Chuyển ${entries.size} tên sang nhóm")
+        AlertDialog.Builder(this).setTitle("Chuyển ${entries.size} nội dung sang thư mục")
             .setItems(groups.map { it.name }.toTypedArray()) { _, which ->
                 val ok = Store.moveNames(this, entries.map { it.id }.toSet(), groups[which].id)
                 toast(if (ok) "Đã chuyển tên sang ${groups[which].name}." else "Không có thay đổi.")
@@ -1638,7 +1776,7 @@ class MainActivity : Activity() {
         val value = item.value
         val entry = Store.getEntries(this).firstOrNull { it.value == value }
         val trashEntry = Store.getTrash(this).firstOrNull { it.value == value }
-        val options = mutableListOf("Sao chép tên")
+        val options = mutableListOf("Sao chép nội dung")
         if (entry != null) {
             options.add("Mở trong danh sách")
             options.add("Mở thao tác tên")
@@ -1647,10 +1785,10 @@ class MainActivity : Activity() {
         options.add("Chọn bản ghi để thao tác")
         AlertDialog.Builder(this).setTitle(value).setItems(options.toTypedArray()) { _, which ->
             when (options[which]) {
-                "Sao chép tên" -> {
+                "Sao chép nội dung" -> {
                     val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ICB", value))
-                    toast("Đã sao chép tên.")
+                    toast("Đã sao chép nội dung.")
                 }
                 "Mở trong danh sách" -> {
                     showPage(PAGE_LIST)
@@ -1757,7 +1895,7 @@ class MainActivity : Activity() {
             val heading = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(2), dp(17), dp(2), dp(7))
+                setPadding(dp(2), dp(20), dp(2), dp(9))
             }
             heading.addView(TextView(this).apply {
                 text = icon
@@ -1792,14 +1930,20 @@ class MainActivity : Activity() {
             }
             note.addView(TextView(this).apply { text = icon; textSize = 17f; gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(dp(30), ViewGroup.LayoutParams.WRAP_CONTENT))
-            note.addView(TextView(this).apply {
-                text = message
-                textSize = 12f
-                setTextColor(themeColor(0xFF667085.toInt()))
-                setLineSpacing(dp(2).toFloat(), 1f)
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val summary = message.substringBefore('\n').substringBefore(". ").trim().let { if (it.endsWith(".")) it else "$it…" }
+            header.addView(TextView(this).apply { text = summary; textSize = 12f; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setTextColor(themeColor(0xFF667085.toInt())) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val expand = TextView(this).apply { text = "⌄"; textSize = 18f; setTextColor(accentColor()) }
+            header.addView(expand)
+            val details = TextView(this).apply { text = message; textSize = 12f; setTextColor(themeColor(0xFF667085.toInt())); setLineSpacing(dp(2).toFloat(), 1f); visibility = View.GONE; setPadding(dp(30), dp(7), dp(4), dp(2)) }
+            header.setOnClickListener { val open = details.visibility != View.VISIBLE; details.visibility = if (open) View.VISIBLE else View.GONE; expand.text = if (open) "⌃" else "⌄" }
+            val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            content.addView(header)
+            content.addView(details)
+            note.addView(content, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             listContainer.addView(note, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(7)
+                topMargin = dp(2)
+                bottomMargin = dp(10)
             })
         }
 
@@ -2063,7 +2207,7 @@ class MainActivity : Activity() {
             toast("Đã yêu cầu hiện lại bóng nổi.")
         })
         section("TAY NẮM GỌI LẠI KHI ĐANG CHƠI GAME")
-        info("Khi ICB tự ẩn, một tay nắm nhỏ không lấy focus sẽ nằm sát cạnh màn hình. Chạm tay nắm để gọi bubble trở lại mà không thoát game. Kéo bubble xuống X vẫn là lệnh tắt hẳn dịch vụ.")
+        info("Khi ICB tự ẩn, một tay nắm nhỏ không lấy focus sẽ nằm sát cạnh màn hình. Chạm tay nắm để gọi bubble trở lại mà không cần thoát ứng dụng đang dùng. Kéo bubble xuống X vẫn là lệnh tắt hẳn dịch vụ.")
         val handleOpacity = settings.getInt(BubbleService.KEY_EDGE_HANDLE_OPACITY, 45).coerceIn(10, 100)
         val handleOpacityLabel = TextView(this).apply {
             text = "Độ rõ tay nắm: $handleOpacity%"
@@ -2168,8 +2312,8 @@ class MainActivity : Activity() {
         info("Tự làm mờ, tự ẩn và tự thu gọn hoạt động độc lập. Chạm/kéo bubble sẽ khôi phục độ hiển thị hoạt động.")
         
         section("HỒ SƠ SỬ DỤNG NHANH")
-        listContainer.addView(actionButton("Áp dụng hồ sơ: Chơi game / Quản lý / Ban đêm") {
-            val labels = arrayOf("Chơi game – gọn, trong suốt", "Quản lý – dễ nhìn, thao tác", "Ban đêm – tối, dịu mắt")
+        listContainer.addView(actionButton("Áp dụng hồ sơ: Tập trung / Quản lý / Ban đêm") {
+            val labels = arrayOf("Tập trung – gọn, trong suốt", "Quản lý – dễ nhìn, thao tác", "Ban đêm – tối, dịu mắt")
             AlertDialog.Builder(this).setTitle("Chọn hồ sơ")
                 .setItems(labels) { _, which ->
                     val bubbleEdit = settings.edit()
@@ -2279,15 +2423,17 @@ class MainActivity : Activity() {
         }
         listContainer.addView(haptic)
 
-        section("THAO TÁC & NHÓM NHẬN")
+        section("THAO TÁC & NƠI LƯU")
         val defaultGroupName = Store.getDefaultCaptureGroupName(this)
-        listContainer.addView(actionButton("Nhóm nhận tên mới: " + defaultGroupName) {
+        listContainer.addView(actionButton("Nơi lưu nội dung mới: " + defaultGroupName) {
             val groups = Store.getGroups(this)
-            AlertDialog.Builder(this).setTitle("Chọn nhóm nhận mặc định")
-                .setItems(groups.map { it.name }.toTypedArray()) { _, which ->
-                    if (Store.setDefaultCaptureGroupId(this, groups[which].id)) {
-                        toast("Tên mới sẽ được lưu vào " + groups[which].name + ".")
-                    } else toast("Không thể đổi nhóm nhận.")
+            val labels = listOf("Chưa phân nhóm") + groups.map { it.name }
+            val ids = listOf(Store.UNCATEGORIZED_ID) + groups.map { it.id }
+            AlertDialog.Builder(this).setTitle("Chọn nơi lưu mặc định")
+                .setItems(labels.toTypedArray()) { _, which ->
+                    if (Store.setDefaultCaptureGroupId(this, ids[which])) {
+                        toast("Nội dung mới sẽ được lưu vào " + labels[which] + ".")
+                    } else toast("Không thể đổi nơi lưu.")
                     refreshList()
                 }.show()
         })
@@ -2546,7 +2692,7 @@ class MainActivity : Activity() {
         val entryCount = Store.getEntries(this).size
         val groupCount = Store.getGroups(this).size
         listContainer.addView(TextView(this).apply {
-            text = "TRUNG TÂM BẢO VỆ DỮ LIỆU\n$entryCount tên • $groupCount nhóm • ${backupLabels.size} điểm khôi phục\nBản sao gần nhất: ${backupLabels.firstOrNull() ?: "Chưa có bản sao tự động"}"
+            text = "TRUNG TÂM BẢO VỆ DỮ LIỆU\n$entryCount nội dung • $groupCount thư mục • ${backupLabels.size} điểm khôi phục\nBản sao gần nhất: ${backupLabels.firstOrNull() ?: "Chưa có bản sao tự động"}"
             textSize = 13f
             setTextColor(themeColor(0xFF182235.toInt()))
             setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -2559,7 +2705,7 @@ class MainActivity : Activity() {
         listContainer.addView(actionButton("Kiểm tra an toàn dữ liệu") {
             AlertDialog.Builder(this)
                 .setTitle("Tình trạng dữ liệu")
-                .setMessage("Hiện có $entryCount tên, $groupCount nhóm và ${Store.getRecent(this).size} hoạt động gần đây.\n\nBản sao tự động: ${backupLabels.size}/10.\n\nKhuyến nghị: xuất JSON định kỳ và xem trước tệp trước khi gộp hoặc thay thế.")
+                .setMessage("Hiện có $entryCount nội dung, $groupCount thư mục và ${Store.getRecent(this).size} hoạt động gần đây.\n\nBản sao tự động: ${backupLabels.size}/10.\n\nKhuyến nghị: xuất JSON định kỳ và xem trước tệp trước khi gộp hoặc thay thế.")
                 .setPositiveButton("Đã hiểu", null).show()
         })
         listContainer.addView(TextView(this).apply {
@@ -2600,6 +2746,24 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android API, kept for compatibility with minSdk 26")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_GROUP_LOGO) {
+            val groupId = pendingLogoGroupId
+            pendingLogoGroupId = null
+            if (resultCode == RESULT_OK && groupId != null) {
+                val logoUri = data?.data
+                if (logoUri != null) {
+                    try {
+                        contentResolver.takePersistableUriPermission(logoUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        Store.updateGroupAppearance(this, groupId, logoUri = logoUri.toString())
+                        toast("Đã cập nhật logo thư mục.")
+                    } catch (_: Exception) {
+                        toast("Không thể lưu quyền truy cập ảnh này.")
+                    }
+                    refreshList()
+                }
+            }
+            return
+        }
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         when (requestCode) {
@@ -2732,14 +2896,14 @@ class MainActivity : Activity() {
             .setNeutralButton("Gộp", null).setPositiveButton("Thay thế", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một tên."); return@setOnClickListener }
+                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một mục nội dung."); return@setOnClickListener }
                 val ok = Store.importRows(this, rows, false, selected.toSet())
                 toast(if (ok) "Đã nhập gộp dữ liệu." else "Không thể nhập tệp.")
                 dialog.dismiss()
                 refreshList()
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một tên."); return@setOnClickListener }
+                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một mục nội dung."); return@setOnClickListener }
                 AlertDialog.Builder(this).setMessage("Thay thế danh sách tên hiện tại bằng dữ liệu đã chọn?")
                     .setNegativeButton("Hủy", null)
                     .setPositiveButton("Thay thế") { _, _ ->
@@ -2782,7 +2946,7 @@ class MainActivity : Activity() {
         val seenJsonNames = mutableSetOf<String>()
         val jsonDuplicateCount = names.count { it in existingJsonNames || !seenJsonNames.add(it) }
         previewBox.addView(TextView(this).apply {
-            text = "Tệp có ${names.size} tên • $jsonDuplicateCount tên trùng. Bỏ chọn mục không muốn nhập."
+            text = "Tệp có ${names.size} tên • $jsonDuplicateCount nội dung trùng. Bỏ chọn mục không muốn nhập."
             textSize = 14f
         })
         var syncingChecks = false
@@ -2829,14 +2993,14 @@ class MainActivity : Activity() {
             .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một tên."); return@setOnClickListener }
+                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một mục nội dung."); return@setOnClickListener }
                 val ok = Store.importJsonSelected(this, raw, false, selected.toSet())
                 toast(if (ok) "Đã gộp dữ liệu đã chọn." else "Không thể nhập tệp này.")
                 dialog.dismiss()
                 refreshList()
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một tên."); return@setOnClickListener }
+                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một mục nội dung."); return@setOnClickListener }
                 AlertDialog.Builder(this)
                     .setMessage("Thay thế sẽ thay dữ liệu hiện tại bằng các tên đã chọn trong tệp. Tiếp tục?")
                     .setNegativeButton("Hủy", null)
@@ -2942,6 +3106,9 @@ class MainActivity : Activity() {
                 if (actual != desiredRunning) {
                     toast(if (desiredRunning) "ICB chưa khởi chạy được. Kiểm tra quyền nổi và trạng thái dịch vụ."
                         else "ICB chưa xác nhận đã tắt.")
+                } else if (!desiredRunning) {
+                    // Reset only after the service is confirmed stopped; a canceled stop request keeps the target.
+                    Store.setDefaultCaptureGroupId(this, Store.UNCATEGORIZED_ID)
                 }
                 refreshStatusPanel()
             }
@@ -3019,6 +3186,7 @@ class MainActivity : Activity() {
         private const val REQUEST_IMPORT_XLSX = 76
         private const val REQUEST_EXPORT_HISTORY_TXT = 77
         private const val REQUEST_EXPORT_HISTORY_XLSX = 78
+        private const val REQUEST_GROUP_LOGO = 79
     }
 }
 

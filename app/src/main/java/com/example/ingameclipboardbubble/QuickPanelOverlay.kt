@@ -11,6 +11,7 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -150,7 +151,7 @@ class QuickPanelOverlay(
             gravity = Gravity.CENTER_VERTICAL
         }
         val title = TextView(context).apply {
-            text = "ICB · Tác vụ nhanh"
+            text = "Clipboard · Tác vụ nhanh"
             textSize = 16f
             setTextColor(primary)
             setTypeface(null, Typeface.BOLD)
@@ -193,34 +194,47 @@ class QuickPanelOverlay(
 
         val menu = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         menu.addView(TextView(context).apply {
-            text = "Chọn danh mục để mở đúng phần cần dùng · Không rời game"
+            text = "Chọn bộ lọc hoặc thư mục để mở đúng nội dung cần dùng."
             textSize = 12f
             setTextColor(secondary)
             setPadding(0, 0, 0, dp(8))
         })
         val menuActions = mutableListOf<Pair<String, Pair<String, String?>>>()
-        menuActions += "Tất cả tên" to (FILTER_ALL to null)
+        menuActions += "Tất cả nội dung" to (FILTER_ALL to null)
+        menuActions += "Chưa phân nhóm" to (FILTER_GROUP to Store.UNCATEGORIZED_ID)
         menuActions += "Yêu thích" to (FILTER_FAVORITES to null)
         menuActions += "Gần đây" to (FILTER_RECENT to null)
-        Store.getGroups(context).forEach { group -> menuActions += group.name to (FILTER_GROUP to group.id) }
+        Store.getGroups(context).forEach { group -> menuActions += ((if (group.logoUri.isNotBlank()) "▣" else group.icon) + " " + group.name) to (FILTER_GROUP to group.id) }
+        val categoryGrid = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         menuActions.chunked(2).forEach { chunk ->
-            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-            chunk.forEach { (label, target) ->
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(2), 0, dp(2))
+            }
+            chunk.forEachIndexed { index, item ->
+                val (label, target) = item
                 row.addView(actionText(label) {
                     setFilter(target.first, target.second)
                     setExpanded(true)
-                }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(5) })
+                }, LinearLayout.LayoutParams(0, dp(54), 1f).apply {
+                    if (index == 0) marginEnd = dp(5) else marginStart = dp(5)
+                })
             }
-            if (chunk.size == 1) row.addView(View(context), LinearLayout.LayoutParams(0, dp(44), 1f))
-            menu.addView(row)
+            if (chunk.size == 1) row.addView(View(context), LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginStart = dp(5) })
+            categoryGrid.addView(row, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(3) })
         }
+        val categoryScroll = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            addView(categoryGrid)
+        }
+        menu.addView(categoryScroll, LinearLayout.LayoutParams(-1, dp(176)))
         menu.addView(actionText("Mở ứng dụng chính") { openMainActivity() }, LinearLayout.LayoutParams(-1, dp(42)))
         menuContainer = menu
         panel.addView(menu)
 
         val expandedBody = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         expandedBody.addView(TextView(context).apply {
-            text = "Chọn nhóm hoặc bộ lọc bên dưới. Tìm kiếm bằng bàn phím chỉ mở trong ứng dụng chính."
+            text = "Chọn thư mục hoặc bộ lọc bên dưới. Tìm kiếm bằng bàn phím chỉ mở trong ứng dụng chính."
             textSize = 12f
             setTextColor(secondary)
             setPadding(dp(2), dp(4), dp(2), dp(7))
@@ -320,11 +334,12 @@ class QuickPanelOverlay(
         target.removeAllViews()
         filterButtons.clear()
         val choices = mutableListOf<Triple<String, String, String?>>(
-            Triple("Tất cả", FILTER_ALL, null),
+            Triple("Tất cả nội dung", FILTER_ALL, null),
+            Triple("Chưa phân nhóm", FILTER_GROUP, Store.UNCATEGORIZED_ID),
             Triple("Yêu thích", FILTER_FAVORITES, null),
             Triple("Gần đây", FILTER_RECENT, null)
         )
-        Store.getGroups(context).forEach { group -> choices += Triple(group.name, FILTER_GROUP, group.id) }
+        Store.getGroups(context).forEach { group -> choices += Triple((if (group.logoUri.isNotBlank()) "▣" else group.icon) + " " + group.name, FILTER_GROUP, group.id) }
         choices.forEach { (label, value, groupId) ->
             val button = actionText(label) { setFilter(value, groupId) }
             filterButtons += Triple(button, value, groupId)
@@ -364,7 +379,7 @@ class QuickPanelOverlay(
         }
         if (filtered.isEmpty()) {
             target.addView(TextView(context).apply {
-                text = if (filter == FILTER_NONE) "Chọn danh mục ở phía trên để xem tên." else "Danh mục này chưa có tên."
+                text = if (filter == FILTER_NONE) "Chọn bộ lọc ở phía trên để xem nội dung." else "Mục này chưa có nội dung."
                 setTextColor(secondary)
                 textSize = 13f
                 setPadding(dp(8), dp(18), dp(8), dp(18))
@@ -408,7 +423,7 @@ class QuickPanelOverlay(
         autoHideButton?.text = if (settings.getBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, false)) "Tự ẩn: Bật" else "Tự ẩn: Tắt"
         val seconds = settings.getInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, 30).coerceAtLeast(0)
         autoHideTimeButton?.text = if (seconds == 0) "Không tự ẩn" else "Sau ${seconds}s"
-        duplicateButton?.text = if (settings.getBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, false)) "Lưu tên trùng: Bật" else "Lưu tên trùng: Tắt"
+        duplicateButton?.text = if (settings.getBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, false)) "Lưu nội dung trùng: Bật" else "Lưu nội dung trùng: Tắt"
     }
 
     private fun setExpanded(value: Boolean, updateWindow: Boolean = true) {
@@ -475,10 +490,12 @@ class QuickPanelOverlay(
     private fun actionText(label: String, action: () -> Unit): TextView =
         TextView(context).apply {
             text = label
-            textSize = 13f
+            textSize = 12f
             gravity = Gravity.CENTER
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
             setTextColor(primary)
-            setPadding(dp(7), dp(6), dp(7), dp(6))
+            setPadding(dp(8), dp(7), dp(8), dp(7))
             background = rounded(secondarySurface, dp(10))
             isClickable = true
             isFocusable = false

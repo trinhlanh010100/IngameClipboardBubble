@@ -88,9 +88,9 @@ class BubbleService : Service() {
             if (feedbackMode == FEEDBACK_BOTH || feedbackMode == FEEDBACK_LED) setBubbleColor(color)
             if (feedbackMode == FEEDBACK_BOTH || feedbackMode == FEEDBACK_TEXT) {
                 val message = when (status) {
-                    STATUS_SAVED -> "Đã lưu tên từ clipboard."
-                    STATUS_COPIED -> "Đã sao chép tên."
-                    STATUS_DUPLICATE -> "Tên đã tồn tại."
+                    STATUS_SAVED -> "Đã lưu nội dung từ clipboard."
+                    STATUS_COPIED -> "Đã sao chép nội dung."
+                    STATUS_DUPLICATE -> "Nội dung đã tồn tại."
                     STATUS_EMPTY -> "Clipboard không có văn bản."
                     STATUS_UNAVAILABLE -> "Không thể truy cập clipboard lúc này. ICB chưa lưu dữ liệu."
                     else -> "Không thể lưu nội dung clipboard."
@@ -132,7 +132,7 @@ class BubbleService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(CHANNEL_ID, "Ingame Clipboard Bubble", NotificationManager.IMPORTANCE_LOW)
+            val channel = NotificationChannel(CHANNEL_ID, "Clipboard Bubble", NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
@@ -144,7 +144,7 @@ class BubbleService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_edit)
-            .setContentTitle("Ingame Clipboard Bubble đang hoạt động")
+            .setContentTitle("Clipboard Bubble đang hoạt động")
             .setContentText("Chạm 1 lần lưu clipboard; chạm 2 lần mở tác vụ; giữ + kéo để di chuyển.")
             .setContentIntent(openIntent)
             .setOngoing(true)
@@ -199,7 +199,7 @@ class BubbleService : Service() {
             background = bubbleBackground()
             alpha = opacity
             elevation = dp(12).toFloat()
-            contentDescription = "Ingame Clipboard Bubble"
+            contentDescription = "Clipboard Bubble"
         }
         val label = TextView(this).apply {
             text = settings.getString(KEY_BUBBLE_ICON, "▣") ?: "▣"
@@ -392,6 +392,8 @@ class BubbleService : Service() {
     private fun hideBubbleTemporarily() {
         hideDismissTarget()
         cancelAutomaticVisualTimers()
+        // Dropping the bubble on the explicit stop target resets the remembered capture folder.
+        Store.setDefaultCaptureGroupId(this, Store.UNCATEGORIZED_ID)
         getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).edit()
             .putBoolean(KEY_BUBBLE_HIDDEN, false)
             .putBoolean(KEY_BUBBLE_RUNNING, false)
