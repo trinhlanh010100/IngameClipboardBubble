@@ -392,6 +392,8 @@ class BubbleService : Service() {
     private fun hideBubbleTemporarily() {
         hideDismissTarget()
         cancelAutomaticVisualTimers()
+        // Dropping the bubble on the explicit stop target resets the remembered capture folder.
+        Store.setDefaultCaptureGroupId(this, Store.UNCATEGORIZED_ID)
         getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).edit()
             .putBoolean(KEY_BUBBLE_HIDDEN, false)
             .putBoolean(KEY_BUBBLE_RUNNING, false)
