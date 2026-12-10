@@ -783,6 +783,10 @@ class MainActivity : Activity() {
         val all = Store.getEntries(this)
         val query = searchBox.text.toString()
         val groups = Store.getGroups(this)
+        if (selectedGroup != "all" && selectedGroup != Store.UNCATEGORIZED_ID && groups.any { it.id == selectedGroup }) {
+            renderCompactFolderContents(all, groups)
+            return
+        }
         val filtered = all.filter { entry ->
             (selectedGroup == "all" || entry.groupId == selectedGroup) &&
                 (!favoriteOnly || entry.favorite) &&
@@ -1458,111 +1462,68 @@ class MainActivity : Activity() {
         toast("Đã sao chép ${selected.size} tên.")
     }
 
+    private fun renderCompactFolderContents(all: List<IcbName>, groups: List<IcbGroup>) {
+        val folder = groups.firstOrNull { it.id == selectedGroup } ?: return
+        val query = searchBox.text.toString()
+        val items = all.filter { it.groupId == folder.id && (query.isEmpty() || it.value.contains(query, ignoreCase = true) || it.note.contains(query, ignoreCase = true)) }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        header.addView(actionButton("‹ Thư mục") { selectedGroup = "all"; showPage(PAGE_GROUPS) }, LinearLayout.LayoutParams(-2, dp(42)))
+        header.addView(TextView(this).apply { text = folder.name; textSize = 16f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(themeColor(0xFF182235.toInt())); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(8), 0, 0, 0) }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        header.addView(TextView(this).apply { text = items.size.toString(); textSize = 12f; setTextColor(themeColor(0xFF667085.toInt())) })
+        listContainer.addView(header)
+        if (items.isEmpty()) {
+            listContainer.addView(TextView(this).apply { text = if (query.isEmpty()) "Thư mục đang trống." else "Không tìm thấy nội dung."; textSize = 13f; setTextColor(themeColor(0xFF667085.toInt())); setPadding(0, dp(10), 0, dp(10)) })
+            return
+        }
+        items.forEachIndexed { index, entry ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(48)
+                setOnClickListener {
+                    val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ICB", entry.value))
+                    toast("Đã sao chép nội dung.")
+                }
+                setOnLongClickListener { showEntryActions(entry); true }
+            }
+            row.addView(TextView(this).apply { text = entry.value; textSize = 15f; setTextColor(themeColor(0xFF182235.toInt())); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(6), dp(7), dp(6), dp(7)) }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(TextView(this).apply { text = "⧉"; textSize = 18f; gravity = Gravity.CENTER; minWidth = dp(40); minHeight = dp(44); setTextColor(themeColor(0xFF667085.toInt())) })
+            listContainer.addView(row, LinearLayout.LayoutParams(-1, -2))
+            if (index < items.lastIndex) listContainer.addView(View(this).apply { setBackgroundColor(themeColor(0xFFE6EAF0.toInt())) }, LinearLayout.LayoutParams(-1, dp(1)))
+        }
+    }
     private fun renderGroups() {
         val groups = Store.getGroups(this)
-        listContainer.addView(actionButton("+ Tạo thư mục mới") { promptGroupName() },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply { bottomMargin = dp(10) })
+        val entries = Store.getEntries(this)
+        listContainer.addView(actionButton("+ Thư mục") { promptGroupName() }, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(8) })
         if (groups.isEmpty()) {
-            listContainer.addView(TextView(this).apply {
-                text = "Bạn chưa tạo thư mục nào. Hãy tạo thư mục theo mục đích sử dụng của mình; ICB không áp đặt danh mục có sẵn."
-                textSize = 13f
-                setTextColor(themeColor(0xFF667085.toInt()))
-                setPadding(dp(10), dp(12), dp(10), dp(12))
-            })
+            listContainer.addView(TextView(this).apply { text = "Chưa có thư mục. Nhấn + Thư mục để tạo mới."; textSize = 13f; setTextColor(themeColor(0xFF667085.toInt())); setPadding(dp(8), dp(10), dp(8), dp(10)) })
+            return
         }
         groups.forEach { group ->
-            val count = Store.getEntries(this).count { it.groupId == group.id }
-            val folderColor = try { android.graphics.Color.parseColor(group.color) }
-                catch (_: Exception) { accentColor() }
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(10), dp(9), dp(10), dp(9))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (isDarkTheme()) 0xFF202B3A.toInt() else 0xFFF4F7FB.toInt())
-                    cornerRadius = dp(14).toFloat()
-                    setStroke(dp(1), themeColor(0xFFDCE4EF.toInt()))
-                }
-            }
-            val top = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val logo: View = if (group.logoUri.isNotBlank()) {
-                ImageView(this).apply {
-                    try { setImageURI(Uri.parse(group.logoUri)) } catch (_: Exception) {}
-                    scaleType = ImageView.ScaleType.CENTER_CROP
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(folderColor)
-                        cornerRadius = dp(11).toFloat()
-                    }
-                }
-            } else TextView(this).apply {
-                text = group.icon.ifBlank { "📁" }
-                textSize = 23f
-                gravity = Gravity.CENTER
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(folderColor)
-                    cornerRadius = dp(11).toFloat()
-                }
-            }
-            top.addView(logo, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(10) })
-            top.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(TextView(this@MainActivity).apply {
-                    text = group.name
-                    textSize = 15f
-                    setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    setTextColor(themeColor(0xFF182235.toInt()))
-                    maxLines = 2
-                })
-                addView(TextView(this@MainActivity).apply {
-                    text = count.toString() + " nội dung"
-                    textSize = 11f
-                    setTextColor(themeColor(0xFF667085.toInt()))
-                })
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            top.setOnClickListener {
-                selectedGroup = group.id; favoriteOnly = false; searchBox.setText(""); showPage(PAGE_LIST)
-            }
-            card.addView(top)
-            val actionRowOne = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, dp(8), 0, 0)
-            }
-            actionRowOne.addView(actionButton("Mở") {
-                selectedGroup = group.id; favoriteOnly = false; searchBox.setText(""); showPage(PAGE_LIST)
-            }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(5) })
-            val isCaptureTarget = Store.getDefaultCaptureGroupId(this) == group.id
-            actionRowOne.addView(actionButton(if (isCaptureTarget) "Nơi lưu hiện tại" else "Đặt làm nơi lưu") {
-                Store.setDefaultCaptureGroupId(this, group.id)
-                toast("Nội dung mới sẽ được lưu vào " + group.name + ".")
-                refreshList()
-            }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(5) })
-            val actionRowTwo = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-            }
-            actionRowTwo.addView(actionButton("Icon / logo") { showGroupAppearance(group) },
-                LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(5) })
-            actionRowTwo.addView(actionButton("Đổi tên") { promptGroupName(group.id, group.name) },
-                LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(5) })
-            val deleteButton = actionButton("Xóa thư mục") {
-                AlertDialog.Builder(this).setMessage("Xóa thư mục này? Nội dung bên trong sẽ được chuyển về Chưa phân nhóm, không bị xóa.")
-                    .setNegativeButton("Hủy", null)
-                    .setPositiveButton("Xóa") { _, _ ->
-                        Store.deleteGroup(this, group.id)
-                        toast("Đã xóa thư mục; nội dung vẫn được giữ.")
-                        refreshList()
-                    }.show()
-            }
-            card.addView(actionRowOne)
-            card.addView(actionRowTwo, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
-            card.addView(deleteButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(6) })
-            listContainer.addView(card, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) })
+            val count = entries.count { it.groupId == group.id }
+            val color = try { android.graphics.Color.parseColor(group.color) } catch (_: Exception) { accentColor() }
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(9), dp(7), dp(8), dp(7)); background = android.graphics.drawable.GradientDrawable().apply { setColor(if (isDarkTheme()) 0xFF202B3A.toInt() else 0xFFF4F7FB.toInt()); cornerRadius = dp(11).toFloat() }; isClickable = true; isFocusable = true }
+            val iconView: View = if (group.logoUri.isNotBlank()) ImageView(this).apply { try { setImageURI(Uri.parse(group.logoUri)) } catch (_: Exception) {}; scaleType = ImageView.ScaleType.CENTER_CROP } else TextView(this).apply { text = group.icon.ifBlank { "📁" }; textSize = 22f; gravity = Gravity.CENTER }
+            iconView.background = android.graphics.drawable.GradientDrawable().apply { setColor(color); cornerRadius = dp(9).toFloat() }
+            row.addView(iconView, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(10) })
+            row.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(TextView(this@MainActivity).apply { text = group.name; textSize = 15f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(themeColor(0xFF182235.toInt())); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }); addView(TextView(this@MainActivity).apply { text = count.toString() + " nội dung"; textSize = 11f; setTextColor(themeColor(0xFF667085.toInt())) }) }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.setOnClickListener { selectedGroup = group.id; favoriteOnly = false; searchBox.setText(""); showPage(PAGE_LIST) }
+            row.setOnLongClickListener { showFolderActions(group); true }
+            listContainer.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         }
     }
 
+    private fun showFolderActions(group: IcbGroup) {
+        val options = arrayOf("Đổi tên", "Đổi biểu tượng / logo / màu", "Đặt làm nơi lưu mặc định", "Xóa thư mục")
+        AlertDialog.Builder(this).setTitle(group.name).setItems(options) { _, which ->
+            when (which) {
+                0 -> promptGroupName(group.id, group.name)
+                1 -> showGroupAppearance(group)
+                2 -> { Store.setDefaultCaptureGroupId(this, group.id); toast("Nội dung mới sẽ được lưu vào " + group.name + "."); refreshList() }
+                3 -> AlertDialog.Builder(this).setMessage("Xóa thư mục này? Nội dung bên trong sẽ được chuyển về Chưa phân nhóm, không bị xóa.").setNegativeButton("Hủy", null).setPositiveButton("Xóa") { _, _ -> val ok = Store.deleteGroup(this, group.id); if (selectedGroup == group.id) selectedGroup = "all"; toast(if (ok) "Đã xóa thư mục; nội dung vẫn được giữ." else "Không thể xóa thư mục."); refreshList() }.show()
+            }
+        }.setNegativeButton("Đóng", null).show()
+    }
     private fun promptGroupName(id: String? = null, old: String = "") {
         val input = EditText(this).apply { setText(old); hint = "Tên thư mục" }
         AlertDialog.Builder(this).setTitle(if (id == null) "Tạo thư mục" else "Đổi tên thư mục")
