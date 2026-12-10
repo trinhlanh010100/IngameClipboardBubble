@@ -836,11 +836,16 @@ class MainActivity : Activity() {
         listContainer.addView(actionButton("＋ Dán nhiều tên") { promptBulkAdd() })
         val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        filterRow.addView(actionButton(if (selectedGroup == "all") "Tất cả nhóm" else
-            (groups.firstOrNull { it.id == selectedGroup }?.name ?: "Chọn nhóm")) {
-            val labels = mutableListOf("Tất cả nhóm")
+        filterRow.addView(actionButton(
+            when (selectedGroup) {
+                "all" -> "Tất cả nội dung"
+                Store.UNCATEGORIZED_ID -> "Chưa phân nhóm"
+                else -> groups.firstOrNull { it.id == selectedGroup }?.name ?: "Chọn thư mục"
+            }
+        ) {
+            val labels = mutableListOf("Tất cả nội dung", "Chưa phân nhóm")
             labels.addAll(groups.map { it.name })
-            val ids = mutableListOf("all")
+            val ids = mutableListOf("all", Store.UNCATEGORIZED_ID)
             ids.addAll(groups.map { it.id })
             AlertDialog.Builder(this@MainActivity)
                 .setTitle("Lọc danh sách theo nhóm")
