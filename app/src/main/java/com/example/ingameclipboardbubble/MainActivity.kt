@@ -1740,19 +1740,63 @@ class MainActivity : Activity() {
         val appTheme = visual.getString(BubbleService.KEY_APP_THEME, BubbleService.THEME_LIGHT) ?: BubbleService.THEME_LIGHT
 
         fun section(title: String) {
-            listContainer.addView(TextView(this).apply {
+            val icon = when {
+                title.contains("GIAO DIỆN") || title.contains("CHỦ ĐỀ") -> "🎨"
+                title.contains("BONG BÓNG") || title.contains("KIỂU DÁNG") -> "🫧"
+                title.contains("PHẢN HỒI") || title.contains("LED") -> "💡"
+                title.contains("TỐC ĐỘ") || title.contains("THAO TÁC") -> "⚡"
+                title.contains("LÀM MỜ") || title.contains("ẨN") -> "🌙"
+                title.contains("TAY NẮM") -> "↔️"
+                title.contains("HỒ SƠ") -> "🗂️"
+                title.contains("KÍCH THƯỚC") -> "📐"
+                else -> "⚙️"
+            }
+            val heading = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(2), dp(17), dp(2), dp(7))
+            }
+            heading.addView(TextView(this).apply {
+                text = icon
+                textSize = 17f
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(dp(30), ViewGroup.LayoutParams.WRAP_CONTENT))
+            heading.addView(TextView(this).apply {
                 text = title
-                textSize = 13f
-                setTextColor(themeColor(0xFF245B8F.toInt()))
-                setPadding(0, dp(18), 0, dp(6))
-            })
+                textSize = 12f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(accentColor())
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            listContainer.addView(heading)
         }
         fun info(message: String) {
-            listContainer.addView(TextView(this).apply {
+            val icon = when {
+                message.contains("clipboard", true) || message.contains("bảng nhớ tạm", true) -> "🛡️"
+                message.contains("kéo", true) || message.contains("tay nắm", true) -> "👆"
+                message.contains("thời gian", true) || message.contains("giây", true) -> "⏱️"
+                message.contains("màu", true) || message.contains("LED", true) -> "💡"
+                else -> "💬"
+            }
+            val note = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.TOP
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(themeColor(0xFFF3F6FB.toInt()))
+                    cornerRadius = dp(12).toFloat()
+                    setStroke(dp(1), themeColor(0xFFDCE4EF.toInt()))
+                }
+            }
+            note.addView(TextView(this).apply { text = icon; textSize = 17f; gravity = Gravity.CENTER },
+                LinearLayout.LayoutParams(dp(30), ViewGroup.LayoutParams.WRAP_CONTENT))
+            note.addView(TextView(this).apply {
                 text = message
                 textSize = 12f
                 setTextColor(themeColor(0xFF667085.toInt()))
-                setPadding(dp(2), dp(3), dp(2), dp(6))
+                setLineSpacing(dp(2).toFloat(), 1f)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            listContainer.addView(note, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(7)
             })
         }
 
@@ -1793,7 +1837,7 @@ class MainActivity : Activity() {
                     dialog.dismiss()
                     recreate()
                     @Suppress("DEPRECATION")
-                    overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+                    if (shouldAnimate()) overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
                 }.setNegativeButton("Hủy", null).show()
         })
         info("Chế độ hệ thống tự theo Android. Chuyển cảnh dùng hiệu ứng mờ nhẹ và tôn trọng cài đặt giảm hoạt ảnh của thiết bị.")
