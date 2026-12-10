@@ -3095,7 +3095,6 @@ class MainActivity : Activity() {
             }
             if (!isBubbleRunning()) startBubble()
         } else {
-            Store.setDefaultCaptureGroupId(this, Store.UNCATEGORIZED_ID)
             if (isBubbleRunning()) stopService(Intent(this, BubbleService::class.java))
         }
         serviceStateTimeout?.let { serviceStateHandler.removeCallbacks(it) }
@@ -3106,6 +3105,9 @@ class MainActivity : Activity() {
                 if (actual != desiredRunning) {
                     toast(if (desiredRunning) "ICB chưa khởi chạy được. Kiểm tra quyền nổi và trạng thái dịch vụ."
                         else "ICB chưa xác nhận đã tắt.")
+                } else if (!desiredRunning) {
+                    // Reset only after the service is confirmed stopped; a canceled stop request keeps the target.
+                    Store.setDefaultCaptureGroupId(this, Store.UNCATEGORIZED_ID)
                 }
                 refreshStatusPanel()
             }
