@@ -100,8 +100,72 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun accentColor(): Int {
+        val visual = getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE)
+        val custom = visual.getInt(KEY_ACCENT_COLOR, 0)
+        if (custom != 0) return custom
+        return when (visual.getString(KEY_UI_STYLE, STYLE_HYBRID)) {
+            STYLE_MINIMAL -> 0xFF536B7A.toInt()
+            STYLE_PREMIUM -> 0xFF946B4D.toInt()
+            STYLE_FUTURISTIC -> 0xFF00AFC2.toInt()
+            else -> if (isDarkTheme()) 0xFF8AB4F8.toInt() else 0xFF356AE6.toInt()
+        }
+    }
+
     private fun themeColor(lightColor: Int): Int {
-        if (!isDarkTheme()) return lightColor
+        val visual = getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE)
+        val style = visual.getString(KEY_UI_STYLE, STYLE_HYBRID) ?: STYLE_HYBRID
+        val dark = isDarkTheme()
+        val accent = accentColor()
+        if (lightColor == 0xFF356AE6.toInt() || lightColor == 0xFF245B8F.toInt()) {
+            return if (dark && visual.getInt(KEY_ACCENT_COLOR, 0) == 0 && style == STYLE_HYBRID) 0xFF8AB4F8.toInt() else accent
+        }
+        if (!dark) return when (lightColor) {
+            0xFFFFFFFF.toInt() -> when (style) {
+                STYLE_PREMIUM -> 0xFFFFFBF6.toInt()
+                STYLE_FUTURISTIC -> 0xFFF4FAFC.toInt()
+                STYLE_MINIMAL -> 0xFFFCFDFE.toInt()
+                else -> lightColor
+            }
+            0xFFF3F6FB.toInt(), 0xFFFAFBFD.toInt(), 0xFFF0F3F8.toInt() -> when (style) {
+                STYLE_PREMIUM -> 0xFFF4EDE5.toInt()
+                STYLE_FUTURISTIC -> 0xFFEAF4F7.toInt()
+                STYLE_MINIMAL -> 0xFFF1F4F6.toInt()
+                else -> lightColor
+            }
+            0xFFDCE4EF.toInt(), 0xFFE4EAF2.toInt(), 0xFFE6EAF0.toInt() -> when (style) {
+                STYLE_PREMIUM -> 0xFFE3D7CB.toInt()
+                STYLE_FUTURISTIC -> 0xFFC8DDE3.toInt()
+                STYLE_MINIMAL -> 0xFFE1E6EA.toInt()
+                else -> lightColor
+            }
+            0xFF182235.toInt(), 0xFF202938.toInt() -> when (style) {
+                STYLE_PREMIUM -> 0xFF342A24.toInt()
+                STYLE_FUTURISTIC -> 0xFF102A38.toInt()
+                else -> lightColor
+            }
+            else -> lightColor
+        }
+        when (style) {
+            STYLE_PREMIUM -> when (lightColor) {
+                0xFFFFFFFF.toInt() -> return 0xFF211B18.toInt()
+                0xFFF3F6FB.toInt(), 0xFFFAFBFD.toInt(), 0xFFF0F3F8.toInt() -> return 0xFF302722.toInt()
+                0xFFDCE4EF.toInt(), 0xFFE4EAF2.toInt(), 0xFFE6EAF0.toInt() -> return 0xFF514239.toInt()
+                0xFF182235.toInt(), 0xFF202938.toInt() -> return 0xFFF5EDE5.toInt()
+            }
+            STYLE_FUTURISTIC -> when (lightColor) {
+                0xFFFFFFFF.toInt() -> return 0xFF071722.toInt()
+                0xFFF3F6FB.toInt(), 0xFFFAFBFD.toInt(), 0xFFF0F3F8.toInt() -> return 0xFF102A39.toInt()
+                0xFFDCE4EF.toInt(), 0xFFE4EAF2.toInt(), 0xFFE6EAF0.toInt() -> return 0xFF244656.toInt()
+                0xFF182235.toInt(), 0xFF202938.toInt() -> return 0xFFE4F7FA.toInt()
+            }
+            STYLE_MINIMAL -> when (lightColor) {
+                0xFFFFFFFF.toInt() -> return 0xFF171C20.toInt()
+                0xFFF3F6FB.toInt(), 0xFFFAFBFD.toInt(), 0xFFF0F3F8.toInt() -> return 0xFF242B31.toInt()
+                0xFFDCE4EF.toInt(), 0xFFE4EAF2.toInt(), 0xFFE6EAF0.toInt() -> return 0xFF3A444D.toInt()
+                0xFF182235.toInt(), 0xFF202938.toInt() -> return 0xFFF0F3F5.toInt()
+            }
+        }
         return when (lightColor) {
             0xFFFFFFFF.toInt() -> 0xFF111923.toInt()
             0xFF000000.toInt() -> 0xFFF2F4F7.toInt()
@@ -356,6 +420,66 @@ class MainActivity : Activity() {
         refreshStatusPanel()
     }
 
+    private fun discardSettingsDraftIfLeaving(destination: String) {
+        if (activePage == PAGE_SETTINGS && destination != PAGE_SETTINGS) bubbleSettingsDraft = null
+    }
+
+    private fun shouldAnimate(): Boolean {
+        val prefs = getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE)
+        if (prefs.getString(KEY_MOTION_LEVEL, MOTION_LIGHT) == MOTION_OFF) return false
+        return android.animation.ValueAnimator.areAnimatorsEnabled()
+    }
+
+    private fun animatePageTransition() {
+        if (!shouldAnimate() || !::listContainer.isInitialized) return
+        listContainer.alpha = 0.92f
+        val duration = if (getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE)
+            .getString(KEY_MOTION_LEVEL, MOTION_LIGHT) == MOTION_FULL) 190L else 120L
+        listContainer.animate().alpha(1f).setDuration(duration).start()
+    }
+
+    private fun addIllustrationCard(icon: String, title: String, message: String) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(themeColor(0xFFF3F6FB.toInt()))
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), themeColor(0xFFDCE4EF.toInt()))
+            }
+        }
+        card.addView(TextView(this).apply { text = icon; textSize = 28f; gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(dp(48), ViewGroup.LayoutParams.WRAP_CONTENT))
+        val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        copy.addView(TextView(this).apply { text = title; textSize = 14f; setTextColor(themeColor(0xFF182235.toInt())) })
+        copy.addView(TextView(this).apply { text = message; textSize = 12f; setTextColor(themeColor(0xFF667085.toInt())) })
+        card.addView(copy, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        listContainer.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+    }
+
+    private fun addLedLegend() {
+        addIllustrationCard("💡", "Đèn LED báo trạng thái", "Quan sát màu đèn ở góc bong bóng để nhận biết kết quả thao tác.")
+        val rows = listOf(
+            Triple(0xFF22C55E.toInt(), "Xanh lá", "Đã lưu thành công"),
+            Triple(0xFFF4B740.toInt(), "Vàng / hổ phách", "Tên đã tồn tại"),
+            Triple(0xFFEF4444.toInt(), "Đỏ", "Lỗi lưu"),
+            Triple(0xFF3B82F6.toInt(), "Xanh dương sáng", "Clipboard không thể truy cập / chưa xác nhận"),
+            Triple(0xFF245B8F.toInt(), "Xanh dương đậm", "Chờ / nhàn; clipboard rỗng cũng dùng màu này")
+        )
+        rows.forEach { (color, label, description) ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(5), dp(8), dp(5)) }
+            row.addView(View(this).apply {
+                background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(color) }
+            }, LinearLayout.LayoutParams(dp(13), dp(13)).apply { marginEnd = dp(10) })
+            row.addView(TextView(this).apply {
+                text = "$label  •  $description"; textSize = 12f; setTextColor(themeColor(0xFF182235.toInt()))
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            listContainer.addView(row)
+        }
+        addIllustrationCard("ℹ️", "Lưu ý", "Màu xanh dương đậm cũng là màu chờ. Muốn phân biệt clipboard rỗng, hãy bật phản hồi chữ hoặc xem Lịch sử.")
+    }
+
     private fun weightParams() = LinearLayout.LayoutParams(0, dp(52), 1f).apply {
         setMargins(dp(3), dp(2), dp(3), dp(2))
     }
@@ -368,13 +492,24 @@ class MainActivity : Activity() {
         gravity = Gravity.CENTER
         maxLines = 2
         setPadding(dp(6), dp(4), dp(6), dp(4))
-        backgroundTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()))
+        backgroundTintList = android.content.res.ColorStateList.valueOf(accentColor())
         setTextColor(android.graphics.Color.WHITE)
-        setOnClickListener { action() }
+        val style = getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE).getString(KEY_UI_STYLE, STYLE_HYBRID)
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(accentColor())
+            cornerRadius = dp(when (style) { STYLE_MINIMAL -> 8; STYLE_PREMIUM -> 20; STYLE_FUTURISTIC -> 12; else -> 14 }).toFloat()
+        }
+        setOnClickListener {
+            if (shouldAnimate()) animate().scaleX(0.985f).scaleY(0.985f).setDuration(65).withEndAction {
+                animate().scaleX(1f).scaleY(1f).setDuration(90).start()
+            }.start()
+            action()
+        }
     }
 
     private fun showPage(page: String) {
         if (page == activePage) return
+        discardSettingsDraftIfLeaving(page)
         if (page == PAGE_DASHBOARD) pageStack.clear() else pageStack.addLast(activePage)
         activePage = page
         backButton.isEnabled = page != PAGE_DASHBOARD
@@ -389,6 +524,7 @@ class MainActivity : Activity() {
         if (page != PAGE_TRASH) selectedTrashIds.clear()
         searchBox.visibility = if (page == PAGE_LIST || page == PAGE_GUIDE || page == PAGE_HISTORY) View.VISIBLE else View.GONE
         refreshList()
+        animatePageTransition()
     }
 
     @Deprecated("Deprecated by Android; retained for Back compatibility")
@@ -410,19 +546,24 @@ class MainActivity : Activity() {
             return
         }
         if (!pageStack.isEmpty()) {
+            val destination = pageStack.peekLast()
+            discardSettingsDraftIfLeaving(destination)
             activePage = pageStack.removeLast()
             backButton.isEnabled = activePage != PAGE_DASHBOARD
             backButton.alpha = if (backButton.isEnabled) 1f else 0.45f
             searchBox.visibility = if (activePage == PAGE_LIST || activePage == PAGE_GUIDE || activePage == PAGE_HISTORY) View.VISIBLE else View.GONE
             refreshList()
+            animatePageTransition()
             return
         }
         if (activePage != PAGE_DASHBOARD) {
+            discardSettingsDraftIfLeaving(PAGE_DASHBOARD)
             activePage = PAGE_DASHBOARD
             backButton.isEnabled = false
             backButton.alpha = 0.45f
             searchBox.visibility = View.GONE
             refreshList()
+            animatePageTransition()
             return
         }
         if (!isFinishing) super.onBackPressed()
@@ -1081,18 +1222,35 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, dp(8))
         })
         visible.forEach { lesson ->
-            val card = TextView(this).apply {
-                text = lesson.first + "\nMở bài hướng dẫn  ›"
-                textSize = 15f
-                setTextColor(themeColor(0xFF182235.toInt()))
+            val lessonIcons = listOf("👆", "🎮", "🗂️", "📝", "☑️", "🔎", "♻️", "📦", "💾", "⚙️", "🔤", "🏠", "⚡", "👻", "↔️", "🌙")
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(12), dp(12), dp(12))
-                setBackgroundColor(themeColor(0xFFF0F3F8.toInt()))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(themeColor(0xFFF0F3F8.toInt())); cornerRadius = dp(14).toFloat()
+                }
+                addView(TextView(this@MainActivity).apply {
+                    text = lessonIcons.getOrElse(lessons.indexOf(lesson)) { "📘" }; textSize = 25f; gravity = Gravity.CENTER
+                }, LinearLayout.LayoutParams(dp(44), ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(TextView(this@MainActivity).apply {
+                    text = lesson.first + "\nMở bài hướng dẫn từng bước  ›"; textSize = 14f
+                    setTextColor(themeColor(0xFF182235.toInt()))
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 setOnClickListener {
-                    AlertDialog.Builder(this@MainActivity)
-                        .setTitle(lesson.first)
-                        .setMessage(lesson.second)
-                        .setPositiveButton("Đã hiểu", null)
-                        .show()
+                    val body = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(4))
+                        addView(TextView(this@MainActivity).apply {
+                            text = "📘  HƯỚNG DẪN THỰC HIỆN"; textSize = 12f
+                            setTextColor(themeColor(0xFF245B8F.toInt()))
+                        })
+                        addView(TextView(this@MainActivity).apply {
+                            text = lesson.second; textSize = 14f; setTextColor(themeColor(0xFF182235.toInt()))
+                            setLineSpacing(dp(3).toFloat(), 1f)
+                        })
+                    }
+                    val scroll = android.widget.ScrollView(this@MainActivity).apply { addView(body) }
+                    AlertDialog.Builder(this@MainActivity).setTitle(lesson.first).setView(scroll)
+                        .setPositiveButton("Đã hiểu", null).show()
                 }
             }
             val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -1589,7 +1747,23 @@ class MainActivity : Activity() {
             setPadding(0, dp(10), 0, dp(8))
         })
 
-        section("GIAO DIỆN ỨNG DỤNG")
+        section("GIAO DIỆN & CÁ NHÂN HÓA")
+        val styleName = when (visual.getString(KEY_UI_STYLE, STYLE_HYBRID)) {
+            STYLE_MINIMAL -> "Minimal • Tối giản"
+            STYLE_PREMIUM -> "Premium • Sang trọng"
+            STYLE_FUTURISTIC -> "Futuristic • Công nghệ"
+            else -> "Hybrid • Kết hợp"
+        }
+        listContainer.addView(actionButton("🎨 Phong cách: $styleName") { showUiStyleChooser() })
+        info("Chọn phong cách, xem trước mẫu giao diện rồi áp dụng. Phong cách chỉ thay đổi lớp trình bày, không đổi thao tác cốt lõi.")
+        listContainer.addView(actionButton("🌈 Màu nhấn: " + String.format("#%06X", 0xFFFFFF and accentColor())) { showAccentColorChooser() })
+        val motionLabel = when (visual.getString(KEY_MOTION_LEVEL, MOTION_LIGHT)) {
+            MOTION_OFF -> "Tắt hiệu ứng"
+            MOTION_FULL -> "Đầy đủ, mềm mại"
+            else -> "Nhẹ, ưu tiên hiệu năng"
+        }
+        listContainer.addView(actionButton("✨ Chuyển động: $motionLabel") { showMotionChooser() })
+        section("CHỦ ĐỀ SÁNG / TỐI")
         listContainer.addView(actionButton("Chủ đề: " + when (appTheme) {
             BubbleService.THEME_DARK -> "Tối"
             BubbleService.THEME_SYSTEM -> "Theo hệ thống"
@@ -1602,9 +1776,11 @@ class MainActivity : Activity() {
                     visual.edit().putString(BubbleService.KEY_APP_THEME, values[which]).apply()
                     dialog.dismiss()
                     recreate()
+                    @Suppress("DEPRECATION")
+                    overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
                 }.setNegativeButton("Hủy", null).show()
         })
-        info("Giao diện được áp dụng ngay sau khi màn hình làm mới. Chế độ hệ thống tự theo Android.")
+        info("Chế độ hệ thống tự theo Android. Chuyển cảnh dùng hiệu ứng mờ nhẹ và tôn trọng cài đặt giảm hoạt ảnh của thiết bị.")
 
         section("CHẾ ĐỘ BONG BÓNG")
         val modeNames = arrayOf("Thông minh – tự thu gọn", "Thu gọn sát cạnh", "Thủ công", "Bình thường")
@@ -1720,7 +1896,7 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, checked -> draft[BubbleService.KEY_LED_ENABLED] = checked }
         }
         listContainer.addView(ledEnabled)
-        info("LED nằm ở góc trên phải và độc lập với màu nền: xanh lá = lưu thành công; vàng/hổ phách = tên trùng; đỏ = lỗi lưu; xanh dương sáng = không truy cập/xác nhận được clipboard; xanh dương đậm = chờ/nhàn. Clipboard rỗng hiện cũng dùng xanh dương đậm nên cần bật thông báo chữ hoặc xem Lịch sử để phân biệt. Màu kết quả hiển thị khoảng 1,1 giây rồi trở về màu chờ.")
+        addLedLegend()
 
         section("PHẢN HỒI THAO TÁC")
         val feedbackMode = settings.getString(BubbleService.KEY_FEEDBACK_MODE, BubbleService.FEEDBACK_BOTH)
@@ -2058,6 +2234,83 @@ class MainActivity : Activity() {
             toast("Đã đặt lại vị trí.")
         })
         info("Kéo bóng là di chuyển ngay khi vượt ngưỡng cảm ứng; không cần chờ giữ 550 ms. Khi kéo, vùng × xuất hiện phía dưới: thả vào đó để tắt hẳn dịch vụ. Muốn chạy lại, mở ứng dụng và bật ICB.")
+    }
+
+    private fun showUiStyleChooser() {
+        val prefs = getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE)
+        val names = arrayOf("Minimal • Tối giản", "Premium • Sang trọng", "Futuristic • Công nghệ", "Hybrid • Kết hợp")
+        val values = arrayOf(STYLE_MINIMAL, STYLE_PREMIUM, STYLE_FUTURISTIC, STYLE_HYBRID)
+        var selected = prefs.getString(KEY_UI_STYLE, STYLE_HYBRID) ?: STYLE_HYBRID
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(4)) }
+        val radios = android.widget.RadioGroup(this).apply { orientation = android.widget.RadioGroup.VERTICAL }
+        values.forEachIndexed { index, value ->
+            radios.addView(android.widget.RadioButton(this).apply {
+                id = View.generateViewId(); text = names[index]; textSize = 14f
+                setTextColor(themeColor(0xFF182235.toInt())); tag = value; isChecked = value == selected
+            })
+        }
+        val preview = TextView(this).apply {
+            text = "ICB  •  Xem trước giao diện\n▣  Bong bóng nổi     ●  Đèn LED\nNội dung và thao tác vẫn giữ nguyên."
+            textSize = 13f; setTextColor(themeColor(0xFF182235.toInt()))
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(themeColor(0xFFF3F6FB.toInt())); cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), themeColor(0xFFDCE4EF.toInt()))
+            }
+        }
+        radios.setOnCheckedChangeListener { group, checkedId ->
+            selected = group.findViewById<android.widget.RadioButton>(checkedId)?.tag as? String ?: STYLE_HYBRID
+            preview.text = "${names[values.indexOf(selected)]}\n▣  Bong bóng nổi     ●  Đèn LED\nMàu nhấn và bề mặt thay đổi theo phong cách."
+        }
+        panel.addView(TextView(this).apply {
+            text = "Chọn phong cách. Khung bên dưới là bản xem trước; áp dụng sẽ làm mới giao diện."
+            textSize = 12f; setTextColor(themeColor(0xFF667085.toInt())); setPadding(0, 0, 0, dp(8))
+        })
+        panel.addView(radios); panel.addView(preview)
+        AlertDialog.Builder(this).setTitle("🎨 Phong cách giao diện").setView(panel)
+            .setNegativeButton("Hủy", null)
+            .setPositiveButton("Áp dụng") { _, _ ->
+                prefs.edit().putString(KEY_UI_STYLE, selected).apply()
+                recreate()
+                @Suppress("DEPRECATION")
+                overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+            }.show()
+    }
+
+    private fun showAccentColorChooser() {
+        val prefs = getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE)
+        val labels = arrayOf("Xanh dương", "Tím", "Xanh ngọc", "Hổ phách", "Hồng", "Nhập mã HEX…")
+        val colors = intArrayOf(0xFF356AE6.toInt(), 0xFF7657D6.toInt(), 0xFF168C8C.toInt(), 0xFFB7791F.toInt(), 0xFFD45D8C.toInt())
+        AlertDialog.Builder(this).setTitle("🌈 Chọn màu nhấn")
+            .setItems(labels) { _, which ->
+                if (which < colors.size) {
+                    prefs.edit().putInt(KEY_ACCENT_COLOR, colors[which]).apply(); refreshList()
+                } else {
+                    val input = EditText(this).apply { hint = "#356AE6" }
+                    AlertDialog.Builder(this).setTitle("Màu nhấn tùy chỉnh").setView(input)
+                        .setNegativeButton("Hủy", null)
+                        .setPositiveButton("Lưu") { _, _ ->
+                            try {
+                                prefs.edit().putInt(KEY_ACCENT_COLOR, android.graphics.Color.parseColor(input.text.toString().trim())).apply()
+                                refreshList()
+                            } catch (_: Exception) { toast("Mã màu không hợp lệ.") }
+                        }.show()
+                }
+            }.setNeutralButton("Dùng màu mặc định của phong cách") { _, _ ->
+                prefs.edit().remove(KEY_ACCENT_COLOR).apply(); refreshList()
+            }.setNegativeButton("Đóng", null).show()
+    }
+
+    private fun showMotionChooser() {
+        val prefs = getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE)
+        val labels = arrayOf("Tắt hiệu ứng", "Nhẹ, ưu tiên hiệu năng", "Đầy đủ, mềm mại")
+        val values = arrayOf(MOTION_OFF, MOTION_LIGHT, MOTION_FULL)
+        val current = prefs.getString(KEY_MOTION_LEVEL, MOTION_LIGHT) ?: MOTION_LIGHT
+        AlertDialog.Builder(this).setTitle("✨ Mức độ chuyển động")
+            .setSingleChoiceItems(labels, values.indexOf(current).coerceAtLeast(0)) { dialog, which ->
+                prefs.edit().putString(KEY_MOTION_LEVEL, values[which]).apply()
+                dialog.dismiss(); refreshList()
+            }.setNegativeButton("Hủy", null).show()
     }
 
     private fun formatDuration(seconds: Int): String = when {
@@ -2609,6 +2862,16 @@ class MainActivity : Activity() {
         private const val STATE_SEARCH_TEXT = "icb_state_search_text"
         private const val STATE_LIST_SCROLL = "icb_state_list_scroll"
         private const val STATE_BUBBLE_SETTINGS_DRAFT = "icb_state_bubble_settings_draft"
+        private const val KEY_UI_STYLE = "ui_style"
+        private const val KEY_ACCENT_COLOR = "accent_color"
+        private const val KEY_MOTION_LEVEL = "motion_level"
+        private const val STYLE_MINIMAL = "minimal"
+        private const val STYLE_PREMIUM = "premium"
+        private const val STYLE_FUTURISTIC = "futuristic"
+        private const val STYLE_HYBRID = "hybrid"
+        private const val MOTION_OFF = "off"
+        private const val MOTION_LIGHT = "light"
+        private const val MOTION_FULL = "full"
         private const val PAGE_DASHBOARD = "dashboard"
     private const val PAGE_LIST = "list"
         private const val PAGE_GROUPS = "groups"
