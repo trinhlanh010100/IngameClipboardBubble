@@ -1460,23 +1460,57 @@ class MainActivity : Activity() {
 
     private fun promptBulkAdd() {
         val input = EditText(this).apply {
-            hint = "Dán mỗi nội dung trên một dòng"
+            hint = "Dán mỗi tên trên một dòng"
             minLines = 4
             maxLines = 10
             gravity = Gravity.TOP
             setSingleLine(false)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        val recognize = CheckBox(this).apply {
+            text = "Nhận diện tên game + biệt danh ở ngoặc cuối"
+            isChecked = getSharedPreferences("icb_nickname_preferences", MODE_PRIVATE).getBoolean("recognize_parentheses", false)
+            setTextColor(themeColor(0xFF182235.toInt()))
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(4))
+            addView(input)
+            addView(recognize)
         }
         AlertDialog.Builder(this).setTitle("Thêm nhiều nội dung")
-            .setMessage("Mỗi dòng là một nội dung. ICB giữ nguyên ký tự và khoảng trắng ở đầu/cuối dòng; dòng trống được bỏ qua.")
-            .setView(input)
-            .setNegativeButton("Hủy", null)
-            .setPositiveButton("Thêm") { _, _ ->
-                val lines = input.text.toString().split(Regex("\\r?\n"))
-                val count = Store.addNames(this, lines)
-                toast("Đã thêm $count nội dung mới.")
-                refreshList()
+            .setMessage("Mặc định giữ nguyên văn bản. Chỉ tách biệt danh khi bật chế độ nhận diện.")
+            .setView(container).setNegativeButton("Hủy", null)
+            .setPositiveButton("Tiếp tục") { _, _ ->
+                val lines = input.text.toString().split(Regex("\\r?\\n")).filter { it.isNotEmpty() }
+                val enabled = recognize.isChecked
+                getSharedPreferences("icb_nickname_preferences", MODE_PRIVATE).edit()
+                    .putBoolean("recognize_parentheses", enabled).apply()
+                if (!enabled) {
+                    val count = Store.addNames(this, lines)
+                    toast("Đã thêm $count nội dung mới.")
+                    refreshList()
+                } else {
+                    val parsed = lines.map { line ->
+                        val match = Regex("^(.*\\S)\\s+\\(([^()]*)\\)$").matchEntire(line)
+                        if (match != null && match.groupValues[2].isNotBlank())
+                            Triple(match.groupValues[1], match.groupValues[2].trim(), line)
+                        else Triple(line, "", line)
+                    }
+                    val preview = parsed.joinToString("\\n") { (name, nick, _) ->
+                        if (nick.isBlank()) name else "$name   →   $nick"
+                    }
+                    AlertDialog.Builder(this).setTitle("Kiểm tra tên và biệt danh")
+                        .setMessage(preview + "\\n\\nTên bên trái là tên ingame; phần bên phải là biệt danh.")
+                        .setNegativeButton("Hủy", null)
+                        .setPositiveButton("Lưu") { _, _ ->
+                            val count = parsed.count { (name, nick, original) ->
+                                Store.addGameName(this, name, nick, original)
+                            }
+                            toast("Đã thêm/cập nhật $count mục.")
+                            refreshList()
+                        }.show()
+                }
             }.show()
     }
 
