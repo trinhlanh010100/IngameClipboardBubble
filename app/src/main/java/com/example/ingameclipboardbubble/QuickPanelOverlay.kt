@@ -218,6 +218,7 @@ class QuickPanelOverlay(
         menuActions += "Tất cả nội dung" to (FILTER_ALL to null)
         menuActions += "Chưa phân nhóm" to (FILTER_GROUP to Store.UNCATEGORIZED_ID)
         menuActions += "Yêu thích" to (FILTER_FAVORITES to null)
+        menuActions += "📌 Đã ghim" to (FILTER_PINNED to null)
         menuActions += "Gần đây" to (FILTER_RECENT to null)
         Store.getGroups(context).forEach { group -> menuActions += ((if (group.logoUri.isNotBlank()) "▣" else group.icon) + " " + group.name) to (FILTER_GROUP to group.id) }
         val categoryGrid = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -352,6 +353,7 @@ class QuickPanelOverlay(
             Triple("Tất cả nội dung", FILTER_ALL, null),
             Triple("Chưa phân nhóm", FILTER_GROUP, Store.UNCATEGORIZED_ID),
             Triple("Yêu thích", FILTER_FAVORITES, null),
+            Triple("📌 Đã ghim", FILTER_PINNED, null),
             Triple("Gần đây", FILTER_RECENT, null)
         )
         Store.getGroups(context).forEach { group -> choices += Triple((if (group.logoUri.isNotBlank()) "▣" else group.icon) + " " + group.name, FILTER_GROUP, group.id) }
@@ -388,6 +390,7 @@ class QuickPanelOverlay(
         val filtered = when (filter) {
             FILTER_NONE -> emptyList()
             FILTER_FAVORITES -> entries.filter { it.favorite }
+            FILTER_PINNED -> entries.filter { it.pinned }
             FILTER_RECENT -> entries.filter { it.value in recentValues }.sortedBy { recentValues.indexOf(it.value) }
             FILTER_GROUP -> entries.filter { it.groupId == selectedGroupId }
             else -> entries
@@ -526,6 +529,7 @@ class QuickPanelOverlay(
         private const val FILTER_NONE = "none"
         private const val FILTER_ALL = "all"
         private const val FILTER_FAVORITES = "favorites"
+        private const val FILTER_PINNED = "pinned"
         private const val FILTER_RECENT = "recent"
         private const val FILTER_GROUP = "group"
     }
