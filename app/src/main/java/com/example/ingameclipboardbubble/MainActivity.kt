@@ -1894,7 +1894,7 @@ class MainActivity : Activity() {
             val heading = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(2), dp(17), dp(2), dp(7))
+                setPadding(dp(2), dp(20), dp(2), dp(9))
             }
             heading.addView(TextView(this).apply {
                 text = icon
@@ -1918,7 +1918,7 @@ class MainActivity : Activity() {
                 else -> "💬"
             }
             val note = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
+                orientation = LinearLayout.VERTICAL
                 gravity = Gravity.TOP
                 setPadding(dp(10), dp(8), dp(10), dp(8))
                 background = android.graphics.drawable.GradientDrawable().apply {
@@ -1929,14 +1929,18 @@ class MainActivity : Activity() {
             }
             note.addView(TextView(this).apply { text = icon; textSize = 17f; gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(dp(30), ViewGroup.LayoutParams.WRAP_CONTENT))
-            note.addView(TextView(this).apply {
-                text = message
-                textSize = 12f
-                setTextColor(themeColor(0xFF667085.toInt()))
-                setLineSpacing(dp(2).toFloat(), 1f)
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val summary = message.substringBefore('\n').substringBefore(". ").trim().let { if (it.endsWith(".")) it else "$it…" }
+            header.addView(TextView(this).apply { text = summary; textSize = 12f; maxLines = 2; setTextColor(themeColor(0xFF667085.toInt())) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val expand = TextView(this).apply { text = "⌄"; textSize = 18f; setTextColor(accentColor()) }
+            header.addView(expand)
+            val details = TextView(this).apply { text = message; textSize = 12f; setTextColor(themeColor(0xFF667085.toInt())); setLineSpacing(dp(2).toFloat(), 1f); visibility = View.GONE; setPadding(dp(30), dp(7), dp(4), dp(2)) }
+            header.setOnClickListener { val open = details.visibility != View.VISIBLE; details.visibility = if (open) View.VISIBLE else View.GONE; expand.text = if (open) "⌃" else "⌄" }
+            note.addView(header)
+            note.addView(details)
             listContainer.addView(note, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(7)
+                topMargin = dp(2)
+                bottomMargin = dp(10)
             })
         }
 
