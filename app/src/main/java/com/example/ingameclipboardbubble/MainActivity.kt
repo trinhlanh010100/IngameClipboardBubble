@@ -3268,9 +3268,39 @@ class MainActivity : Activity() {
                 }.setNegativeButton("Hủy", null).show()
         }
         if (selected.isEmpty()) {
-            val ok = Store.importJsonSelective(this, raw, selectedGroups, selectedEntries)
-            toast(if (ok) "Đã nhập nội dung đã chọn." else "Không thể nhập dữ liệu.")
-            refreshList()
+            val destinations = Store.getGroups(this)
+            val labels = listOf("Chưa phân nhóm") + destinations.map {
+                Store.getGroupPath(this, it.id).joinToString(" / ") { part -> part.name }
+            } + "Tạo thư mục mới"
+            AlertDialog.Builder(this).setTitle("Chọn nơi lưu nội dung đã chọn")
+                .setItems(labels.toTypedArray()) { _, choice ->
+                    val sourceGroupIds = preview.entries.filter { it.id in selectedEntries }
+                        .map { it.groupId }.filter { it != Store.UNCATEGORIZED_ID }.toSet()
+                    val mappings = mutableMapOf<String, String?>()
+                    when {
+                        choice == 0 -> sourceGroupIds.forEach { mappings[it] = Store.UNCATEGORIZED_ID }
+                        choice in 1..destinations.size -> sourceGroupIds.forEach { mappings[it] = destinations[choice - 1].id }
+                        else -> {
+                            val input = EditText(this).apply { hint = "Tên thư mục mới" }
+                            AlertDialog.Builder(this).setTitle("Tạo thư mục đích").setView(input)
+                                .setNegativeButton("Hủy", null)
+                                .setPositiveButton("Tạo") { _, _ ->
+                                    val name = input.text.toString().trim()
+                                    if (name.isEmpty()) { toast("Tên thư mục không được để trống."); return@setPositiveButton }
+                                    if (!Store.createGroup(this, name)) { toast("Không thể tạo thư mục với tên này."); return@setPositiveButton }
+                                    val newGroup = Store.getGroups(this).lastOrNull { it.name.equals(name, true) && it.parentId == null }
+                                    if (newGroup != null) sourceGroupIds.forEach { mappings[it] = newGroup.id }
+                                    val ok = Store.importJsonSelective(this, raw, selectedGroups, selectedEntries, mappings)
+                                    toast(if (ok) "Đã nhập nội dung vào thư mục mới." else "Không thể nhập dữ liệu.")
+                                    refreshList()
+                                }.show()
+                            return@setItems
+                        }
+                    }
+                    val ok = Store.importJsonSelective(this, raw, selectedGroups, selectedEntries, mappings)
+                    toast(if (ok) "Đã nhập nội dung vào vị trí đã chọn." else "Không thể nhập dữ liệu.")
+                    refreshList()
+                }.setNegativeButton("Hủy", null).show()
         } else next(0)
     }
 
