@@ -1931,7 +1931,7 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams(dp(30), ViewGroup.LayoutParams.WRAP_CONTENT))
             val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             val summary = message.substringBefore('\n').substringBefore(". ").trim().let { if (it.endsWith(".")) it else "$it…" }
-            header.addView(TextView(this).apply { text = summary; textSize = 12f; maxLines = 2; setTextColor(themeColor(0xFF667085.toInt())) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            header.addView(TextView(this).apply { text = summary; textSize = 12f; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setTextColor(themeColor(0xFF667085.toInt())) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             val expand = TextView(this).apply { text = "⌄"; textSize = 18f; setTextColor(accentColor()) }
             header.addView(expand)
             val details = TextView(this).apply { text = message; textSize = 12f; setTextColor(themeColor(0xFF667085.toInt())); setLineSpacing(dp(2).toFloat(), 1f); visibility = View.GONE; setPadding(dp(30), dp(7), dp(4), dp(2)) }
