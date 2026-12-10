@@ -709,14 +709,22 @@ object Store {
     ): Boolean {
         val incoming = try { decode(raw) } catch (_: Exception) { return false }
         val explicitGroups = selectedGroupIds.toSet()
-        val includedGroups = explicitGroups.toMutableSet()
+        val contentGroupIds = explicitGroups.toMutableSet()
+        var expanded = true
+        while (expanded) {
+            expanded = false
+            incoming.groups.filter { it.parentId in contentGroupIds }.forEach {
+                if (contentGroupIds.add(it.id)) expanded = true
+            }
+        }
+        val includedGroups = contentGroupIds.toMutableSet()
         val sourceById = incoming.groups.associateBy { it.id }
         explicitGroups.forEach { id ->
             var parent = sourceById[id]?.parentId
             while (parent != null && includedGroups.add(parent)) parent = sourceById[parent]?.parentId
         }
         val selectedEntries = incoming.names.filter {
-            it.id in selectedEntryIds || it.groupId in explicitGroups
+            it.id in selectedEntryIds || it.groupId in contentGroupIds
         }
         if (selectedEntries.isEmpty() && explicitGroups.isEmpty()) return false
 
@@ -731,12 +739,14 @@ object Store {
                     val source = iterator.next()
                     if (source.parentId != null && source.parentId !in mapped && source.parentId in includedGroups) continue
                     val requestedTarget = targetFolderIds[source.id]
-                    val target = requestedTarget?.let { id -> current.groups.firstOrNull { it.id == id } }
-                    if (requestedTarget != null && target == null) continue
-                    if (target != null) {
+                    val target = requestedTarget?.takeUnless { it == UNCATEGORIZED }?.let { id -> current.groups.firstOrNull { it.id == id } }
+                    if (requestedTarget != null && requestedTarget != UNCATEGORIZED && target == null) continue
+                    if (requestedTarget == UNCATEGORIZED) {
+                        mapped[source.id] = UNCATEGORIZED
+                    } else if (target != null) {
                         mapped[source.id] = target.id
                     } else {
-                        val parentId = source.parentId?.let { mapped[it] }
+                        val parentId = source.parentId?.let { mapped[it] }?.takeUnless { it == UNCATEGORIZED }
                         val name = renamedFolders[source.id]?.trim().takeUnless { it.isNullOrEmpty() } ?: source.name
                         val existing = current.groups.firstOrNull {
                             it.parentId == parentId && it.name.equals(name, true)
