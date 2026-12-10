@@ -1699,8 +1699,9 @@ class MainActivity : Activity() {
             }, weightParams())
             actions.addView(actionButton("Xuất") {
                 if (selectedFolderIds.isEmpty()) { toast("Hãy chọn thư mục."); return@actionButton }
-                pendingJsonExport = Store.exportSelectedJson(this, selectedFolderIds, emptySet())
-                launchExport("application/json", "ICB-folders.json", REQUEST_EXPORT)
+                val selectedFolders = Store.getGroups(this).filter { it.id in selectedFolderIds }
+                val selectedEntries = Store.getEntries(this).filter { it.groupId in selectedFolderIds }
+                chooseExportFormat(selectedEntries, selectedFolders, "ICB-folders")
             }, weightParams())
             actions.addView(actionButton("Xóa") {
                 if (selectedFolderIds.isEmpty()) { toast("Hãy chọn thư mục."); return@actionButton }
