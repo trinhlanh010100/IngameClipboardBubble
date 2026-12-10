@@ -179,7 +179,18 @@ object Store {
                 val hasNames = root.optJSONArray("names") != null ||
                     root.optJSONArray("names_json") != null ||
                     root.optString("names_json", "").isNotEmpty()
-                if (hasNames) return decode(raw)
+                if (hasNames) {
+                    val decoded = decode(raw)
+                    if (root.optInt("schemaVersion", 0) < 4) {
+                        // Persist the folder migration once and reset legacy game-folder capture targets.
+                        write(context, decoded)
+                        val previousTarget = prefs(context).getString(KEY_DEFAULT_CAPTURE_GROUP, UNCATEGORIZED)
+                        if (previousTarget == "friends" || previousTarget == "acc_cham" || previousTarget == "acc_trong") {
+                            prefs(context).edit().putString(KEY_DEFAULT_CAPTURE_GROUP, UNCATEGORIZED).commit()
+                        }
+                    }
+                    return decoded
+                }
             } catch (_: Exception) { }
         }
         // One-time migration from the V1 string-array format. Original values/order are retained.
