@@ -907,6 +907,10 @@ class MainActivity : Activity() {
                         }.show()
                 }, weightParams())
                 selectionBar.addView(actionRow2)
+                selectionBar.addView(actionButton("Xuất nội dung đã chọn (JSON)") {
+                    pendingJsonExport = Store.exportSelectedJson(this, emptySet(), selectedIds)
+                    launchExport("application/json", "ICB-selected-items.json", REQUEST_EXPORT)
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(6) })
             }
             selectionActionContainer.addView(selectionBar)
             selectionActionContainer.visibility = View.VISIBLE
