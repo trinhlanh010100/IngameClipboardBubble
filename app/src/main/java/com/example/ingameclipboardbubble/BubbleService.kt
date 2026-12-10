@@ -701,9 +701,18 @@ class BubbleService : Service() {
         super.onConfigurationChanged(newConfig)
         val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
         if (prefs.getBoolean(KEY_BUBBLE_HIDDEN, false)) {
+            layoutParams?.let { params ->
+                params.width = expandedWidth
+                params.height = expandedHeight
+                params.x = prefs.getInt(positionXKey(), prefs.getInt(KEY_BUBBLE_X, params.x))
+                    .coerceIn(0, (resources.displayMetrics.widthPixels - expandedWidth).coerceAtLeast(0))
+                params.y = prefs.getInt(positionYKey(), prefs.getInt(KEY_BUBBLE_Y, params.y))
+                    .coerceIn(0, (resources.displayMetrics.heightPixels - expandedHeight).coerceAtLeast(0))
+            }
             hideEdgeHandle()
             hideBubbleToHandle()
-        } else if (isCollapsed) {
+        } else {
+            val wasCollapsed = isCollapsed
             isCollapsed = false
             layoutParams?.let { params ->
                 params.width = expandedWidth
@@ -714,7 +723,7 @@ class BubbleService : Service() {
                     .coerceIn(0, (resources.displayMetrics.heightPixels - expandedHeight).coerceAtLeast(0))
                 try { bubble?.let { windowManager.updateViewLayout(it, params) } } catch (_: Exception) {}
             }
-            collapseBubble()
+            if (wasCollapsed) collapseBubble()
         }
     }
 
