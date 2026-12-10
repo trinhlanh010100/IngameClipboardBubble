@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, 'develop/icb-v1-foundation', 'develop/icb-v2-update', 'feature/icb-3.5-floating-panel', 'feature/icb-3.5.1-clipboard-gestures', 'feature/icb-3.5.2-no-focus-clipboard', 'feature/icb-3.6-personalized-floating-ux', 'feature/icb-3.6.1-personalized-hide-handle', 'feature/icb-3.6.2-responsive-quickpanel', 'feature/icb-3.6.3-visual-feedback-stability', 'feature/icb-3.6.4-bubble-style-clipboard-regression', 'feature/icb-3.6.5-focusable-clipboard-led-guide', 'feature/icb-3.6.7-cross-device-clipboard-settings', 'feature/icb-3.6.8-ui-ux-visual-polish', 'feature/icb-3.6.9-universal-library-folders']
   pull_request:
-    branches: [main, 'archive/icb-v2-build54', 'feature/icb-3.5.2-no-focus-clipboard', 'feature/icb-3.6.1-personalized-hide-handle', 'feature/icb-3.6.2-responsive-quickpanel', 'feature/icb-3.6.3-visual-feedback-stability', 'feature/icb-3.6.4-bubble-style-clipboard-regression', 'feature/icb-3.6.5-focusable-clipboard-led-guide', 'feature/icb-3.6.7-cross-device-clipboard-settings', 'feature/icb-3.6.8-ui-ux-visual-polish']
+    branches: [main, 'archive/icb-v2-build54', 'feature/icb-3.5.2-no-focus-clipboard', 'feature/icb-3.6.1-personalized-hide-handle', 'feature/icb-3.6.2-responsive-quickpanel', 'feature/icb-3.6.3-visual-feedback-stability', 'feature/icb-3.6.4-bubble-style-clipboard-regression', 'feature/icb-3.6.5-focusable-clipboard-led-guide', 'feature/icb-3.6.7-cross-device-clipboard-settings', 'feature/icb-3.6.8-ui-ux-visual-polish', 'feature/icb-3.6.9-universal-library-folders']
   workflow_dispatch:
 
 jobs:
