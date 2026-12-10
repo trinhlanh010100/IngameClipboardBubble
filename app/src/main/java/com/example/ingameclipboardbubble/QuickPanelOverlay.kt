@@ -200,6 +200,7 @@ class QuickPanelOverlay(
         })
         val menuActions = mutableListOf<Pair<String, Pair<String, String?>>>()
         menuActions += "Tất cả nội dung" to (FILTER_ALL to null)
+        menuActions += "Chưa phân nhóm" to (FILTER_GROUP to Store.UNCATEGORIZED_ID)
         menuActions += "Yêu thích" to (FILTER_FAVORITES to null)
         menuActions += "Gần đây" to (FILTER_RECENT to null)
         Store.getGroups(context).forEach { group -> menuActions += group.name to (FILTER_GROUP to group.id) }
@@ -333,6 +334,7 @@ class QuickPanelOverlay(
         filterButtons.clear()
         val choices = mutableListOf<Triple<String, String, String?>>(
             Triple("Tất cả nội dung", FILTER_ALL, null),
+            Triple("Chưa phân nhóm", FILTER_GROUP, Store.UNCATEGORIZED_ID),
             Triple("Yêu thích", FILTER_FAVORITES, null),
             Triple("Gần đây", FILTER_RECENT, null)
         )
