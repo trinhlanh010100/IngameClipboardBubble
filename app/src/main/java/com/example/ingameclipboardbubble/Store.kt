@@ -661,6 +661,30 @@ object Store {
 
     @Synchronized fun exportJson(context: Context): String = encode(read(context))
 
+    /** Share selected folders (and descendants) or individual entries only. */
+    @Synchronized fun exportSelectedJson(
+        context: Context,
+        selectedGroupIds: Set<String>,
+        selectedEntryIds: Set<String>
+    ): String {
+        val source = read(context)
+        val includedGroups = selectedGroupIds.toMutableSet()
+        var changed = true
+        while (changed) {
+            changed = false
+            source.groups.filter { it.parentId in includedGroups }.forEach {
+                if (includedGroups.add(it.id)) changed = true
+            }
+        }
+        val selectedEntries = source.names.filter { it.id in selectedEntryIds || it.groupId in includedGroups }
+        val shareState = State(
+            names = selectedEntries.toMutableList(),
+            groups = source.groups.filter { it.id in includedGroups }.toMutableList()
+        )
+        return JSONObject(encode(shareState)).put("exportType", "library_share")
+            .put("exportedAt", System.currentTimeMillis()).toString()
+    }
+
     @Synchronized fun previewImportNames(raw: String): List<String>? {
         return try {
             val trimmed = raw.trimStart()
@@ -699,16 +723,36 @@ object Store {
                 }
             } else {
                 val groupIdMap = mutableMapOf<String, String>()
-                incoming.groups.forEach { incomingGroup ->
-                    val existing = current.groups.firstOrNull {
-                        it.id == incomingGroup.id || it.name == incomingGroup.name
+                // Resolve parents before children. Names are unique only within one parent.
+                val pendingGroups = incoming.groups.toMutableList()
+                var passes = 0
+                while (pendingGroups.isNotEmpty() && passes++ <= incoming.groups.size) {
+                    val iterator = pendingGroups.iterator()
+                    var progressed = false
+                    while (iterator.hasNext()) {
+                        val sourceGroup = iterator.next()
+                        val sourceParent = sourceGroup.parentId
+                        if (sourceParent != null && sourceParent !in groupIdMap) continue
+                        val mappedParent = sourceParent?.let { groupIdMap[it] }
+                        val existing = current.groups.firstOrNull {
+                            it.parentId == mappedParent && it.name.equals(sourceGroup.name, true)
+                        }
+                        if (existing != null) groupIdMap[sourceGroup.id] = existing.id
+                        else {
+                            val safeId = if (current.groups.none { it.id == sourceGroup.id }) sourceGroup.id else UUID.randomUUID().toString()
+                            current.groups.add(sourceGroup.copy(id = safeId, parentId = mappedParent))
+                            groupIdMap[sourceGroup.id] = safeId
+                        }
+                        iterator.remove()
+                        progressed = true
                     }
-                    if (existing != null) {
-                        groupIdMap[incomingGroup.id] = existing.id
-                    } else {
-                        current.groups.add(incomingGroup)
-                        groupIdMap[incomingGroup.id] = incomingGroup.id
-                    }
+                    if (!progressed) break
+                }
+                pendingGroups.forEach { sourceGroup ->
+                    val existing = current.groups.firstOrNull { it.parentId == null && it.name.equals(sourceGroup.name, true) }
+                    val safeId = existing?.id ?: if (current.groups.none { it.id == sourceGroup.id }) sourceGroup.id else UUID.randomUUID().toString()
+                    if (existing == null) current.groups.add(sourceGroup.copy(id = safeId, parentId = null))
+                    groupIdMap[sourceGroup.id] = safeId
                 }
                 val newlyAdded = mutableListOf<IcbName>()
                 chosenNames.forEach { item ->
