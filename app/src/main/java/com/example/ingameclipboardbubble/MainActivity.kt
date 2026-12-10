@@ -2916,8 +2916,14 @@ class MainActivity : Activity() {
             }
             return
         }
-        if (resultCode != RESULT_OK) return
-        val uri = data?.data ?: return
+        if (resultCode != RESULT_OK) {
+            if (requestCode == REQUEST_EXPORT) pendingJsonExport = null
+            return
+        }
+        val uri = data?.data ?: run {
+            if (requestCode == REQUEST_EXPORT) pendingJsonExport = null
+            return
+        }
         when (requestCode) {
             REQUEST_EXPORT -> exportTo(uri)
             REQUEST_IMPORT -> importFrom(uri)
@@ -3077,7 +3083,10 @@ class MainActivity : Activity() {
             } ?: throw IllegalStateException("Không mở được tệp đích")
             pendingJsonExport = null
             toast("Đã xuất tệp JSON.")
-        } catch (e: Exception) { toast("Xuất thất bại: ${e.message}") }
+        } catch (e: Exception) {
+            pendingJsonExport = null
+            toast("Xuất thất bại: ${e.message}")
+        }
     }
 
     private fun importFrom(uri: Uri) {
