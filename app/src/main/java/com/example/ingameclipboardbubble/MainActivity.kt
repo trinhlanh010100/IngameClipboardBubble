@@ -1049,7 +1049,7 @@ class MainActivity : Activity() {
 
 
     // Minimal folder view: show only saved values; tap to copy, long-press for management.
-    private fun renderCompactFolderContents(all: List<IcbEntry>, groups: List<IcbGroup>) {
+    private fun renderCompactFolderContents(all: List<IcbName>, groups: List<IcbGroup>) {
         val folder = groups.firstOrNull { it.id == selectedGroup } ?: return
         val query = searchBox.text.toString()
         val items = all.filter { it.groupId == folder.id &&
