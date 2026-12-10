@@ -305,8 +305,8 @@ class MainActivity : Activity() {
 
     private fun buildScreen() {
         val dark = isDarkTheme()
-        window.statusBarColor = if (dark) 0xFF111923.toInt() else android.graphics.Color.WHITE
-        window.navigationBarColor = if (dark) 0xFF111923.toInt() else android.graphics.Color.WHITE
+        window.statusBarColor = themeColor(0xFFFFFFFF.toInt())
+        window.navigationBarColor = themeColor(0xFFFFFFFF.toInt())
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = if (dark) 0 else
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
