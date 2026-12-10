@@ -145,7 +145,7 @@ object DataTransfer {
             }
             event = parser.next()
         }
-        if (rows.isEmpty()) throw IllegalArgumentException("Excel không có tên ingame hợp lệ.")
+        if (rows.isEmpty()) throw IllegalArgumentException("Excel không có nội dung hợp lệ.")
         return rows
     }
 
