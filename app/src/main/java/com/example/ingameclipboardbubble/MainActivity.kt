@@ -1546,18 +1546,21 @@ class MainActivity : Activity() {
                 selectedGroup = group.id; favoriteOnly = false; searchBox.setText(""); showPage(PAGE_LIST)
             }
             card.addView(top)
-            val actions = LinearLayout(this).apply {
+            val actionRowOne = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(0, dp(8), 0, 0)
             }
-            actions.addView(actionButton("Mở") {
+            actionRowOne.addView(actionButton("Mở") {
                 selectedGroup = group.id; favoriteOnly = false; searchBox.setText(""); showPage(PAGE_LIST)
-            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
-            actions.addView(actionButton("Icon / logo") { showGroupAppearance(group) },
-                LinearLayout.LayoutParams(0, dp(42), 1.3f).apply { marginStart = dp(3); marginEnd = dp(3) })
-            actions.addView(actionButton("Đổi tên") { promptGroupName(group.id, group.name) },
-                LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(4); marginEnd = dp(3) })
-            actions.addView(actionButton("Xóa") {
+            }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(5) })
+            actionRowOne.addView(actionButton("Icon / logo") { showGroupAppearance(group) },
+                LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(5) })
+            val actionRowTwo = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            actionRowTwo.addView(actionButton("Đổi tên") { promptGroupName(group.id, group.name) },
+                LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(5) })
+            actionRowTwo.addView(actionButton("Xóa") {
                 AlertDialog.Builder(this).setMessage("Xóa thư mục này? Nội dung bên trong sẽ được chuyển về Chưa phân nhóm, không bị xóa.")
                     .setNegativeButton("Hủy", null)
                     .setPositiveButton("Xóa") { _, _ ->
@@ -1565,8 +1568,9 @@ class MainActivity : Activity() {
                         toast("Đã xóa thư mục; nội dung vẫn được giữ.")
                         refreshList()
                     }.show()
-            }, LinearLayout.LayoutParams(0, dp(42), 0.8f).apply { marginStart = dp(4) })
-            card.addView(actions)
+            }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(5) })
+            card.addView(actionRowOne)
+            card.addView(actionRowTwo, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
             listContainer.addView(card, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(10) })
