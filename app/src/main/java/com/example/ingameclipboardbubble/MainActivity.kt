@@ -25,6 +25,7 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
@@ -60,6 +61,7 @@ class MainActivity : Activity() {
     private var selectionMode = false
     private var favoriteOnly = false
     private var requestedBubbleRunning: Boolean? = null
+    private var pendingLogoGroupId: String? = null
     private var bubbleToggleButton: Button? = null
     private val serviceStateHandler = Handler(Looper.getMainLooper())
     private var serviceStateTimeout: Runnable? = null
@@ -376,7 +378,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         searchBox = EditText(this).apply {
-            hint = "Tìm tên ingame hoặc ghi chú..."
+            hint = "Tìm nội dung hoặc ghi chú..."
             setSingleLine(true)
             addTextChangedListener(SimpleTextWatcher {
                 clearSearchButton.visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
@@ -618,8 +620,8 @@ class MainActivity : Activity() {
             setOnClickListener { action() }
         }
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(stat("Tổng số tên", entries.size) { selectedGroup = "all"; favoriteOnly = false; showPage(PAGE_LIST) }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginEnd = dp(4) })
-        row1.addView(stat("Số nhóm", groups.size) { showPage(PAGE_GROUPS) }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginStart = dp(4) })
+        row1.addView(stat("Tổng nội dung", entries.size) { selectedGroup = "all"; favoriteOnly = false; showPage(PAGE_LIST) }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginEnd = dp(4) })
+        row1.addView(stat("Thư mục", groups.size) { showPage(PAGE_GROUPS) }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginStart = dp(4) })
         listContainer.addView(row1)
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row2.addView(stat("Yêu thích", entries.count { it.favorite }) {
@@ -635,7 +637,7 @@ class MainActivity : Activity() {
         listContainer.addView(primaryDestinations)
 
         val quickActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        quickActions.addView(actionButton("Tìm tên") {
+        quickActions.addView(actionButton("Tìm nội dung") {
             selectedGroup = "all"; favoriteOnly = false; showPage(PAGE_LIST); searchBox.requestFocus()
         }, weightParams())
         quickActions.addView(actionButton("Yêu thích") {
@@ -1010,7 +1012,7 @@ class MainActivity : Activity() {
 
 
     private fun showQuickActionsDialog() {
-        val actions = arrayOf("Tìm tên", "Tên yêu thích", "Quản lý nhóm", "Lịch sử hoạt động", "Sao lưu dữ liệu", "Cài đặt")
+        val actions = arrayOf("Tìm nội dung", "Nội dung yêu thích", "Thư mục của tôi", "Lịch sử hoạt động", "Sao lưu dữ liệu", "Cài đặt")
         AlertDialog.Builder(this).setTitle("Tác vụ nhanh")
             .setItems(actions) { _, which ->
                 when (which) {
@@ -1026,8 +1028,8 @@ class MainActivity : Activity() {
 
     private fun showTaskMenu() {
         val items = arrayOf(
-            "Danh sách tên",
-            "Quản lý nhóm",
+            "Nội dung đã lưu",
+            "Thư mục của tôi",
             "Lịch sử hoạt động",
             "Thùng rác",
             "Hoàn tác",
@@ -1469,8 +1471,8 @@ class MainActivity : Activity() {
     }
 
     private fun promptGroupName(id: String? = null, old: String = "") {
-        val input = EditText(this).apply { setText(old); hint = "Tên nhóm" }
-        AlertDialog.Builder(this).setTitle(if (id == null) "Tạo nhóm" else "Đổi tên nhóm")
+        val input = EditText(this).apply { setText(old); hint = "Tên thư mục" }
+        AlertDialog.Builder(this).setTitle(if (id == null) "Tạo thư mục" else "Đổi tên thư mục")
             .setView(input).setNegativeButton("Hủy", null)
             .setPositiveButton("Lưu") { _, _ ->
                 val value = input.text.toString()
