@@ -638,36 +638,47 @@ class MainActivity : Activity() {
                 setStroke(dp(1), themeColor(0xFFDCE4EF.toInt()))
             }
             elevation = dp(1).toFloat()
-            minimumHeight = dp(88)
+            minimumHeight = dp(96)
+            maxLines = 2
             setOnClickListener { action() }
         }
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(stat("Tổng nội dung", entries.size) { selectedGroup = "all"; favoriteOnly = false; showPage(PAGE_LIST) }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginEnd = dp(4) })
-        row1.addView(stat("Thư mục", groups.size) { showPage(PAGE_GROUPS) }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginStart = dp(4) })
-        listContainer.addView(row1)
+        row1.addView(stat("Tổng nội dung", entries.size) { selectedGroup = "all"; favoriteOnly = false; showPage(PAGE_LIST) },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        row1.addView(stat("Thư mục", groups.size) { showPage(PAGE_GROUPS) },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
+        listContainer.addView(row1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row2.addView(stat("Yêu thích", entries.count { it.favorite }) {
             selectedGroup = "all"; favoriteOnly = true; showPage(PAGE_LIST)
-        }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginEnd = dp(4) })
-        row2.addView(stat("Thùng rác", trash.size) { showPage(PAGE_TRASH) }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginStart = dp(4) })
-        listContainer.addView(row2)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        row2.addView(stat("Thùng rác", trash.size) { showPage(PAGE_TRASH) },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
+        listContainer.addView(row2, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
         val primaryDestinations = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        primaryDestinations.addView(actionButton("☷ Danh sách tên") {
+        primaryDestinations.addView(actionButton("☷ Nội dung đã lưu") {
             selectedGroup = "all"; favoriteOnly = false; showPage(PAGE_LIST)
-        }, weightParams())
-        primaryDestinations.addView(actionButton("▦ Quản lý nhóm") { showPage(PAGE_GROUPS) }, weightParams())
-        listContainer.addView(primaryDestinations)
+        }, LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginEnd = dp(6) })
+        primaryDestinations.addView(actionButton("▦ Thư mục của tôi") { showPage(PAGE_GROUPS) },
+            LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginStart = dp(6) })
+        listContainer.addView(primaryDestinations, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
-        val quickActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        quickActions.addView(actionButton("Tìm nội dung") {
+        val quickActions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val quickRowOne = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        quickRowOne.addView(actionButton("Tìm nội dung") {
             selectedGroup = "all"; favoriteOnly = false; showPage(PAGE_LIST); searchBox.requestFocus()
-        }, weightParams())
-        quickActions.addView(actionButton("Yêu thích") {
+        }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(6) })
+        quickRowOne.addView(actionButton("Yêu thích") {
             selectedGroup = "all"; favoriteOnly = true; showPage(PAGE_LIST)
-        }, weightParams())
-        quickActions.addView(actionButton("Sao lưu") { showPage(PAGE_BACKUP) }, weightParams())
-        quickActions.addView(actionButton("Cài đặt") { showPage(PAGE_SETTINGS) }, weightParams())
-        listContainer.addView(quickActions)
+        }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(6) })
+        val quickRowTwo = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        quickRowTwo.addView(actionButton("Sao lưu") { showPage(PAGE_BACKUP) },
+            LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(6) })
+        quickRowTwo.addView(actionButton("Cài đặt") { showPage(PAGE_SETTINGS) },
+            LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(6) })
+        quickActions.addView(quickRowOne)
+        quickActions.addView(quickRowTwo, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        listContainer.addView(quickActions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
         // The status panel lives on the dashboard only; the menu remains the single
         // navigation entry point for full screens, avoiding duplicate destinations.
         listContainer.addView(statusPanel, LinearLayout.LayoutParams(
@@ -688,7 +699,7 @@ class MainActivity : Activity() {
             .take(3).toList()
         if (latestNames.isNotEmpty()) {
             listContainer.addView(TextView(this).apply {
-                text = "TÊN VỪA THU THẬP • Chạm để sao chép"
+                text = "NỘI DUNG VỪA LƯU • Chạm để sao chép"
                 textSize = 11f
                 setTextColor(themeColor(0xFF667085.toInt()))
                 setPadding(0, dp(8), 0, dp(5))
@@ -800,7 +811,7 @@ class MainActivity : Activity() {
                     entry.note.contains(query, ignoreCase = true))
         }
         listContainer.addView(TextView(this).apply {
-            text = "Đã lưu: " + all.size + " tên • Đang hiển thị: " + filtered.size
+            text = "Đã lưu: " + all.size + " nội dung • Đang hiển thị: " + filtered.size
             textSize = 13f
             setPadding(0, dp(6), 0, dp(6))
         })
@@ -816,7 +827,7 @@ class MainActivity : Activity() {
                 setBackgroundColor(themeColor(0xFFEAF7EF.toInt()))
             }
             latestCard.addView(TextView(this).apply {
-                text = "MỚI THU THẬP"
+                text = "MỚI LƯU"
                 textSize = 11f
                 setTextColor(themeColor(0xFF18794E.toInt()))
             })
@@ -921,7 +932,7 @@ class MainActivity : Activity() {
 
         if (filtered.isEmpty()) {
             listContainer.addView(TextView(this).apply {
-                text = if (all.isEmpty()) "Chưa có tên nào. Hãy bật bong bóng và lưu tên đầu tiên."
+                text = if (all.isEmpty()) "Chưa có nội dung nào. Hãy sao chép nội dung đầu tiên để bắt đầu."
                 else "Không tìm thấy tên phù hợp."
                 setPadding(0, dp(12), 0, dp(12))
             })
