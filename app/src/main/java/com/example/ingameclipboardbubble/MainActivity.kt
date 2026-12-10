@@ -844,7 +844,7 @@ class MainActivity : Activity() {
             latestCard.setOnClickListener { showEntryActions(latestEntry) }
             listContainer.addView(latestCard)
         }
-        listContainer.addView(actionButton("＋ Dán nhiều tên") { promptBulkAdd() })
+        listContainer.addView(actionButton("＋ Thêm nhiều nội dung") { promptBulkAdd() })
         val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         filterRow.addView(actionButton(
@@ -1281,7 +1281,7 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, dp(8))
         })
         visible.forEach { lesson ->
-            val lessonIcons = listOf("👆", "🎮", "🗂️", "📝", "☑️", "🔎", "♻️", "📦", "💾", "⚙️", "🔤", "🏠", "⚡", "👻", "↔️", "🌙", "⚡", "🧩", "☑️", "🛡️", "💡", "🎨", "☑️", "🔒")
+            val lessonIcons = listOf("👆", "📋", "🗂️", "📝", "☑️", "🔎", "♻️", "📦", "💾", "⚙️", "🔤", "🏠", "⚡", "👻", "↔️", "🌙", "⚡", "🧩", "☑️", "🛡️", "💡", "🎨", "☑️", "🔒")
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -2221,7 +2221,7 @@ class MainActivity : Activity() {
             toast("Đã yêu cầu hiện lại bóng nổi.")
         })
         section("TAY NẮM GỌI LẠI KHI ĐANG CHƠI GAME")
-        info("Khi ICB tự ẩn, một tay nắm nhỏ không lấy focus sẽ nằm sát cạnh màn hình. Chạm tay nắm để gọi bubble trở lại mà không thoát game. Kéo bubble xuống X vẫn là lệnh tắt hẳn dịch vụ.")
+        info("Khi ICB tự ẩn, một tay nắm nhỏ không lấy focus sẽ nằm sát cạnh màn hình. Chạm tay nắm để gọi bubble trở lại mà không cần thoát ứng dụng đang dùng. Kéo bubble xuống X vẫn là lệnh tắt hẳn dịch vụ.")
         val handleOpacity = settings.getInt(BubbleService.KEY_EDGE_HANDLE_OPACITY, 45).coerceIn(10, 100)
         val handleOpacityLabel = TextView(this).apply {
             text = "Độ rõ tay nắm: $handleOpacity%"
