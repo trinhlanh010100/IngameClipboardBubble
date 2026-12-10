@@ -37,14 +37,14 @@ object DataTransfer {
         fun escape(value: String) = value.replace("\\", "\\\\")
             .replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t")
         val body = entries.joinToString("\n") { item ->
-            "@${escape(path(item.groupId))}\n=${escape(item.value)}"
+            "@${escape(path(item.groupId))}\n=${escape(item.value)}\n^${escape(item.nickname)}\n!${if (item.pinned) "1" else "0"}"
         }
-        return ("#ICB-TXT/2\n" + body).toByteArray(Charsets.UTF_8)
+        return ("#ICB-TXT/3\n" + body).toByteArray(Charsets.UTF_8)
     }
 
     fun importTxt(bytes: ByteArray): List<IcbImportRow> {
         val text = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
-        if (!text.startsWith("#ICB-TXT/2")) {
+        if (!text.startsWith("#ICB-TXT/2") && !text.startsWith("#ICB-TXT/3")) {
             return text.split("\n").map { it.removeSuffix("\r") }
                 .filter { it.isNotEmpty() }.map { IcbImportRow(it) }
         }
@@ -61,13 +61,23 @@ object DataTransfer {
             return out.toString()
         }
         var groupPath = ""
+        var value = ""
+        var nickname = ""
+        var pinned = false
         val rows = mutableListOf<IcbImportRow>()
+        fun flush() {
+            if (value.isNotEmpty()) rows.add(IcbImportRow(value, groupPath.ifBlank { "Chưa phân nhóm" }, nickname = nickname, pinned = pinned))
+            value = ""; nickname = ""; pinned = false
+        }
         text.lineSequence().drop(1).forEach { line ->
             when {
-                line.startsWith("@") -> groupPath = unescape(line.drop(1))
-                line.startsWith("=") -> rows.add(IcbImportRow(unescape(line.drop(1)), groupPath.ifBlank { "Chưa phân nhóm" }))
+                line.startsWith("@") -> { flush(); groupPath = unescape(line.drop(1)) }
+                line.startsWith("=") -> { flush(); value = unescape(line.drop(1)) }
+                line.startsWith("^") -> nickname = unescape(line.drop(1))
+                line.startsWith("!") -> pinned = line.drop(1) == "1"
             }
         }
+        flush()
         return rows
     }
 
