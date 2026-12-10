@@ -1252,7 +1252,8 @@ class MainActivity : Activity() {
             pendingExportGroups = effectiveGroups
             when (which) {
                 0 -> {
-                    pendingJsonExport = Store.exportSelectedJson(this, effectiveGroups.map { it.id }.toSet(), entries.map { it.id }.toSet())
+                    val jsonGroupIds = if (groups.isNotEmpty()) groups.map { it.id }.toSet() else emptySet()
+                    pendingJsonExport = Store.exportSelectedJson(this, jsonGroupIds, entries.map { it.id }.toSet())
                     launchExport("application/json", "$filename.json", REQUEST_EXPORT)
                 }
                 1 -> launchExport("text/plain", "$filename.txt", REQUEST_EXPORT_TXT)
