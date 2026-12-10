@@ -204,7 +204,7 @@ class QuickPanelOverlay(
         menuActions += "Chưa phân nhóm" to (FILTER_GROUP to Store.UNCATEGORIZED_ID)
         menuActions += "Yêu thích" to (FILTER_FAVORITES to null)
         menuActions += "Gần đây" to (FILTER_RECENT to null)
-        Store.getGroups(context).forEach { group -> menuActions += group.name to (FILTER_GROUP to group.id) }
+        Store.getGroups(context).forEach { group -> menuActions += ((if (group.logoUri.isNotBlank()) "▣" else group.icon) + " " + group.name) to (FILTER_GROUP to group.id) }
         val categoryGrid = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         menuActions.chunked(2).forEach { chunk ->
             val row = LinearLayout(context).apply {
@@ -339,7 +339,7 @@ class QuickPanelOverlay(
             Triple("Yêu thích", FILTER_FAVORITES, null),
             Triple("Gần đây", FILTER_RECENT, null)
         )
-        Store.getGroups(context).forEach { group -> choices += Triple(group.name, FILTER_GROUP, group.id) }
+        Store.getGroups(context).forEach { group -> choices += Triple((if (group.logoUri.isNotBlank()) "▣" else group.icon) + " " + group.name, FILTER_GROUP, group.id) }
         choices.forEach { (label, value, groupId) ->
             val button = actionText(label) { setFilter(value, groupId) }
             filterButtons += Triple(button, value, groupId)
