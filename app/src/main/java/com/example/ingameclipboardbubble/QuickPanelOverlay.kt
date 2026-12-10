@@ -150,7 +150,7 @@ class QuickPanelOverlay(
             gravity = Gravity.CENTER_VERTICAL
         }
         val title = TextView(context).apply {
-            text = "ICB · Tác vụ nhanh"
+            text = "Clipboard · Tác vụ nhanh"
             textSize = 16f
             setTextColor(primary)
             setTypeface(null, Typeface.BOLD)
