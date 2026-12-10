@@ -1547,6 +1547,11 @@ class MainActivity : Activity() {
                 setTextColor(themeColor(0xFF182235.toInt()))
                 setPadding(dp(12), dp(10), dp(12), dp(10))
             })
+            listContainer.addView(actionButton("Mở nội dung trong thư mục này") {
+                selectedGroup = currentFolder.id
+                favoriteOnly = false
+                showPage(PAGE_LIST)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply { bottomMargin = dp(8) })
         }
 
         if (children.isEmpty()) {
