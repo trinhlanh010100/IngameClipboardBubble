@@ -2258,10 +2258,25 @@ class MainActivity : Activity() {
                 setStroke(dp(1), themeColor(0xFFDCE4EF.toInt()))
             }
         }
+        fun updateStylePreview() {
+            val colors = when (selected) {
+                STYLE_MINIMAL -> intArrayOf(0xFFFCFDFE.toInt(), 0xFF536B7A.toInt(), 0xFF20272D.toInt())
+                STYLE_PREMIUM -> intArrayOf(0xFFFFFBF6.toInt(), 0xFF946B4D.toInt(), 0xFF342A24.toInt())
+                STYLE_FUTURISTIC -> intArrayOf(0xFF071722.toInt(), 0xFF00AFC2.toInt(), 0xFFE4F7FA.toInt())
+                else -> intArrayOf(0xFFFFFFFF.toInt(), 0xFF356AE6.toInt(), 0xFF182235.toInt())
+            }
+            preview.text = "${names[values.indexOf(selected)]}\n▣  Bong bóng nổi     ●  Đèn LED\nMàu nhấn và bề mặt thay đổi theo phong cách."
+            preview.setTextColor(colors[2])
+            preview.background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(colors[0]); cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), colors[1])
+            }
+        }
         radios.setOnCheckedChangeListener { group, checkedId ->
             selected = group.findViewById<android.widget.RadioButton>(checkedId)?.tag as? String ?: STYLE_HYBRID
-            preview.text = "${names[values.indexOf(selected)]}\n▣  Bong bóng nổi     ●  Đèn LED\nMàu nhấn và bề mặt thay đổi theo phong cách."
+            updateStylePreview()
         }
+        updateStylePreview()
         panel.addView(TextView(this).apply {
             text = "Chọn phong cách. Khung bên dưới là bản xem trước; áp dụng sẽ làm mới giao diện."
             textSize = 12f; setTextColor(themeColor(0xFF667085.toInt())); setPadding(0, 0, 0, dp(8))
