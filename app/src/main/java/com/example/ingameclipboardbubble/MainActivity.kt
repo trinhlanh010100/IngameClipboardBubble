@@ -3068,88 +3068,198 @@ class MainActivity : Activity() {
             contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                 ?: throw IllegalStateException("Không đọc được tệp")
         } catch (e: Exception) { toast("Không đọc được JSON: ${e.message}"); return }
-        val names = Store.previewImportNames(raw)
-        if (names == null || names.isEmpty()) {
-            toast("Tệp JSON không hợp lệ hoặc không có tên. Dữ liệu hiện tại không bị thay đổi.")
+        val preview = Store.previewImport(raw)
+        if (preview == null) {
+            toast("Tệp JSON không hợp lệ hoặc không có dữ liệu thư viện. Dữ liệu hiện tại không bị thay đổi.")
             return
         }
-
-        val selected = linkedSetOf<Int>().apply { names.indices.forEach { add(it) } }
-        val previewBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(8), dp(16), dp(8))
+        val groupPaths = preview.groups.associate { group ->
+            group.id to StorePath.groupPath(group, preview.groups)
         }
-        val existingJsonNames = Store.getEntries(this).map { it.value }.toSet()
-        val seenJsonNames = mutableSetOf<String>()
-        val jsonDuplicateCount = names.count { it in existingJsonNames || !seenJsonNames.add(it) }
-        previewBox.addView(TextView(this).apply {
-            text = "Tệp có ${names.size} tên • $jsonDuplicateCount nội dung trùng. Bỏ chọn mục không muốn nhập."
-            textSize = 14f
+        val selectedGroups = preview.groups.map { it.id }.toMutableSet()
+        val selectedEntries = preview.entries.map { it.id }.toMutableSet()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+        }
+        val duplicateCount = preview.entries.count { item -> Store.getEntries(this).any { it.value == item.value } }
+        box.addView(TextView(this).apply {
+            text = "Tệp có ${preview.groups.size} thư mục và ${preview.entries.size} nội dung. Trùng chính xác với dữ liệu hiện tại: $duplicateCount. Chọn phần muốn nhập."
+            textSize = 13f
+            setTextColor(themeColor(0xFF667085.toInt()))
         })
-        var syncingChecks = false
-        val selectAll = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt())); text = "Chọn tất cả"; isChecked = true }
-        previewBox.addView(selectAll)
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val checks = mutableListOf<CheckBox>()
-        names.forEachIndexed { index, name ->
-            val check = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()));
-                text = if (name.isEmpty()) "(Chuỗi rỗng)" else name
+        var syncing = false
+        val allCheck = CheckBox(this).apply {
+            text = "Chọn tất cả thư mục và nội dung"
+            isChecked = true
+            setTextColor(themeColor(0xFF182235.toInt()))
+        }
+        box.addView(allCheck)
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val groupChecks = mutableMapOf<String, CheckBox>()
+        val entryChecks = mutableMapOf<String, CheckBox>()
+        val entriesByGroup = preview.entries.groupBy { it.groupId }
+        val sortedGroups = preview.groups.sortedBy { groupPaths[it.id]?.count { ch -> ch == '/' } ?: 0 }
+        sortedGroups.forEach { group ->
+            val folderCheck = CheckBox(this).apply {
+                text = "📁 ${groupPaths[group.id] ?: group.name}  • ${entriesByGroup[group.id]?.size ?: 0} nội dung"
                 isChecked = true
+                setTextColor(themeColor(0xFF182235.toInt()))
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
                 setOnCheckedChangeListener { _, checked ->
-                    if (!syncingChecks) {
-                        if (checked) selected.add(index) else selected.remove(index)
-                        syncingChecks = true
-                        selectAll.isChecked = selected.size == names.size
-                        syncingChecks = false
+                    if (!syncing) {
+                        if (checked) selectedGroups.add(group.id) else selectedGroups.remove(group.id)
+                        entriesByGroup[group.id].orEmpty().forEach { entry ->
+                            if (checked) selectedEntries.add(entry.id) else selectedEntries.remove(entry.id)
+                            entryChecks[entry.id]?.isChecked = checked
+                        }
+                        syncing = true
+                        allCheck.isChecked = selectedGroups.size == preview.groups.size && selectedEntries.size == preview.entries.size
+                        syncing = false
                     }
                 }
             }
-            checks.add(check)
-            list.addView(check)
-        }
-        selectAll.setOnCheckedChangeListener { _, checked ->
-            if (!syncingChecks) {
-                syncingChecks = true
-                checks.forEachIndexed { i, box ->
-                    box.isChecked = checked
-                    if (checked) selected.add(i) else selected.remove(i)
+            groupChecks[group.id] = folderCheck
+            rows.addView(folderCheck)
+            entriesByGroup[group.id].orEmpty().forEach { entry ->
+                val itemCheck = CheckBox(this).apply {
+                    text = entry.value
+                    isChecked = true
+                    setTextColor(themeColor(0xFF344054.toInt()))
+                    setPadding(dp(22), dp(2), 0, dp(2))
+                    setOnCheckedChangeListener { _, checked ->
+                        if (!syncing) {
+                            if (checked) selectedEntries.add(entry.id) else selectedEntries.remove(entry.id)
+                            syncing = true
+                            allCheck.isChecked = selectedGroups.size == preview.groups.size && selectedEntries.size == preview.entries.size
+                            syncing = false
+                        }
+                    }
                 }
-                syncingChecks = false
+                entryChecks[entry.id] = itemCheck
+                rows.addView(itemCheck)
             }
         }
-        val scroll = ScrollView(this).apply { addView(list) }
-        previewBox.addView(scroll, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(300)
-        ))
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Xem trước và chọn dữ liệu")
-            .setView(previewBox)
-            .setNegativeButton("Hủy", null)
-            .setNeutralButton("Gộp", null)
-            .setPositiveButton("Thay thế", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một mục nội dung."); return@setOnClickListener }
-                val ok = Store.importJsonSelected(this, raw, false, selected.toSet())
-                toast(if (ok) "Đã gộp dữ liệu đã chọn." else "Không thể nhập tệp này.")
-                dialog.dismiss()
-                refreshList()
+        val ungrouped = preview.entries.filter { it.groupId == Store.UNCATEGORIZED_ID || preview.groups.none { group -> group.id == it.groupId } }
+        if (ungrouped.isNotEmpty()) {
+            val header = TextView(this).apply {
+                text = "Chưa phân nhóm • ${ungrouped.size} nội dung"
+                textSize = 14f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(themeColor(0xFF182235.toInt()))
+                setPadding(0, dp(8), 0, dp(4))
             }
+            rows.addView(header)
+            ungrouped.forEach { entry ->
+                val itemCheck = CheckBox(this).apply {
+                    text = entry.value
+                    isChecked = true
+                    setTextColor(themeColor(0xFF344054.toInt()))
+                    setOnCheckedChangeListener { _, checked ->
+                        if (checked) selectedEntries.add(entry.id) else selectedEntries.remove(entry.id)
+                        allCheck.isChecked = selectedGroups.size == preview.groups.size && selectedEntries.size == preview.entries.size
+                    }
+                }
+                entryChecks[entry.id] = itemCheck
+                rows.addView(itemCheck)
+            }
+        }
+        allCheck.setOnCheckedChangeListener { _, checked ->
+            if (!syncing) {
+                syncing = true
+                if (checked) {
+                    selectedGroups.addAll(preview.groups.map { it.id })
+                    selectedEntries.addAll(preview.entries.map { it.id })
+                } else {
+                    selectedGroups.clear()
+                    selectedEntries.clear()
+                }
+                groupChecks.values.forEach { it.isChecked = checked }
+                entryChecks.values.forEach { it.isChecked = checked }
+                syncing = false
+            }
+        }
+        box.addView(ScrollView(this).apply { addView(rows) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(330)))
+        val dialog = AlertDialog.Builder(this).setTitle("Xem trước dữ liệu JSON")
+            .setView(box).setNegativeButton("Hủy", null)
+            .setPositiveButton("Tiếp tục", null).create()
+        dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                if (selected.isEmpty()) { toast("Hãy chọn ít nhất một mục nội dung."); return@setOnClickListener }
-                AlertDialog.Builder(this)
-                    .setMessage("Thay thế sẽ thay dữ liệu hiện tại bằng các tên đã chọn trong tệp. Tiếp tục?")
-                    .setNegativeButton("Hủy", null)
-                    .setPositiveButton("Thay thế") { _, _ ->
-                        val ok = Store.importJsonSelected(this, raw, true, selected.toSet())
-                        toast(if (ok) "Đã thay thế dữ liệu." else "Không thể nhập tệp này.")
-                        dialog.dismiss()
-                        refreshList()
-                    }.show()
+                if (selectedGroups.isEmpty() && selectedEntries.isEmpty()) {
+                    toast("Hãy chọn thư mục hoặc nội dung cần nhập.")
+                    return@setOnClickListener
+                }
+                dialog.dismiss()
+                showImportFolderMappings(raw, preview, selectedGroups.toSet(), selectedEntries.toSet())
             }
         }
         dialog.show()
+    }
+
+    private fun showImportFolderMappings(
+        raw: String,
+        preview: IcbImportPreview,
+        selectedGroups: Set<String>,
+        selectedEntries: Set<String>
+    ) {
+        val selected = preview.groups.filter { it.id in selectedGroups }
+            .sortedBy { StorePath.groupPath(it, preview.groups).count { ch -> ch == '/' } }
+        val mappings = mutableMapOf<String, String?>()
+        val renamed = mutableMapOf<String, String>()
+        fun next(index: Int) {
+            if (index >= selected.size) {
+                val ok = Store.importJsonSelective(this, raw, selectedGroups, selectedEntries, mappings, renamed)
+                toast(if (ok) "Đã nhập dữ liệu đã chọn. Nội dung trùng được giữ an toàn." else "Không thể nhập dữ liệu; dữ liệu hiện tại không bị thay đổi.")
+                refreshList()
+                return
+            }
+            val source = selected[index]
+            val sourcePath = StorePath.groupPath(source, preview.groups)
+            val destinations = Store.getGroups(this)
+            val labels = mutableListOf("Giữ cấu trúc • tự ghép cùng đường dẫn", "Đưa vào Chưa phân nhóm")
+            labels.addAll(destinations.map { "Ghép vào: " + Store.getGroupPath(this, it.id).joinToString(" / ") { part -> part.name } })
+            labels.add("Tạo thư mục mới và đổi tên")
+            AlertDialog.Builder(this).setTitle("Nơi lưu: $sourcePath")
+                .setItems(labels.toTypedArray()) { _, choice ->
+                    when (choice) {
+                        0 -> mappings[source.id] = null
+                        1 -> mappings[source.id] = Store.UNCATEGORIZED_ID
+                        in 2 until 2 + destinations.size -> mappings[source.id] = destinations[choice - 2].id
+                        else -> {
+                            val input = EditText(this).apply { setText(source.name); hint = "Tên thư mục mới" }
+                            AlertDialog.Builder(this).setTitle("Đổi tên thư mục khi nhập").setView(input)
+                                .setNegativeButton("Hủy") { _, _ -> next(index) }
+                                .setPositiveButton("Lưu") { _, _ ->
+                                    val name = input.text.toString().trim()
+                                    if (name.isEmpty()) { toast("Tên thư mục không được để trống."); next(index) }
+                                    else { mappings[source.id] = null; renamed[source.id] = name; next(index + 1) }
+                                }.show()
+                            return@setItems
+                        }
+                    }
+                    next(index + 1)
+                }.setNegativeButton("Hủy", null).show()
+        }
+        if (selected.isEmpty()) {
+            val ok = Store.importJsonSelective(this, raw, selectedGroups, selectedEntries)
+            toast(if (ok) "Đã nhập nội dung đã chọn." else "Không thể nhập dữ liệu.")
+            refreshList()
+        } else next(0)
+    }
+
+    private object StorePath {
+        fun groupPath(group: IcbGroup, groups: List<IcbGroup>): String {
+            val byId = groups.associateBy { it.id }
+            val parts = mutableListOf<String>()
+            var current: IcbGroup? = group
+            val seen = mutableSetOf<String>()
+            while (current != null && seen.add(current.id)) {
+                parts.add(current.name)
+                current = current.parentId?.let { byId[it] }
+            }
+            return parts.asReversed().joinToString(" / ")
+        }
     }
 
     private fun showClipboardPrivacySettingsInfo() {
