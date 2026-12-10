@@ -502,7 +502,7 @@ class MainActivity : Activity() {
         addIllustrationCard("💡", "Đèn LED báo trạng thái", "Quan sát màu đèn ở góc bong bóng để nhận biết kết quả thao tác.")
         val rows = listOf(
             Triple(0xFF22C55E.toInt(), "Xanh lá", "Đã lưu thành công"),
-            Triple(0xFFF4B740.toInt(), "Vàng / hổ phách", "Tên đã tồn tại"),
+            Triple(0xFFF4B740.toInt(), "Vàng / hổ phách", "Nội dung đã tồn tại"),
             Triple(0xFFEF4444.toInt(), "Đỏ", "Lỗi lưu"),
             Triple(0xFF3B82F6.toInt(), "Xanh dương sáng", "Clipboard không thể truy cập / chưa xác nhận"),
             Triple(0xFF245B8F.toInt(), "Xanh dương đậm", "Chờ / nhàn; clipboard rỗng cũng dùng màu này")
@@ -708,16 +708,16 @@ class MainActivity : Activity() {
                 listContainer.addView(actionButton(item.value) {
                     val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ICB", item.value))
-                    toast("Đã sao chép tên.")
+                    toast("Đã sao chép nội dung.")
                 })
             }
         }
         recent.take(5).forEach { item ->
             val label = when (item.result) {
-                "saved" -> "Đã thu thập"
-                "duplicate" -> "Tên đã tồn tại"
-                "failed" -> "Thu thập thất bại"
-                "moved" -> "Đã chuyển nhóm"
+                "saved" -> "Đã lưu nội dung"
+                "duplicate" -> "Nội dung đã tồn tại"
+                "failed" -> "Lưu nội dung thất bại"
+                "moved" -> "Đã chuyển thư mục"
                 "deleted" -> "Đã đưa vào thùng rác"
                 "restored" -> "Đã khôi phục"
                 "imported" -> "Đã nhập"
@@ -859,7 +859,7 @@ class MainActivity : Activity() {
             val ids = mutableListOf("all", Store.UNCATEGORIZED_ID)
             ids.addAll(groups.map { it.id })
             AlertDialog.Builder(this@MainActivity)
-                .setTitle("Lọc danh sách theo nhóm")
+                .setTitle("Lọc nội dung theo thư mục")
                 .setItems(labels.toTypedArray()) { _, which ->
                     selectedGroup = ids[which]; refreshList()
                 }.show()
@@ -903,7 +903,7 @@ class MainActivity : Activity() {
                 val selectedEntries = all.filter { it.id in selectedIds }
                 val allFavorite = selectedEntries.isNotEmpty() && selectedEntries.all { it.favorite }
                 val actionRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                actionRow1.addView(actionButton("Chuyển nhóm") { moveSelected() }, weightParams())
+                actionRow1.addView(actionButton("Chuyển thư mục") { moveSelected() }, weightParams())
                 actionRow1.addView(actionButton("Sao chép") { copySelected() }, weightParams())
                 selectionBar.addView(actionRow1)
                 val actionRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -1073,7 +1073,7 @@ class MainActivity : Activity() {
             "Hoàn tác",
             "Làm lại",
             "Nhập / Xuất dữ liệu",
-            "Cài đặt bóng và nhóm nhận",
+            "Cài đặt bong bóng & nơi lưu",
             "Hướng dẫn sử dụng"
         )
         AlertDialog.Builder(this).setTitle("☰ Tác vụ")
@@ -1201,8 +1201,8 @@ class MainActivity : Activity() {
 
     private fun showEntryActions(entry: IcbName) {
         val options = arrayOf(
-            "Sao chép tên",
-            "Chuyển sang nhóm khác",
+            "Sao chép nội dung",
+            "Chuyển thư mục",
             "Thêm / sửa ghi chú",
             if (entry.favorite) "Bỏ yêu thích" else "Đánh dấu yêu thích",
             "Chọn để thao tác hàng loạt",
@@ -1214,14 +1214,14 @@ class MainActivity : Activity() {
                     0 -> {
                         val clip = android.content.ClipData.newPlainText("ICB name", entry.value)
                         (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clip)
-                        toast("Đã sao chép tên.")
+                        toast("Đã sao chép nội dung.")
                     }
                     1 -> {
                         val groups = Store.getGroups(this)
-                        AlertDialog.Builder(this).setTitle("Chọn nhóm nhận")
+                        AlertDialog.Builder(this).setTitle("Chọn thư mục nhận")
                             .setItems(groups.map { it.name }.toTypedArray()) { _, index ->
                                 Store.moveNames(this, setOf(entry.id), groups[index].id)
-                                toast("Đã chuyển nhóm.")
+                                toast("Đã chuyển thư mục.")
                                 refreshList()
                             }.show()
                     }
@@ -1241,14 +1241,14 @@ class MainActivity : Activity() {
 
     private fun renderGuide() {
         val lessons = listOf(
-            Pair("01 • Làm quen với bóng ICB", "CHẠM MỘT LẦN: ICB lưu nội dung clipboard hiện tại (tên, số điện thoại, địa chỉ, liên kết hoặc văn bản). Clipboard trống thì chỉ báo đèn.\nCHẠM HAI LẦN: mở bảng tác vụ nhanh.\nNHẤN GIỮ + KÉO: di chuyển bong bóng. Nhấn giữ đứng yên không mở ứng dụng. Muốn vào ứng dụng chính, nhấn nút Mở ứng dụng chính trong bảng tác vụ."),
+            Pair("01 • Làm quen với bóng ICB", "CHẠM MỘT LẦN: ICB lưu nội dung clipboard hiện tại (văn bản, số điện thoại, địa chỉ, liên kết, mã hoặc thông tin khác). Clipboard trống thì chỉ báo đèn.\nCHẠM HAI LẦN: mở bảng tác vụ nhanh.\nNHẤN GIỮ + KÉO: di chuyển bong bóng. Nhấn giữ đứng yên không mở ứng dụng. Muốn vào ứng dụng chính, nhấn nút Mở ứng dụng chính trong bảng tác vụ."),
             Pair("02 • Lưu nội dung từ mọi ứng dụng", "1. Mở bất kỳ ứng dụng nào có nội dung cần lưu.\n2. Sao chép văn bản, số điện thoại, địa chỉ, mã, đường dẫn hoặc thông tin khác.\n3. Chạm bóng ICB một lần.\n4. Quan sát phản hồi trạng thái.\n5. Mở ICB để xem nội dung vừa lưu và nơi lưu đã chọn.\nNếu Android hạn chế quyền đọc clipboard trong ngữ cảnh hiện tại, ICB chỉ báo không thể truy cập; không mở màn hình nhập, không gọi bàn phím và không giả vờ đã lưu."),
             Pair("03 • Thư mục và nơi lưu mặc định", "ICB không tạo sẵn thư mục chuyên biệt. Vào ☰ > Thư mục của tôi để tự tạo thư mục, đổi tên, chọn icon/logo và màu đại diện. Nội dung mới mặc định lưu vào Chưa phân nhóm; trong Cài đặt có thể chọn một thư mục làm nơi lưu. Lựa chọn được ghi nhớ đến khi bạn đổi/đặt lại hoặc chủ động tắt hoàn toàn dịch vụ ICB. Khi xóa thư mục, nội dung bên trong được chuyển về Chưa phân nhóm, không bị xóa."),
-            Pair("04 • Xem và thao tác với một tên", "Chạm vào một dòng tên để mở các thao tác: Sao chép tên, Chuyển thư mục, Thêm/sửa ghi chú, Yêu thích, Chọn hàng loạt hoặc chuyển vào thùng rác. Chạm dòng không tự sao chép nữa, nhờ vậy bạn không vô tình thay clipboard khi đang quản lý."),
-            Pair("05 • Chọn nhiều tên", "Có thể bấm Chọn nhiều hoặc nhấn giữ trực tiếp một tên để bật chế độ chọn; tên vừa nhấn giữ sẽ tự được tích. Khi chọn nhiều, thanh thao tác cố định ở cuối màn hình nên vẫn dùng được khi cuộn danh sách dài. Chạm các dòng để thêm/bỏ chọn hoặc dùng Chọn tất cả. Sau khi Thêm/Bỏ yêu thích, chế độ chọn tự kết thúc và checkbox tự ẩn. Bấm Bỏ chọn để thoát thủ công. Bộ lọc nhóm và tìm kiếm giúp thu hẹp danh sách trước khi chọn."),
-            Pair("06 • Tìm kiếm và sắp xếp", "Gõ một phần tên vào ô tìm kiếm. Dùng bộ lọc thư mục để chỉ xem một nhóm. Nút Yêu thích lọc các tên đã đánh dấu. Sắp xếp cho phép A–Z, mới thêm trước hoặc cũ thêm trước. Có thể nhấn giữ một dòng rồi thả lên dòng khác để đổi thứ tự."),
+            Pair("04 • Xem và thao tác với một tên", "Chạm vào một dòng nội dung để mở các thao tác: Sao chép nội dung, Chuyển thư mục, Thêm/sửa ghi chú, Yêu thích, Chọn hàng loạt hoặc chuyển vào thùng rác. Chạm dòng không tự sao chép nữa, nhờ vậy bạn không vô tình thay clipboard khi đang quản lý."),
+            Pair("05 • Chọn nhiều nội dung", "Có thể bấm Chọn nhiều hoặc nhấn giữ trực tiếp một mục nội dung để bật chế độ chọn; mục vừa nhấn giữ sẽ tự được tích. Khi chọn nhiều, thanh thao tác cố định ở cuối màn hình nên vẫn dùng được khi cuộn danh sách dài. Chạm các dòng để thêm/bỏ chọn hoặc dùng Chọn tất cả. Sau khi Thêm/Bỏ yêu thích, chế độ chọn tự kết thúc và checkbox tự ẩn. Bấm Bỏ chọn để thoát thủ công. Bộ lọc nhóm và tìm kiếm giúp thu hẹp danh sách trước khi chọn."),
+            Pair("06 • Tìm kiếm và sắp xếp", "Gõ một phần tên vào ô tìm kiếm. Dùng bộ lọc thư mục để chỉ xem một nhóm. Nút Yêu thích lọc các nội dung đã đánh dấu. Sắp xếp cho phép A–Z, mới thêm trước hoặc cũ thêm trước. Có thể nhấn giữ một dòng rồi thả lên dòng khác để đổi thứ tự."),
             Pair("07 • Lịch sử, thùng rác, hoàn tác", "Lịch sử có thể tìm kiếm, chọn nhiều bản ghi, sao chép tên, mở tên trong danh sách hoặc khôi phục nếu tên đang ở thùng rác. Xóa nhật ký không xóa danh sách chính. Thùng rác có Chọn tất cả, Bỏ chọn, khôi phục và xóa vĩnh viễn. Hoàn tác/Làm lại nằm trong menu ☰ và hỗ trợ nhiều bước."),
-            Pair("08 • Nhập và xuất TXT, Excel, JSON", "Vào ☰ > Nhập / Xuất dữ liệu. TXT phù hợp danh sách nội dung mỗi dòng; Excel lưu bảng Nội dung, Nhóm, Ghi chú, Yêu thích; JSON sao lưu đầy đủ cấu trúc ứng dụng. Khi nhập TXT/Excel, ICB xem trước, cho chọn từng mục hoặc chọn tất cả, phát hiện tên trùng và cho phép Gộp hoặc Thay thế. Tệp lỗi hoặc thao tác Hủy không được làm thay đổi dữ liệu hiện tại."),
+            Pair("08 • Nhập và xuất TXT, Excel, JSON", "Vào ☰ > Nhập / Xuất dữ liệu. TXT phù hợp danh sách nội dung mỗi dòng; Excel lưu bảng Nội dung, Nhóm, Ghi chú, Yêu thích; JSON sao lưu đầy đủ cấu trúc ứng dụng. Khi nhập TXT/Excel, ICB xem trước, cho chọn từng mục hoặc chọn tất cả, phát hiện nội dung trùng và cho phép Gộp hoặc Thay thế. Tệp lỗi hoặc thao tác Hủy không được làm thay đổi dữ liệu hiện tại."),
             Pair("09 • Sao lưu và khôi phục", "ICB tự tạo điểm sao lưu trước thay đổi dữ liệu quan trọng và giữ tối đa 10 điểm gần nhất. Bạn cũng có thể xuất JSON thủ công. Khi khôi phục, hãy đọc kỹ cảnh báo vì dữ liệu hiện tại sẽ được thay bằng bản sao đã chọn; trạng thái hiện tại được sao lưu trước khi khôi phục."),
             Pair("10 • Cài đặt bóng và xử lý lỗi", "Trong Cài đặt, điều chỉnh kích thước, độ trong suốt, khóa vị trí và nơi lưu nội dung mới. Nếu không thấy bóng, kiểm tra quyền Hiển thị trên ứng dụng khác và bật dịch vụ. Nếu tên không xuất hiện, kiểm tra bộ lọc thư mục, ô tìm kiếm, thẻ Mới thu thập và lịch sử. Android 10 trở lên có thể hạn chế đọc clipboard; ICB không thể đọc toàn bộ lịch sử clipboard của bàn phím."),
             Pair("11 • Bảo toàn nội dung", "ICB giữ nguyên văn bản được sao chép, gồm chữ hoa/thường, Unicode, ký hiệu, số, URL và khoảng trắng ở đầu/cuối. Không tự ý chuẩn hóa hoặc sửa nội dung. Khi cập nhật APK, không gỡ ứng dụng và không xóa dữ liệu."),
@@ -1259,8 +1259,8 @@ class MainActivity : Activity() {
             Pair("16 • Tự thu gọn, làm mờ và tự ẩn", "Ba bộ đếm độc lập: tự thu gọn chỉ đổi bubble sang dạng nhỏ; tự làm mờ giảm độ rõ nhưng bubble vẫn chạm được; tự ẩn giấu bubble và giữ tay nắm gọi lại. Có thể bật/tắt từng chức năng, đặt thời gian riêng hoặc chọn Không giới hạn. Chạm hoặc kéo bubble sẽ hủy bộ đếm đang chờ và khôi phục độ rõ hoạt động. Chạm tay nắm sẽ hiện lại bubble với độ rõ hoạt động đã cài."),
             Pair("17 • Tốc độ thao tác và phản hồi", "ICB dùng cửa sổ nhận diện chạm đôi để phân biệt chạm đơn với mở Quick Panel, vì vậy chạm đơn có thể có một khoảng chờ ngắn trước khi đọc clipboard. Mặc định 220 ms; vào ☰ > Cài đặt bong bóng & nơi lưu > Tốc độ phản hồi cử chỉ để chọn 150–400 ms. Khuyến nghị 220 ms; chọn 180–200 ms nếu ưu tiên nhanh, hoặc 250–320 ms nếu hay chạm nhầm mở Quick Panel. Nếu thấy thao tác chậm, kiểm tra chế độ tiết kiệm pin, quyền hiển thị nổi và tình trạng ứng dụng đang dùng. ICB không nên chặn thao tác trong lúc thông báo hiện; trạng thái bật/tắt được cập nhật theo xác nhận dịch vụ. Nếu Android chặn clipboard khi ứng dụng khác đang giữ focus, phản hồi đúng là Không thể truy cập, không phải đã lưu."),
             Pair("18 • Cá nhân hóa và hồ sơ", "Các thiết lập bubble, Quick Panel, màu sắc, độ rõ, thời gian tự động và tay nắm được lưu riêng. Hồ sơ Cơ bản/Tập trung/Ban đêm là cấu hình gợi ý, không khóa các mục khác; bạn có thể chỉnh tiếp và lưu hồ sơ cá nhân. Chế độ vị trí tay nắm gồm Tự theo bubble, Cạnh trái và Cạnh phải. Hãy kiểm tra lại các thiết lập sau khi đổi hồ sơ vì hồ sơ sẽ áp dụng các giá trị đã lưu."),
-            Pair("19 • Xử lý nhanh khi có lỗi", "Bubble không xuất hiện: kiểm tra quyền overlay và trạng thái dịch vụ. Quick Panel bị mất: chạm đôi bubble để mở lại. Không lưu được tên: xem màu LED và lịch sử để phân biệt clipboard trống, Android không cho truy cập, tên trùng hoặc lỗi lưu. Không thấy tay nắm: xác nhận đang Ẩn, không phải Tắt hẳn. Nếu ứng dụng đang dùng bị tải lại khi mở ứng dụng chính, đó là hành vi quản lý bộ nhớ của thiết bị/game; hãy ưu tiên thao tác trong Quick Panel không focus."),
-            Pair("20 • Kiểu phản hồi thao tác", "Vào Cài đặt bong bóng & nơi lưu > Phản hồi thao tác để chọn Đèn LED + thông báo chữ, Chỉ đèn LED, Chỉ thông báo chữ hoặc Tắt phản hồi. Thông báo chữ dùng Toast ngắn, không phải hộp thoại chặn thao tác; bạn có thể tiếp tục chạm ngay. Phản hồi khi thu thập cho biết đã lưu, tên trùng, clipboard trống hay Android không cho phép truy cập. Nếu game vẫn giữ focus, Android 10 trở lên có thể chặn ICB đọc clipboard; bật thông báo chữ chỉ giúp giải thích trạng thái, không vượt qua giới hạn hệ điều hành."),
+            Pair("19 • Xử lý nhanh khi có lỗi", "Bubble không xuất hiện: kiểm tra quyền overlay và trạng thái dịch vụ. Quick Panel bị mất: chạm đôi bubble để mở lại. Không lưu được tên: xem màu LED và lịch sử để phân biệt clipboard trống, Android không cho truy cập, nội dung trùng hoặc lỗi lưu. Không thấy tay nắm: xác nhận đang Ẩn, không phải Tắt hẳn. Nếu ứng dụng đang dùng bị tải lại khi mở ứng dụng chính, đó là hành vi quản lý bộ nhớ của thiết bị hoặc ứng dụng đang dùng; hãy ưu tiên thao tác trong Quick Panel không focus."),
+            Pair("20 • Kiểu phản hồi thao tác", "Vào Cài đặt bong bóng & nơi lưu > Phản hồi thao tác để chọn Đèn LED + thông báo chữ, Chỉ đèn LED, Chỉ thông báo chữ hoặc Tắt phản hồi. Thông báo chữ dùng Toast ngắn, không phải hộp thoại chặn thao tác; bạn có thể tiếp tục chạm ngay. Phản hồi khi thu thập cho biết đã lưu, nội dung trùng, clipboard trống hay Android không cho phép truy cập. Nếu ứng dụng khác vẫn giữ focus, Android 10 trở lên có thể chặn ICB đọc clipboard; bật thông báo chữ chỉ giúp giải thích trạng thái, không vượt qua giới hạn hệ điều hành."),
             Pair("21 • Đèn LED: ý nghĩa từng màu và cách đọc", "Đèn LED là chấm nhỏ ở góc trên bên phải bong bóng; màu LED độc lập với màu nền bong bóng. XANH LÁ: ICB đã đọc được nội dung và lưu tên thành công. VÀNG / HỔ PHÁCH: tên đã có trong danh sách nên ICB bỏ qua bản trùng khi tùy chọn cho phép trùng đang tắt. ĐỎ: ICB không lưu được dữ liệu dù đã thử xử lý. XANH DƯƠNG SÁNG: không thể xác nhận quyền truy cập clipboard; Android hoặc hệ thống chưa trả nội dung nên ICB không báo đã lưu. XANH DƯƠNG ĐẬM: trạng thái chờ/nhàn, cũng là màu trở về sau khi đèn báo kết quả. LƯU Ý: clipboard rỗng hiện dùng cùng màu xanh dương đậm với trạng thái chờ, vì vậy chỉ nhìn LED sẽ không phân biệt được hai trường hợp; hãy bật thông báo chữ hoặc xem Lịch sử để biết chính xác. Màu kết quả chỉ hiển thị khoảng 1,1 giây rồi trở về xanh dương đậm. Nếu LED bị tắt trong cài đặt, đèn sẽ ẩn nhưng thông báo chữ vẫn có thể hoạt động."),
             Pair("22 • Phong cách giao diện và cá nhân hóa", "Vào ☰ > Cài đặt > Giao diện & cá nhân hóa. Chọn Minimal (tối giản), Premium (sang trọng), Futuristic (công nghệ) hoặc Hybrid (kết hợp). Trong cửa sổ chọn phong cách, chạm từng lựa chọn để xem trước màu nền, viền và màu nhấn; chỉ nhấn Áp dụng khi đã chọn xong. Bạn có thể chọn màu nhấn có sẵn hoặc nhập mã HEX. Chủ đề Sáng/Tối/Theo hệ thống độc lập với phong cách. Mức chuyển động gồm Tắt, Nhẹ và Đầy đủ; ICB vẫn tôn trọng thiết lập giảm hoạt ảnh của Android. Đổi phong cách chỉ thay lớp trình bày, không thay đổi thao tác một chạm, hai chạm hoặc nhấn giữ-kéo."),
             Pair("23 • Checkbox: áp dụng hoặc hủy thay đổi", "Các checkbox trong Cài đặt bóng là bản nháp cho đến khi nhấn Áp dụng cài đặt bong bóng. Chuyển qua làm mới nội dung hoặc tái tạo màn hình khi vẫn ở Settings sẽ giữ bản nháp. Nếu nhấn Trang chính hoặc Quay lại để rời Settings mà chưa áp dụng, ICB hủy các lựa chọn tạm thời; lần mở Settings tiếp theo sẽ hiển thị lại trạng thái đã lưu gần nhất. Chỉ nút Áp dụng mới ghi những checkbox đó vào cài đặt chính thức."),
@@ -1453,7 +1453,7 @@ class MainActivity : Activity() {
             .setPositiveButton("Thêm") { _, _ ->
                 val lines = input.text.toString().split(Regex("\\r?\n"))
                 val count = Store.addNames(this, lines)
-                toast("Đã thêm $count tên mới.")
+                toast("Đã thêm $count nội dung mới.")
                 refreshList()
             }.show()
     }
@@ -1465,7 +1465,7 @@ class MainActivity : Activity() {
             .setItems(groups.map { it.name }.toTypedArray()) { _, which ->
                 val ok = Store.moveNames(this, selectedIds, groups[which].id)
                 selectedIds.clear(); selectionMode = false
-                toast(if (ok) "Đã chuyển nhóm." else "Không có thay đổi.")
+                toast(if (ok) "Đã chuyển thư mục." else "Không có thay đổi.")
                 refreshList()
             }.show()
     }
@@ -1652,7 +1652,7 @@ class MainActivity : Activity() {
             refreshList()
         }, weightParams())
         toolbarRow.addView(actionButton(if (historyFilter == "all") "Lọc loại" else "Đang lọc") {
-            val labels = arrayOf("Tất cả hoạt động", "Thu thập", "Tên trùng", "Chuyển nhóm", "Đã xóa", "Khôi phục", "Đã nhập", "Yêu thích", "Ghi chú")
+            val labels = arrayOf("Tất cả hoạt động", "Thu thập", "Nội dung trùng", "Chuyển thư mục", "Đã xóa", "Khôi phục", "Đã nhập", "Yêu thích", "Ghi chú")
             val values = arrayOf("all", "saved", "duplicate", "moved", "deleted", "restored", "imported", "favorited", "note_updated")
             AlertDialog.Builder(this).setTitle("Lọc lịch sử")
                 .setItems(labels) { _, which -> historyFilter = values[which]; refreshList() }.show()
@@ -1674,7 +1674,7 @@ class MainActivity : Activity() {
             val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             val actionRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             actionRow1.addView(actionButton("Sao chép") { copySelectedHistory() }, weightParams())
-            actionRow1.addView(actionButton("Chuyển nhóm") { moveSelectedHistory() }, weightParams())
+            actionRow1.addView(actionButton("Chuyển thư mục") { moveSelectedHistory() }, weightParams())
             actions.addView(actionRow1)
             val actionRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             actionRow2.addView(actionButton("Khôi phục") { restoreSelectedHistory() }, weightParams())
@@ -1704,10 +1704,10 @@ class MainActivity : Activity() {
                 })
             }
             val label = when (item.result) {
-                "saved" -> "Đã thu thập"
-                "duplicate" -> "Tên trùng"
-                "failed" -> "Thu thập thất bại"
-                "moved" -> "Đã chuyển nhóm"
+                "saved" -> "Đã lưu nội dung"
+                "duplicate" -> "Nội dung trùng"
+                "failed" -> "Lưu nội dung thất bại"
+                "moved" -> "Đã chuyển thư mục"
                 "deleted" -> "Đã đưa vào thùng rác"
                 "restored" -> "Đã khôi phục"
                 "imported" -> "Đã nhập"
@@ -1786,7 +1786,7 @@ class MainActivity : Activity() {
         val value = item.value
         val entry = Store.getEntries(this).firstOrNull { it.value == value }
         val trashEntry = Store.getTrash(this).firstOrNull { it.value == value }
-        val options = mutableListOf("Sao chép tên")
+        val options = mutableListOf("Sao chép nội dung")
         if (entry != null) {
             options.add("Mở trong danh sách")
             options.add("Mở thao tác tên")
@@ -1795,10 +1795,10 @@ class MainActivity : Activity() {
         options.add("Chọn bản ghi để thao tác")
         AlertDialog.Builder(this).setTitle(value).setItems(options.toTypedArray()) { _, which ->
             when (options[which]) {
-                "Sao chép tên" -> {
+                "Sao chép nội dung" -> {
                     val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ICB", value))
-                    toast("Đã sao chép tên.")
+                    toast("Đã sao chép nội dung.")
                 }
                 "Mở trong danh sách" -> {
                     showPage(PAGE_LIST)
@@ -2322,8 +2322,8 @@ class MainActivity : Activity() {
         info("Tự làm mờ, tự ẩn và tự thu gọn hoạt động độc lập. Chạm/kéo bubble sẽ khôi phục độ hiển thị hoạt động.")
         
         section("HỒ SƠ SỬ DỤNG NHANH")
-        listContainer.addView(actionButton("Áp dụng hồ sơ: Chơi game / Quản lý / Ban đêm") {
-            val labels = arrayOf("Chơi game – gọn, trong suốt", "Quản lý – dễ nhìn, thao tác", "Ban đêm – tối, dịu mắt")
+        listContainer.addView(actionButton("Áp dụng hồ sơ: Tập trung / Quản lý / Ban đêm") {
+            val labels = arrayOf("Tập trung – gọn, trong suốt", "Quản lý – dễ nhìn, thao tác", "Ban đêm – tối, dịu mắt")
             AlertDialog.Builder(this).setTitle("Chọn hồ sơ")
                 .setItems(labels) { _, which ->
                     val bubbleEdit = settings.edit()
@@ -2433,7 +2433,7 @@ class MainActivity : Activity() {
         }
         listContainer.addView(haptic)
 
-        section("THAO TÁC & NHÓM NHẬN")
+        section("THAO TÁC & NƠI LƯU")
         val defaultGroupName = Store.getDefaultCaptureGroupName(this)
         listContainer.addView(actionButton("Nơi lưu nội dung mới: " + defaultGroupName) {
             val groups = Store.getGroups(this)
@@ -2938,7 +2938,7 @@ class MainActivity : Activity() {
         val seenJsonNames = mutableSetOf<String>()
         val jsonDuplicateCount = names.count { it in existingJsonNames || !seenJsonNames.add(it) }
         previewBox.addView(TextView(this).apply {
-            text = "Tệp có ${names.size} tên • $jsonDuplicateCount tên trùng. Bỏ chọn mục không muốn nhập."
+            text = "Tệp có ${names.size} tên • $jsonDuplicateCount nội dung trùng. Bỏ chọn mục không muốn nhập."
             textSize = 14f
         })
         var syncingChecks = false
