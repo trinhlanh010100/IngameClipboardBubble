@@ -278,27 +278,6 @@ class MainActivity : Activity() {
         }
     }
 
-    @Deprecated("Deprecated by Android; retained for document picker compatibility")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_GROUP_LOGO) {
-            val groupId = pendingLogoGroupId
-            pendingLogoGroupId = null
-            if (resultCode == RESULT_OK && groupId != null) {
-                val uri = data?.data
-                if (uri != null) {
-                    try {
-                        contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        Store.updateGroupAppearance(this, groupId, logoUri = uri.toString())
-                        toast("Đã cập nhật logo thư mục.")
-                    } catch (_: Exception) {
-                        toast("Không thể lưu quyền truy cập ảnh này.")
-                    }
-                    refreshList()
-                }
-            }
-        }
-    }
 
     override fun onStart() {
         super.onStart()
@@ -2766,6 +2745,24 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android API, kept for compatibility with minSdk 26")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_GROUP_LOGO) {
+            val groupId = pendingLogoGroupId
+            pendingLogoGroupId = null
+            if (resultCode == RESULT_OK && groupId != null) {
+                val logoUri = data?.data
+                if (logoUri != null) {
+                    try {
+                        contentResolver.takePersistableUriPermission(logoUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        Store.updateGroupAppearance(this, groupId, logoUri = logoUri.toString())
+                        toast("Đã cập nhật logo thư mục.")
+                    } catch (_: Exception) {
+                        toast("Không thể lưu quyền truy cập ảnh này.")
+                    }
+                    refreshList()
+                }
+            }
+            return
+        }
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         when (requestCode) {
