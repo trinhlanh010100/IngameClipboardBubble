@@ -48,6 +48,8 @@ class MainActivity : Activity() {
     private lateinit var statusDetails: LinearLayout
     private var statusExpanded = false
     private var activePage = PAGE_DASHBOARD
+    // Unsaved checkbox edits survive refreshList() and Activity recreation.
+    private var bubbleSettingsDraft: MutableMap<String, Boolean>? = null
     private val pageStack = java.util.ArrayDeque<String>()
     private var selectedIds = linkedSetOf<String>()
     private val selectedRecentIds = linkedSetOf<String>()
@@ -139,6 +141,14 @@ class MainActivity : Activity() {
             favoriteOnly = state.getBoolean(STATE_FAVORITE_ONLY, false)
             statusExpanded = state.getBoolean(STATE_STATUS_EXPANDED, false)
             historyFilter = state.getString(STATE_HISTORY_FILTER, "all") ?: "all"
+            state.getString(STATE_BUBBLE_SETTINGS_DRAFT, null)?.let { encoded ->
+                try {
+                    val json = JSONObject(encoded)
+                    bubbleSettingsDraft = mutableMapOf<String, Boolean>().apply {
+                        json.keys().forEach { key -> put(key, json.optBoolean(key)) }
+                    }
+                } catch (_: Exception) { bubbleSettingsDraft = null }
+            }
         }
         buildScreen()
         searchBox.visibility = if (activePage == PAGE_LIST || activePage == PAGE_GUIDE || activePage == PAGE_HISTORY) View.VISIBLE else View.GONE
@@ -169,6 +179,11 @@ class MainActivity : Activity() {
         outState.putString(STATE_HISTORY_FILTER, historyFilter)
         if (::searchBox.isInitialized) outState.putString(STATE_SEARCH_TEXT, searchBox.text.toString())
         if (::listScroll.isInitialized) outState.putInt(STATE_LIST_SCROLL, listScroll.scrollY)
+        bubbleSettingsDraft?.let { draft ->
+            outState.putString(STATE_BUBBLE_SETTINGS_DRAFT, JSONObject().apply {
+                draft.forEach { (key, value) -> put(key, value) }
+            }.toString())
+        }
         super.onSaveInstanceState(outState)
     }
 
@@ -942,10 +957,13 @@ class MainActivity : Activity() {
         addStatusIndicator("Quyền hiển thị trên ứng dụng khác",
             if (overlayGranted) "Đã cấp quyền" else "Chưa cấp quyền",
             if (overlayGranted) themeColor(0xFF22C55E.toInt()) else themeColor(0xFFEF4444.toInt()))
-        addStatusIndicator("Quyền thông báo",
+        addStatusIndicator("Quyền thông báo của ICB",
             if (Build.VERSION.SDK_INT < 33) "Không yêu cầu trên phiên bản Android này"
             else if (notificationGranted) "Đã cấp quyền" else "Chưa cấp quyền (không bắt buộc để đọc clipboard)",
             if (notificationGranted) themeColor(0xFF22C55E.toInt()) else themeColor(0xFFF4B740.toInt()))
+        addStatusIndicator("Thông báo bảo mật khi truy cập clipboard",
+            "Do Android / nhà sản xuất quản lý; ICB không thể xác minh trạng thái bằng API chung.",
+            themeColor(0xFFF4B740.toInt()))
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(actionButton(if (overlayGranted) "Quản lý quyền nổi" else "Cấp quyền nổi") {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
@@ -963,10 +981,13 @@ class MainActivity : Activity() {
         actions.addView(toggleButton, weightParams())
         statusDetails.addView(actions)
         if (Build.VERSION.SDK_INT >= 33) {
-            statusDetails.addView(actionButton("Quản lý quyền thông báo") {
+            statusDetails.addView(actionButton("Quản lý quyền thông báo của ICB") {
                 openNotificationSettings()
             })
         }
+        statusDetails.addView(actionButton("Cài đặt quyền riêng tư Android (clipboard)") {
+            showClipboardPrivacySettingsInfo()
+        })
     }
 
     private fun showFirstRunGuide() {
@@ -1526,6 +1547,16 @@ class MainActivity : Activity() {
     private fun renderBubbleSettings() {
         val settings = getSharedPreferences(BubbleService.BUBBLE_PREFS, MODE_PRIVATE)
         val visual = getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE)
+        val draft = bubbleSettingsDraft ?: mutableMapOf(
+            BubbleService.KEY_LED_ENABLED to settings.getBoolean(BubbleService.KEY_LED_ENABLED, true),
+            BubbleService.KEY_QUICK_PANEL_AUTO_HIDE to settings.getBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, false),
+            BubbleService.KEY_AUTO_DIM_ENABLED to settings.getBoolean(BubbleService.KEY_AUTO_DIM_ENABLED, false),
+            BubbleService.KEY_AUTO_HIDE_BUBBLE_ENABLED to settings.getBoolean(BubbleService.KEY_AUTO_HIDE_BUBBLE_ENABLED, false),
+            BubbleService.KEY_BUBBLE_LOCKED to settings.getBoolean(BubbleService.KEY_BUBBLE_LOCKED, false),
+            BubbleService.KEY_TOUCH_GUARD to settings.getBoolean(BubbleService.KEY_TOUCH_GUARD, false),
+            BubbleService.KEY_ONE_HAND to settings.getBoolean(BubbleService.KEY_ONE_HAND, false),
+            BubbleService.KEY_BUBBLE_HAPTIC to settings.getBoolean(BubbleService.KEY_BUBBLE_HAPTIC, false)
+        ).also { bubbleSettingsDraft = it }
         val sizeValue = settings.getInt(BubbleService.KEY_BUBBLE_SIZE, 54).coerceIn(42, 80)
         val opacityValue = settings.getInt(BubbleService.KEY_BUBBLE_OPACITY, 100).coerceIn(30, 100)
         val lockedValue = settings.getBoolean(BubbleService.KEY_BUBBLE_LOCKED, false)
@@ -1685,7 +1716,8 @@ class MainActivity : Activity() {
         val ledEnabled = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()));
             text = "Hiển thị đèn LED trạng thái độc lập"
             setTextColor(themeColor(0xFF182235.toInt()))
-            isChecked = settings.getBoolean(BubbleService.KEY_LED_ENABLED, true)
+            isChecked = draft[BubbleService.KEY_LED_ENABLED] ?: settings.getBoolean(BubbleService.KEY_LED_ENABLED, true)
+            setOnCheckedChangeListener { _, checked -> draft[BubbleService.KEY_LED_ENABLED] = checked }
         }
         listContainer.addView(ledEnabled)
         info("LED nằm ở góc trên phải và độc lập với màu nền: xanh lá = lưu thành công; vàng/hổ phách = tên trùng; đỏ = lỗi lưu; xanh dương sáng = không truy cập/xác nhận được clipboard; xanh dương đậm = chờ/nhàn. Clipboard rỗng hiện cũng dùng xanh dương đậm nên cần bật thông báo chữ hoặc xem Lịch sử để phân biệt. Màu kết quả hiển thị khoảng 1,1 giây rồi trở về màu chờ.")
@@ -1713,7 +1745,8 @@ class MainActivity : Activity() {
             text = "Tự ẩn Quick Panel khi không thao tác"
             setTextColor(themeColor(0xFF182235.toInt()))
             buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()))
-            isChecked = settings.getBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, false)
+            isChecked = draft[BubbleService.KEY_QUICK_PANEL_AUTO_HIDE] ?: settings.getBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, false)
+            setOnCheckedChangeListener { _, checked -> draft[BubbleService.KEY_QUICK_PANEL_AUTO_HIDE] = checked }
         }
         listContainer.addView(quickPanelAutoHide)
         listContainer.addView(actionButton("Thời gian tự ẩn Quick Panel: " + formatDuration(settings.getInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, 30))) {
@@ -1743,7 +1776,8 @@ class MainActivity : Activity() {
         val autoDim = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()));
             text = "Tự làm mờ bóng sau một khoảng không thao tác"
             setTextColor(themeColor(0xFF182235.toInt()))
-            isChecked = settings.getBoolean(BubbleService.KEY_AUTO_DIM_ENABLED, false)
+            isChecked = draft[BubbleService.KEY_AUTO_DIM_ENABLED] ?: settings.getBoolean(BubbleService.KEY_AUTO_DIM_ENABLED, false)
+            setOnCheckedChangeListener { _, checked -> draft[BubbleService.KEY_AUTO_DIM_ENABLED] = checked }
         }
         listContainer.addView(autoDim)
         listContainer.addView(actionButton("Thời gian làm mờ: " + formatDuration(settings.getInt(BubbleService.KEY_AUTO_DIM_SECONDS, 30))) {
@@ -1756,7 +1790,8 @@ class MainActivity : Activity() {
         val autoHide = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()));
             text = "Tự ẩn bubble, giữ tay nắm gọi lại sau một khoảng không thao tác"
             setTextColor(themeColor(0xFF182235.toInt()))
-            isChecked = settings.getBoolean(BubbleService.KEY_AUTO_HIDE_BUBBLE_ENABLED, false)
+            isChecked = draft[BubbleService.KEY_AUTO_HIDE_BUBBLE_ENABLED] ?: settings.getBoolean(BubbleService.KEY_AUTO_HIDE_BUBBLE_ENABLED, false)
+            setOnCheckedChangeListener { _, checked -> draft[BubbleService.KEY_AUTO_HIDE_BUBBLE_ENABLED] = checked }
         }
         listContainer.addView(autoHide)
         listContainer.addView(actionButton("Thời gian tự ẩn: " + formatDuration(settings.getInt(BubbleService.KEY_AUTO_HIDE_BUBBLE_SECONDS, 300))) {
@@ -1920,6 +1955,7 @@ class MainActivity : Activity() {
                     }
                     bubbleEdit.apply()
                     visualEdit.apply()
+                    bubbleSettingsDraft = null
                     sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
                     recreate()
                 }.show()
@@ -1961,25 +1997,29 @@ class MainActivity : Activity() {
         val locked = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()));
             text = "Khóa vị trí (không cho kéo bong bóng)"
             setTextColor(themeColor(0xFF182235.toInt()))
-            isChecked = lockedValue
+            isChecked = draft[BubbleService.KEY_BUBBLE_LOCKED] ?: lockedValue
+            setOnCheckedChangeListener { _, checked -> draft[BubbleService.KEY_BUBBLE_LOCKED] = checked }
         }
         listContainer.addView(locked)
         val touchGuard = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()));
             text = "Chống chạm nhầm (bỏ qua chạm quá nhanh)"
             setTextColor(themeColor(0xFF182235.toInt()))
-            isChecked = settings.getBoolean(BubbleService.KEY_TOUCH_GUARD, false)
+            isChecked = draft[BubbleService.KEY_TOUCH_GUARD] ?: settings.getBoolean(BubbleService.KEY_TOUCH_GUARD, false)
+            setOnCheckedChangeListener { _, checked -> draft[BubbleService.KEY_TOUCH_GUARD] = checked }
         }
         listContainer.addView(touchGuard)
         val oneHand = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()));
             text = "Ưu tiên vị trí thấp, dễ chạm bằng một tay"
             setTextColor(themeColor(0xFF182235.toInt()))
-            isChecked = settings.getBoolean(BubbleService.KEY_ONE_HAND, false)
+            isChecked = draft[BubbleService.KEY_ONE_HAND] ?: settings.getBoolean(BubbleService.KEY_ONE_HAND, false)
+            setOnCheckedChangeListener { _, checked -> draft[BubbleService.KEY_ONE_HAND] = checked }
         }
         listContainer.addView(oneHand)
         val haptic = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()));
             text = "Rung nhẹ khi chạm thu thập"
             setTextColor(themeColor(0xFF182235.toInt()))
-            isChecked = settings.getBoolean(BubbleService.KEY_BUBBLE_HAPTIC, false)
+            isChecked = draft[BubbleService.KEY_BUBBLE_HAPTIC] ?: settings.getBoolean(BubbleService.KEY_BUBBLE_HAPTIC, false)
+            setOnCheckedChangeListener { _, checked -> draft[BubbleService.KEY_BUBBLE_HAPTIC] = checked }
         }
         listContainer.addView(haptic)
 
@@ -2008,6 +2048,7 @@ class MainActivity : Activity() {
                 .putBoolean(BubbleService.KEY_BUBBLE_HAPTIC, haptic.isChecked)
                 .putBoolean(BubbleService.KEY_LED_ENABLED, ledEnabled.isChecked)
                 .apply()
+            bubbleSettingsDraft = null
             sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
             toast("Đã áp dụng cài đặt bong bóng.")
         })
@@ -2460,6 +2501,21 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
+    private fun showClipboardPrivacySettingsInfo() {
+        AlertDialog.Builder(this)
+            .setTitle("Thông báo bảo mật clipboard")
+            .setMessage("Thông báo này do Android hoặc nhà sản xuất thiết bị kiểm soát. Ứng dụng bên thứ ba không có quyền chung để tự bật/tắt hoặc đọc trạng thái trên mọi máy. Nút tiếp theo chỉ mở trang Quyền riêng tư chung của Android; nếu thiết bị có mục Clipboard, bạn có thể tự tìm và thay đổi tại đó. Nếu không có mục này, thiết bị không cung cấp đường dẫn công khai tương ứng.")
+            .setNegativeButton("Đóng", null)
+            .setPositiveButton("Mở cài đặt quyền riêng tư") { _, _ ->
+                try {
+                    startActivity(Intent(Settings.ACTION_PRIVACY_SETTINGS))
+                } catch (_: Exception) {
+                    try { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                    catch (_: Exception) { toast("Không mở được cài đặt hệ thống trên thiết bị này.") }
+                }
+            }.show()
+    }
+
     private fun openNotificationSettings() {
         if (Build.VERSION.SDK_INT < 33) {
             toast("Android phiên bản này không yêu cầu quyền thông báo riêng.")
@@ -2552,6 +2608,7 @@ class MainActivity : Activity() {
         private const val STATE_HISTORY_FILTER = "icb_state_history_filter"
         private const val STATE_SEARCH_TEXT = "icb_state_search_text"
         private const val STATE_LIST_SCROLL = "icb_state_list_scroll"
+        private const val STATE_BUBBLE_SETTINGS_DRAFT = "icb_state_bubble_settings_draft"
         private const val PAGE_DASHBOARD = "dashboard"
     private const val PAGE_LIST = "list"
         private const val PAGE_GROUPS = "groups"

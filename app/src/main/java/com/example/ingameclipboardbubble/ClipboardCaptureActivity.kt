@@ -40,6 +40,9 @@ class ClipboardCaptureActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Keep this Activity focusable for the user-triggered clipboard read, but
+        // prevent it from becoming the target window for the foreground IME.
+        window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         window.attributes = window.attributes.apply { dimAmount = 0f }
