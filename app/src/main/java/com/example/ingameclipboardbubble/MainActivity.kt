@@ -1844,6 +1844,22 @@ class MainActivity : Activity() {
                 }.setNegativeButton("Hủy", null).show()
         })
         info("Chế độ hệ thống tự theo Android. Chuyển cảnh dùng hiệu ứng mờ nhẹ và tôn trọng cài đặt giảm hoạt ảnh của thiết bị.")
+        listContainer.addView(actionButton("↺ Khôi phục giao diện mặc định") {
+            AlertDialog.Builder(this).setMessage("Đưa phong cách, màu nhấn, chủ đề và hiệu ứng về mặc định? Các cài đặt bong bóng và dữ liệu tên không bị thay đổi.")
+                .setNegativeButton("Hủy", null)
+                .setPositiveButton("Khôi phục") { _, _ ->
+                    visual.edit().remove(KEY_UI_STYLE).remove(KEY_ACCENT_COLOR).remove(KEY_MOTION_LEVEL)
+                        .putString(BubbleService.KEY_APP_THEME, BubbleService.THEME_LIGHT).apply()
+                    recreate()
+                    if (shouldAnimate()) overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+                }.show()
+        })
+
+        section("QUYỀN RIÊNG TƯ & CLIPBOARD")
+        listContainer.addView(actionButton("🛡️ Hướng dẫn tắt thông báo quyền truy cập clipboard") {
+            showClipboardPrivacySettingsInfo()
+        })
+        info("Thông báo bảo mật do Android / nhà sản xuất quản lý, khác với quyền thông báo của ICB. Đường dẫn và khả năng tắt phụ thuộc thiết bị.")
 
         section("CHẾ ĐỘ BONG BÓNG")
         val modeNames = arrayOf("Thông minh – tự thu gọn", "Thu gọn sát cạnh", "Thủ công", "Bình thường")
