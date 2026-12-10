@@ -1848,10 +1848,11 @@ class MainActivity : Activity() {
             AlertDialog.Builder(this).setMessage("Đưa phong cách, màu nhấn, chủ đề và hiệu ứng về mặc định? Các cài đặt bong bóng và dữ liệu tên không bị thay đổi.")
                 .setNegativeButton("Hủy", null)
                 .setPositiveButton("Khôi phục") { _, _ ->
+                    val animateTransition = shouldAnimate()
                     visual.edit().remove(KEY_UI_STYLE).remove(KEY_ACCENT_COLOR).remove(KEY_MOTION_LEVEL)
                         .putString(BubbleService.KEY_APP_THEME, BubbleService.THEME_LIGHT).apply()
                     recreate()
-                    if (shouldAnimate()) overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+                    if (animateTransition) overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
                 }.show()
         })
 
