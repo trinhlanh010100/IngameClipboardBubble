@@ -62,6 +62,9 @@ class MainActivity : Activity() {
     private var favoriteOnly = false
     private var requestedBubbleRunning: Boolean? = null
     private var pendingLogoGroupId: String? = null
+    private var pendingJsonExport: String? = null
+    private var folderSelectionMode = false
+    private val selectedFolderIds = linkedSetOf<String>()
     private var bubbleToggleButton: Button? = null
     private val serviceStateHandler = Handler(Looper.getMainLooper())
     private var serviceStateTimeout: Runnable? = null
@@ -1493,10 +1496,41 @@ class MainActivity : Activity() {
         val createRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         createRow.addView(actionButton("+ Thư mục") { promptGroupName(parentId = parentId) },
             LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(5) })
-        createRow.addView(actionButton("+ Chọn nhiều") {
-            toast("Chế độ chọn nhiều thư mục sẽ được bổ sung cùng thao tác hàng loạt.")
+        createRow.addView(actionButton(if (folderSelectionMode) "Hủy chọn" else "Chọn nhiều") {
+            folderSelectionMode = !folderSelectionMode
+            selectedFolderIds.clear()
+            refreshList()
         }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(5) })
-        listContainer.addView(createRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        listContainer.addView(createRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        if (folderSelectionMode) {
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            actions.addView(actionButton("Chọn tất cả") {
+                selectedFolderIds.addAll(children.map { it.id })
+                refreshList()
+            }, weightParams())
+            actions.addView(actionButton("Xuất đã chọn") {
+                if (selectedFolderIds.isEmpty()) { toast("Hãy chọn thư mục."); return@actionButton }
+                pendingJsonExport = Store.exportSelectedJson(this, selectedFolderIds, emptySet())
+                launchExport("application/json", "ICB-folders.json", REQUEST_EXPORT)
+            }, weightParams())
+            actions.addView(actionButton("Xóa đã chọn") {
+                if (selectedFolderIds.isEmpty()) { toast("Hãy chọn thư mục."); return@actionButton }
+                AlertDialog.Builder(this).setMessage("Xóa các thư mục đã chọn cùng nhánh con? Nội dung vẫn được giữ và chuyển về Chưa phân nhóm.")
+                    .setNegativeButton("Hủy", null)
+                    .setPositiveButton("Xóa") { _, _ ->
+                        val selected = allGroups.filter { it.id in selectedFolderIds }
+                        val roots = selected.filter { group ->
+                            Store.getGroupPath(this, group.id).dropLast(1).none { it.id in selectedFolderIds }
+                        }
+                        var deleted = 0
+                        roots.forEach { if (Store.deleteGroup(this, it.id)) deleted++ }
+                        selectedFolderIds.clear(); folderSelectionMode = false
+                        toast("Đã xóa " + deleted + " nhánh thư mục.")
+                        refreshList()
+                    }.show()
+            }, weightParams())
+            listContainer.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        }
 
         if (currentFolder != null) {
             val folderCount = allGroups.count { it.parentId == currentFolder.id }
@@ -1588,9 +1622,24 @@ class MainActivity : Activity() {
                 setPadding(dp(8), dp(4), dp(4), dp(4))
                 setOnClickListener { showFolderActions(group) }
             }, LinearLayout.LayoutParams(dp(40), dp(48)))
+            if (folderSelectionMode) {
+                val check = CheckBox(this).apply {
+                    isChecked = group.id in selectedFolderIds
+                    buttonTintList = android.content.res.ColorStateList.valueOf(accentColor())
+                    setOnCheckedChangeListener { _, checked ->
+                        if (checked) selectedFolderIds.add(group.id) else selectedFolderIds.remove(group.id)
+                    }
+                }
+                card.addView(check, 0, LinearLayout.LayoutParams(dp(42), dp(48)))
+            }
             card.setOnClickListener {
-                currentFolderParentId = group.id
-                refreshList()
+                if (folderSelectionMode) {
+                    if (group.id in selectedFolderIds) selectedFolderIds.remove(group.id) else selectedFolderIds.add(group.id)
+                    refreshList()
+                } else {
+                    currentFolderParentId = group.id
+                    refreshList()
+                }
             }
             card.setOnLongClickListener {
                 showFolderActions(group)
@@ -1630,7 +1679,10 @@ class MainActivity : Activity() {
                             refreshList()
                         }.setNegativeButton("Hủy", null).show()
                 }
-                6 -> toast("Xuất riêng thư mục sẽ dùng Trung tâm nhập/xuất mới; chưa có thao tác giả thành công.")
+                6 -> {
+                    pendingJsonExport = Store.exportSelectedJson(this, setOf(group.id), emptySet())
+                    launchExport("application/json", "ICB-folder.json", REQUEST_EXPORT)
+                }
                 7 -> AlertDialog.Builder(this)
                     .setMessage("Xóa '${group.name}' cùng toàn bộ thư mục con? Nội dung bên trong sẽ được chuyển về Chưa phân nhóm và không bị xóa.")
                     .setNegativeButton("Hủy", null)
@@ -2876,7 +2928,7 @@ class MainActivity : Activity() {
     private fun exportExternalTo(uri: Uri, requestCode: Int) {
         try {
             val bytes = when (requestCode) {
-                REQUEST_EXPORT_TXT -> DataTransfer.exportTxt(Store.getEntries(this))
+                REQUEST_EXPORT_TXT -> DataTransfer.exportTxtStructured(Store.getEntries(this), Store.getGroups(this))
                 REQUEST_EXPORT_XLSX -> DataTransfer.exportXlsx(Store.getEntries(this), Store.getGroups(this))
                 REQUEST_EXPORT_HISTORY_TXT, REQUEST_EXPORT_HISTORY_XLSX -> {
                     val history = Store.getRecent(this).asReversed()
@@ -3002,10 +3054,12 @@ class MainActivity : Activity() {
 
     private fun exportTo(uri: Uri) {
         try {
+            val payload = pendingJsonExport ?: Store.exportJson(this)
             contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                it.write(Store.exportJson(this))
+                it.write(payload)
             } ?: throw IllegalStateException("Không mở được tệp đích")
-            toast("Đã xuất bản sao JSON.")
+            pendingJsonExport = null
+            toast("Đã xuất tệp JSON.")
         } catch (e: Exception) { toast("Xuất thất bại: ${e.message}") }
     }
 
