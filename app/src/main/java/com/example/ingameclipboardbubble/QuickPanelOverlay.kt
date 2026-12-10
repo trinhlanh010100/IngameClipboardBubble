@@ -193,34 +193,46 @@ class QuickPanelOverlay(
 
         val menu = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         menu.addView(TextView(context).apply {
-            text = "Chọn danh mục để mở đúng phần cần dùng · Không rời game"
+            text = "Chọn bộ lọc hoặc thư mục để mở đúng nội dung cần dùng."
             textSize = 12f
             setTextColor(secondary)
             setPadding(0, 0, 0, dp(8))
         })
         val menuActions = mutableListOf<Pair<String, Pair<String, String?>>>()
-        menuActions += "Tất cả tên" to (FILTER_ALL to null)
+        menuActions += "Tất cả nội dung" to (FILTER_ALL to null)
         menuActions += "Yêu thích" to (FILTER_FAVORITES to null)
         menuActions += "Gần đây" to (FILTER_RECENT to null)
         Store.getGroups(context).forEach { group -> menuActions += group.name to (FILTER_GROUP to group.id) }
+        val categoryGrid = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         menuActions.chunked(2).forEach { chunk ->
-            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-            chunk.forEach { (label, target) ->
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(2), 0, dp(2))
+            }
+            chunk.forEachIndexed { index, item ->
+                val (label, target) = item
                 row.addView(actionText(label) {
                     setFilter(target.first, target.second)
                     setExpanded(true)
-                }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(5) })
+                }, LinearLayout.LayoutParams(0, dp(54), 1f).apply {
+                    if (index == 0) marginEnd = dp(5) else marginStart = dp(5)
+                })
             }
-            if (chunk.size == 1) row.addView(View(context), LinearLayout.LayoutParams(0, dp(44), 1f))
-            menu.addView(row)
+            if (chunk.size == 1) row.addView(View(context), LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginStart = dp(5) })
+            categoryGrid.addView(row, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(3) })
         }
+        val categoryScroll = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            addView(categoryGrid)
+        }
+        menu.addView(categoryScroll, LinearLayout.LayoutParams(-1, dp(176)))
         menu.addView(actionText("Mở ứng dụng chính") { openMainActivity() }, LinearLayout.LayoutParams(-1, dp(42)))
         menuContainer = menu
         panel.addView(menu)
 
         val expandedBody = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         expandedBody.addView(TextView(context).apply {
-            text = "Chọn nhóm hoặc bộ lọc bên dưới. Tìm kiếm bằng bàn phím chỉ mở trong ứng dụng chính."
+            text = "Chọn thư mục hoặc bộ lọc bên dưới. Tìm kiếm bằng bàn phím chỉ mở trong ứng dụng chính."
             textSize = 12f
             setTextColor(secondary)
             setPadding(dp(2), dp(4), dp(2), dp(7))
@@ -320,7 +332,7 @@ class QuickPanelOverlay(
         target.removeAllViews()
         filterButtons.clear()
         val choices = mutableListOf<Triple<String, String, String?>>(
-            Triple("Tất cả", FILTER_ALL, null),
+            Triple("Tất cả nội dung", FILTER_ALL, null),
             Triple("Yêu thích", FILTER_FAVORITES, null),
             Triple("Gần đây", FILTER_RECENT, null)
         )
@@ -475,10 +487,13 @@ class QuickPanelOverlay(
     private fun actionText(label: String, action: () -> Unit): TextView =
         TextView(context).apply {
             text = label
-            textSize = 13f
+            textSize = 12f
             gravity = Gravity.CENTER
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            minHeight = dp(48)
             setTextColor(primary)
-            setPadding(dp(7), dp(6), dp(7), dp(6))
+            setPadding(dp(8), dp(7), dp(8), dp(7))
             background = rounded(secondarySurface, dp(10))
             isClickable = true
             isFocusable = false
