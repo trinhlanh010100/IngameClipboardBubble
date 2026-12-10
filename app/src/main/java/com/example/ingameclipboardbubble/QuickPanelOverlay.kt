@@ -1,5 +1,6 @@
 package com.example.ingameclipboardbubble
 
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -199,6 +200,20 @@ class QuickPanelOverlay(
             setTextColor(secondary)
             setPadding(0, 0, 0, dp(8))
         })
+        lateinit var destinationButton: TextView
+        destinationButton = actionText("Nơi lưu mới: " + Store.getDefaultCaptureGroupName(context)) {
+            val groups = Store.getGroups(context)
+            val labels = listOf("Chưa phân nhóm") + groups.map { it.name }
+            AlertDialog.Builder(context).setTitle("Chọn nơi lưu mặc định")
+                .setItems(labels.toTypedArray()) { _, index ->
+                    val id = if (index == 0) Store.UNCATEGORIZED_ID else groups[index - 1].id
+                    if (Store.setDefaultCaptureGroupId(context, id)) {
+                        destinationButton.text = "Nơi lưu mới: " + Store.getDefaultCaptureGroupName(context)
+                        actionFeedback("Nội dung mới sẽ lưu vào " + Store.getDefaultCaptureGroupName(context))
+                    }
+                }.show()
+        }
+        menu.addView(destinationButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
         val menuActions = mutableListOf<Pair<String, Pair<String, String?>>>()
         menuActions += "Tất cả nội dung" to (FILTER_ALL to null)
         menuActions += "Chưa phân nhóm" to (FILTER_GROUP to Store.UNCATEGORIZED_ID)
@@ -368,7 +383,7 @@ class QuickPanelOverlay(
         val target = listContainer ?: return
         val previousY = listScroll?.scrollY ?: 0
         target.removeAllViews()
-        val entries = Store.getEntries(context)
+        val entries = Store.getEntries(context).sortedByDescending { it.pinned }
         val recentValues = Store.getRecent(context).asReversed().map { it.value }.distinct()
         val filtered = when (filter) {
             FILTER_NONE -> emptyList()
@@ -394,7 +409,7 @@ class QuickPanelOverlay(
                 }
                 val nameColumn = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
                 nameColumn.addView(TextView(context).apply {
-                    text = entry.value
+                    text = (if (entry.pinned) "📌 " else "") + entry.value + if (entry.nickname.isBlank()) "" else "  (" + entry.nickname + ")"
                     textSize = 14f
                     setTextColor(primary)
                     maxLines = 1
@@ -410,7 +425,7 @@ class QuickPanelOverlay(
                     Store.toggleFavorite(context, entry.id)
                     refreshEntries()
                 })
-                row.addView(actionText("Sao chép") { copyName(entry.value) })
+                row.addView(actionText("Sao chép") { copyName(if (entry.nickname.isBlank()) entry.value else entry.value + " (" + entry.nickname + ")") })
                 target.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
             }
         }
