@@ -493,7 +493,6 @@ class QuickPanelOverlay(
             gravity = Gravity.CENTER
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
-            minHeight = dp(48)
             setTextColor(primary)
             setPadding(dp(8), dp(7), dp(8), dp(7))
             background = rounded(secondarySurface, dp(10))
