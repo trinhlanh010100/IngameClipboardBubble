@@ -1633,12 +1633,7 @@ class MainActivity : Activity() {
                     textSize = 11f; setTextColor(themeColor(0xFF667085.toInt()))
                 })
             }, LinearLayout.LayoutParams(0, -2, 1f))
-            card.addView(TextView(this).apply {
-                text = "⋮"; textSize = 25f; gravity = Gravity.CENTER
-                setTextColor(themeColor(0xFF667085.toInt()))
-                setPadding(dp(8), dp(4), dp(4), dp(4))
-                setOnClickListener { showFolderActions(group) }
-            }, LinearLayout.LayoutParams(dp(40), dp(48)))
+            // Keep folder tiles visually clean. All per-folder actions are revealed only on long press.
             if (folderSelectionMode) {
                 val check = CheckBox(this).apply {
                     isChecked = group.id in selectedFolderIds
@@ -1668,21 +1663,20 @@ class MainActivity : Activity() {
 
     private fun showFolderActions(group: IcbGroup) {
         val options = arrayOf(
-            "Mở thư mục", "Tạo thư mục con", "Đặt làm nơi lưu mặc định",
-            "Icon / màu / logo", "Đổi tên", "Di chuyển thư mục", "Xuất thư mục", "Xóa thư mục và nhánh con"
+            "Đổi tên", "Chỉnh sửa icon / logo / màu", "Tạo thư mục con",
+            "Đặt làm nơi lưu mặc định", "Di chuyển thư mục", "Xuất thư mục", "Xóa thư mục và nhánh con"
         )
-        AlertDialog.Builder(this).setTitle(group.name).setItems(options) { _, which ->
+        AlertDialog.Builder(this).setTitle("Quản lý: " + group.name).setItems(options) { _, which ->
             when (which) {
-                0 -> { currentFolderParentId = group.id; refreshList() }
-                1 -> promptGroupName(parentId = group.id)
-                2 -> {
+                0 -> promptGroupName(group.id, group.name)
+                1 -> showGroupAppearance(group)
+                2 -> promptGroupName(parentId = group.id)
+                3 -> {
                     Store.setDefaultCaptureGroupId(this, group.id)
                     toast("Đã đặt nơi lưu mặc định.")
                     refreshList()
                 }
-                3 -> showGroupAppearance(group)
-                4 -> promptGroupName(group.id, group.name)
-                5 -> {
+                4 -> {
                     val destinations = listOf("Thư viện gốc") + Store.getGroups(this)
                         .filter { it.id != group.id && Store.getGroupPath(this, it.id).none { node -> node.id == group.id } }
                         .map { Store.getGroupPath(this, it.id).joinToString(" / ") { node -> node.name } }
@@ -1696,11 +1690,11 @@ class MainActivity : Activity() {
                             refreshList()
                         }.setNegativeButton("Hủy", null).show()
                 }
-                6 -> {
+                5 -> {
                     pendingJsonExport = Store.exportSelectedJson(this, setOf(group.id), emptySet())
                     launchExport("application/json", "ICB-folder.json", REQUEST_EXPORT)
                 }
-                7 -> AlertDialog.Builder(this)
+                6 -> AlertDialog.Builder(this)
                     .setMessage("Xóa '${group.name}' cùng toàn bộ thư mục con? Nội dung bên trong sẽ được chuyển về Chưa phân nhóm và không bị xóa.")
                     .setNegativeButton("Hủy", null)
                     .setPositiveButton("Xóa") { _, _ ->
