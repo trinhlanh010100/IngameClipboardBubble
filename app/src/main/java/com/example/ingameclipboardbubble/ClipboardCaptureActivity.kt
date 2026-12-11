@@ -106,8 +106,17 @@ class ClipboardCaptureActivity : Activity() {
         // Preserve the exact clipboard string, including Unicode and leading/trailing spaces.
         val prefs = getSharedPreferences(BubbleService.BUBBLE_PREFS, MODE_PRIVATE)
         val allowDuplicates = prefs.getBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, false)
+        val nicknameMode = getSharedPreferences("icb_nickname_preferences", MODE_PRIVATE)
+            .getBoolean("recognize_parentheses", false)
+        val nicknameMatch = if (nicknameMode && !allowDuplicates)
+            Regex("^(.*\\S)\\s+\\(([^()]*)\\)$").matchEntire(value)
+        else null
+        val parsedName = nicknameMatch?.groupValues?.get(1) ?: value
+        val parsedNickname = nicknameMatch?.groupValues?.get(2)?.trim().orEmpty()
         val saved = try {
-            Store.addName(this, value, allowDuplicate = allowDuplicates)
+            if (nicknameMatch != null && parsedNickname.isNotBlank())
+                Store.addGameName(this, parsedName, parsedNickname, value)
+            else Store.addName(this, value, allowDuplicate = allowDuplicates)
         } catch (e: Exception) {
             Log.e(TAG, "Could not persist clipboard text.", e)
             false
@@ -115,6 +124,9 @@ class ClipboardCaptureActivity : Activity() {
 
         if (saved) {
             reportBubbleStatus(BubbleService.STATUS_SAVED)
+        } else if (Store.getEntries(this).any { it.value == parsedName && it.groupId == Store.getDefaultCaptureGroupId(this) }) {
+            Store.recordRecent(this, value, "duplicate")
+            reportBubbleStatus(BubbleService.STATUS_DUPLICATE)
         } else {
             Store.recordRecent(this, value, "failed", "Đã đọc được clipboard nhưng không thể lưu dữ liệu.")
             reportBubbleStatus(BubbleService.STATUS_FAILED)
