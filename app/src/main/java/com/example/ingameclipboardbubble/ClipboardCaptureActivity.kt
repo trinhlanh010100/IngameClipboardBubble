@@ -106,13 +106,6 @@ class ClipboardCaptureActivity : Activity() {
         // Preserve the exact clipboard string, including Unicode and leading/trailing spaces.
         val prefs = getSharedPreferences(BubbleService.BUBBLE_PREFS, MODE_PRIVATE)
         val allowDuplicates = prefs.getBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, false)
-        if (!allowDuplicates && Store.getNames(this).any { it == value }) {
-            Store.recordRecent(this, value, "duplicate")
-            reportBubbleStatus(BubbleService.STATUS_DUPLICATE)
-            finishCapture()
-            return
-        }
-
         val saved = try {
             Store.addName(this, value, allowDuplicate = allowDuplicates)
         } catch (e: Exception) {
