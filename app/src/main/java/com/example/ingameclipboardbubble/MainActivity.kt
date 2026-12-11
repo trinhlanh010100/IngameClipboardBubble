@@ -1487,17 +1487,18 @@ class MainActivity : Activity() {
     }
 
     private fun promptBulkAdd() {
+        val prefs = getSharedPreferences("icb_nickname_preferences", MODE_PRIVATE)
         val input = EditText(this).apply {
             hint = "Dán mỗi tên trên một dòng"
             minLines = 4
-            maxLines = 10
+            maxLines = 8
             gravity = Gravity.TOP
             setSingleLine(false)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
         }
         val recognize = CheckBox(this).apply {
-            text = "Nhận diện tên game + biệt danh ở ngoặc cuối"
-            isChecked = getSharedPreferences("icb_nickname_preferences", MODE_PRIVATE).getBoolean("recognize_parentheses", false)
+            text = "Nhận diện tên ingame + biệt danh ở ngoặc cuối"
+            isChecked = prefs.getBoolean("recognize_parentheses", false)
             setTextColor(themeColor(0xFF182235.toInt()))
         }
         val container = LinearLayout(this).apply {
@@ -1505,37 +1506,73 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(8), dp(16), dp(4))
             addView(input)
             addView(recognize)
+            addView(TextView(this@MainActivity).apply {
+                text = "Ví dụ: zsmao11 (ánh) → Tên ingame: zsmao11 • Biệt danh: ánh. Ngoặc không nằm cuối hoặc không cân bằng sẽ được giữ nguyên để bạn tự sửa."
+                textSize = 11f
+                setTextColor(themeColor(0xFF667085.toInt()))
+                setPadding(0, dp(5), 0, 0)
+            })
         }
         AlertDialog.Builder(this).setTitle("Thêm nhiều nội dung")
-            .setMessage("Mặc định giữ nguyên văn bản. Chỉ tách biệt danh khi bật chế độ nhận diện.")
             .setView(container).setNegativeButton("Hủy", null)
             .setPositiveButton("Tiếp tục") { _, _ ->
-                val lines = input.text.toString().split(Regex("\\r?\\n")).filter { it.isNotEmpty() }
+                val lines = input.text.toString().split(Regex("\\r?\\n")).filter { it.isNotBlank() }
                 val enabled = recognize.isChecked
-                getSharedPreferences("icb_nickname_preferences", MODE_PRIVATE).edit()
-                    .putBoolean("recognize_parentheses", enabled).apply()
+                prefs.edit().putBoolean("recognize_parentheses", enabled).apply()
                 if (!enabled) {
                     val count = Store.addNames(this, lines)
-                    toast("Đã thêm $count nội dung mới.")
+                    toast("Đã thêm hoặc chuyển $count mục vào nơi lưu mặc định.")
                     refreshList()
                 } else {
-                    val parsed = lines.map { line ->
+                    val previewRows = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(12), dp(8), dp(12), dp(8))
+                    }
+                    val editors = mutableListOf<Triple<EditText, EditText, String>>()
+                    lines.forEachIndexed { index, line ->
                         val match = Regex("^(.*\\S)\\s+\\(([^()]*)\\)$").matchEntire(line)
-                        if (match != null && match.groupValues[2].isNotBlank())
-                            Triple(match.groupValues[1], match.groupValues[2].trim(), line)
-                        else Triple(line, "", line)
+                        val initialName = if (match != null && match.groupValues[2].isNotBlank()) match.groupValues[1] else line
+                        val initialNickname = if (match != null) match.groupValues[2].trim() else ""
+                        val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(5), 0, dp(5)) }
+                        row.addView(TextView(this).apply {
+                            text = "Dòng ${index + 1}: $line"
+                            textSize = 11f
+                            setTextColor(themeColor(0xFF667085.toInt()))
+                            maxLines = 2
+                        })
+                        val fields = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                        val nameField = EditText(this).apply {
+                            hint = "Tên ingame"
+                            setSingleLine(true)
+                            textSize = 13f
+                            setText(initialName)
+                        }
+                        val nicknameField = EditText(this).apply {
+                            hint = "Biệt danh"
+                            setSingleLine(true)
+                            textSize = 13f
+                            setText(initialNickname)
+                        }
+                        fields.addView(nameField, LinearLayout.LayoutParams(0, dp(50), 1.5f).apply { marginEnd = dp(5) })
+                        fields.addView(nicknameField, LinearLayout.LayoutParams(0, dp(50), 1f))
+                        row.addView(fields)
+                        previewRows.addView(row, LinearLayout.LayoutParams(-1, -2))
+                        editors.add(Triple(nameField, nicknameField, line))
                     }
-                    val preview = parsed.joinToString("\\n") { (name, nick, _) ->
-                        if (nick.isBlank()) name else "$name   →   $nick"
+                    val scroll = ScrollView(this).apply {
+                        addView(previewRows)
+                        isFillViewport = true
                     }
-                    AlertDialog.Builder(this).setTitle("Kiểm tra tên và biệt danh")
-                        .setMessage(preview + "\\n\\nTên bên trái là tên ingame; phần bên phải là biệt danh.")
-                        .setNegativeButton("Hủy", null)
+                    AlertDialog.Builder(this).setTitle("Kiểm tra và sửa biệt danh")
+                        .setMessage("Bạn có thể sửa riêng tên ingame và biệt danh trước khi lưu. Tên game sẽ không bị ghép biệt danh vào.")
+                        .setView(scroll).setNegativeButton("Hủy", null)
                         .setPositiveButton("Lưu") { _, _ ->
-                            val count = parsed.count { (name, nick, original) ->
-                                Store.addGameName(this, name, nick, original)
+                            var saved = 0
+                            editors.forEach { (nameField, nicknameField, original) ->
+                                val name = nameField.text.toString()
+                                if (name.isNotBlank() && Store.addGameName(this, name, nicknameField.text.toString(), original)) saved++
                             }
-                            toast("Đã thêm/cập nhật $count mục.")
+                            toast("Đã lưu/cập nhật $saved mục vào nơi lưu mặc định.")
                             refreshList()
                         }.show()
                 }
