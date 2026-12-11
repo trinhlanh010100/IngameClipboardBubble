@@ -875,11 +875,13 @@ class MainActivity : Activity() {
         stateFilters.addView(actionButton(if (!favoriteOnly && !pinnedOnly) "• Tất cả" else "Tất cả") {
             favoriteOnly = false; pinnedOnly = false; refreshList()
         }, weightParams())
-        stateFilters.addView(actionButton(if (pinnedOnly) "• 📌 Đã ghim" else "📌 Đã ghim") {
-            pinnedOnly = true; favoriteOnly = false; refreshList()
+        stateFilters.addView(actionButton(if (pinnedOnly) "✓ 📌 Đã ghim" else "📌 Đã ghim") {
+            pinnedOnly = !pinnedOnly
+            refreshList()
         }, weightParams())
-        stateFilters.addView(actionButton(if (favoriteOnly) "• ⭐ Yêu thích" else "⭐ Yêu thích") {
-            favoriteOnly = true; pinnedOnly = false; refreshList()
+        stateFilters.addView(actionButton(if (favoriteOnly) "✓ ⭐ Yêu thích" else "⭐ Yêu thích") {
+            favoriteOnly = !favoriteOnly
+            refreshList()
         }, weightParams())
         controls.addView(stateFilters)
         // Quick actions are shortcuts only. Selection-dependent actions stay in the
