@@ -108,8 +108,8 @@ class ClipboardCaptureActivity : Activity() {
         val allowDuplicates = prefs.getBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, false)
         val nicknameMode = getSharedPreferences("icb_nickname_preferences", MODE_PRIVATE)
             .getBoolean("recognize_parentheses", false)
-        val nicknameMatch = if (nicknameMode && !allowDuplicates)
-            Regex("^(.*\\S)\\s+\\(([^()]*)\\)$").matchEntire(value)
+        val nicknameMatch = if (nicknameMode)
+            Regex("^(.*\\S)\\s*\\(([^()]*)\\)$").matchEntire(value)
         else null
         val parsedName = nicknameMatch?.groupValues?.get(1) ?: value
         val parsedNickname = nicknameMatch?.groupValues?.get(2)?.trim().orEmpty()
