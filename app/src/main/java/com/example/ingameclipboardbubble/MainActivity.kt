@@ -841,7 +841,16 @@ class MainActivity : Activity() {
             latestCard.setOnClickListener { showEntryActions(latestEntry) }
             listContainer.addView(latestCard)
         }
-        listContainer.addView(actionButton("＋ Thêm nhiều nội dung") { promptBulkAdd() })
+        val addAndNicknameRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        addAndNicknameRow.addView(actionButton("＋ Thêm nhiều nội dung") { promptBulkAdd() },
+            LinearLayout.LayoutParams(0, -2, 1.25f).apply { marginEnd = dp(5) })
+        val nicknameMode = getSharedPreferences("icb_nickname_preferences", MODE_PRIVATE).getBoolean("recognize_parentheses", false)
+        addAndNicknameRow.addView(actionButton(if (nicknameMode) "Biệt danh: Bật" else "Biệt danh: Tắt") {
+            val next = !getSharedPreferences("icb_nickname_preferences", MODE_PRIVATE).getBoolean("recognize_parentheses", false)
+            getSharedPreferences("icb_nickname_preferences", MODE_PRIVATE).edit().putBoolean("recognize_parentheses", next).apply()
+            refreshList()
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(5) })
+        listContainer.addView(addAndNicknameRow, LinearLayout.LayoutParams(-1, -2))
         val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         filterRow.addView(actionButton(
