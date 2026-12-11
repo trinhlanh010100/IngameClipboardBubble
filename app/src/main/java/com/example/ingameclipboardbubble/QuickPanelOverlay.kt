@@ -287,7 +287,7 @@ class QuickPanelOverlay(
         listContainer = entries
         listScroll = scroll
         scroll.addView(entries)
-        expandedBody.addView(scroll, LinearLayout.LayoutParams(-1, dp(238)))
+        expandedBody.addView(scroll, LinearLayout.LayoutParams(-1, dp(190)))
 
         countLabel = TextView(context).apply {
             textSize = 11f
@@ -483,7 +483,7 @@ class QuickPanelOverlay(
         if (updateWindow && lp != null && panel != null && panel.parent != null) {
             val width = if (value) (context.resources.displayMetrics.widthPixels - dp(28)).coerceAtMost(dp(420)) else dp(292)
             lp.width = width
-            lp.height = if (value) dp(480) else WindowManager.LayoutParams.WRAP_CONTENT
+            lp.height = if (value) dp(560).coerceAtMost((context.resources.displayMetrics.heightPixels - dp(100)).coerceAtLeast(dp(420))) else WindowManager.LayoutParams.WRAP_CONTENT
             lp.x = lp.x.coerceIn(0, (context.resources.displayMetrics.widthPixels - width).coerceAtLeast(0))
             try { windowManager.updateViewLayout(panel, lp) } catch (_: Exception) {}
         }
