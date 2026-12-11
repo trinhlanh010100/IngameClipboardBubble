@@ -67,6 +67,8 @@ class MainActivity : Activity() {
     private var pendingExportEntries: List<IcbName>? = null
     private var pendingExportGroups: List<IcbGroup>? = null
     private var folderFilter = "all"
+    private var folderPinnedOnly = false
+    private var folderFavoriteOnly = false
     private var folderSelectionMode = false
     private val selectedFolderIds = linkedSetOf<String>()
     private var bubbleToggleButton: Button? = null
@@ -1608,8 +1610,9 @@ class MainActivity : Activity() {
 
             val folderEntries = entries.filter { entry ->
                 entry.groupId == currentFolder.id &&
-                    (folderFilter == "all" || folderFilter == "pinned" && entry.pinned || folderFilter == "favorites" && entry.favorite)
-            }.sortedByDescending { it.pinned }
+                    (!folderPinnedOnly || entry.pinned) &&
+                    (!folderFavoriteOnly || entry.favorite)
+            }.sortedWith(compareByDescending<IcbName> { it.pinned }.thenByDescending { it.createdAt })
             val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             listOf("Tất cả" to "all", "📌 Ghim" to "pinned", "⭐ Yêu thích" to "favorites").forEach { (label, value) ->
                 filters.addView(actionButton(if (folderFilter == value) "• $label" else label) {
