@@ -1497,7 +1497,7 @@ class MainActivity : Activity() {
             }.show()
     }
 
-    private fun promptBulkAdd() {
+    private fun promptBulkAdd(targetGroupId: String = Store.getDefaultCaptureGroupId(this)) {
         val prefs = getSharedPreferences("icb_nickname_preferences", MODE_PRIVATE)
         val input = EditText(this).apply {
             hint = "Dán mỗi tên trên một dòng"
@@ -1531,8 +1531,8 @@ class MainActivity : Activity() {
                 val enabled = recognize.isChecked
                 prefs.edit().putBoolean("recognize_parentheses", enabled).apply()
                 if (!enabled) {
-                    val count = Store.addNames(this, lines)
-                    toast("Đã thêm hoặc chuyển $count mục vào nơi lưu mặc định.")
+                    val count = Store.addNames(this, lines, targetGroupId)
+                    toast("Đã thêm hoặc chuyển $count mục vào thư mục đã chọn.")
                     refreshList()
                 } else {
                     val previewRows = LinearLayout(this).apply {
@@ -1581,9 +1581,9 @@ class MainActivity : Activity() {
                             var saved = 0
                             editors.forEach { (nameField, nicknameField, original) ->
                                 val name = nameField.text.toString()
-                                if (name.isNotBlank() && Store.addGameName(this, name, nicknameField.text.toString(), original)) saved++
+                                if (name.isNotBlank() && Store.addGameName(this, name, nicknameField.text.toString(), original, targetGroupId)) saved++
                             }
-                            toast("Đã lưu/cập nhật $saved mục vào nơi lưu mặc định.")
+                            toast("Đã lưu/cập nhật $saved mục vào thư mục đã chọn.")
                             refreshList()
                         }.show()
                 }
@@ -1668,6 +1668,9 @@ class MainActivity : Activity() {
             header.setOnLongClickListener { showFolderActions(currentFolder); true }
             listContainer.addView(header)
 
+            listContainer.addView(actionButton("＋ Thêm nội dung vào thư mục này") {
+                promptBulkAdd(currentFolder.id)
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
             val folderEntries = entries.filter { entry ->
                 entry.groupId == currentFolder.id &&
                     (!folderPinnedOnly || entry.pinned) &&
