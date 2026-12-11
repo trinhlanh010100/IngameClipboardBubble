@@ -1912,18 +1912,34 @@ class MainActivity : Activity() {
                 when (which) {
                     0 -> {
                         val icons = arrayOf("📁", "⭐", "💬", "👥", "🎮", "📌", "🔗", "📝", "📷", "🎯", "💼", "🧩", "❤️", "⚙️", "📚", "🎵", "🎬", "🛒", "🏠", "🗂️")
-                        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(8), dp(10), dp(8)) }
+                        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(6), dp(10), dp(6)) }
+                        grid.addView(actionButton("⌨ Nhập emoji từ bàn phím") {
+                            val emojiInput = EditText(this).apply {
+                                hint = "Chạm biểu tượng emoji trên bàn phím"
+                                setSingleLine(true)
+                                textSize = 20f
+                            }
+                            AlertDialog.Builder(this).setTitle("Icon tùy chỉnh")
+                                .setMessage("Bạn có thể dùng emoji bất kỳ từ bàn phím, ví dụ 🎮 🐷 🌸")
+                                .setView(emojiInput).setNegativeButton("Hủy", null)
+                                .setPositiveButton("Dùng icon") { _, _ ->
+                                    val value = emojiInput.text.toString().trim()
+                                    if (value.isNotEmpty() && value.codePointCount(0, value.length) <= 8) {
+                                        Store.updateGroupAppearance(this, group.id, icon = value, logoUri = "")
+                                        refreshList()
+                                    } else toast("Hãy nhập icon hợp lệ, tối đa 8 ký tự.")
+                                }.show()
+                        }, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
                         icons.toList().chunked(5).forEach { chunk ->
                             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                             chunk.forEach { icon ->
                                 val button = TextView(this).apply {
                                     text = icon
-                                    textSize = 26f
+                                    textSize = 20f
                                     gravity = Gravity.CENTER
-                                    setPadding(0, dp(9), 0, dp(9))
                                     background = android.graphics.drawable.GradientDrawable().apply {
                                         setColor(if (group.icon == icon && group.logoUri.isBlank()) themeColor(0xFFDCEAFF.toInt()) else themeColor(0xFFF3F6FB.toInt()))
-                                        cornerRadius = dp(10).toFloat()
+                                        cornerRadius = dp(9).toFloat()
                                         if (group.icon == icon && group.logoUri.isBlank()) setStroke(dp(2), accentColor())
                                     }
                                     setOnClickListener {
@@ -1931,15 +1947,14 @@ class MainActivity : Activity() {
                                         refreshList()
                                     }
                                 }
-                                line.addView(button, LinearLayout.LayoutParams(0, dp(58), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
+                                line.addView(button, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
                             }
-                            repeat(5 - chunk.size) { line.addView(View(this), LinearLayout.LayoutParams(0, dp(58), 1f)) }
+                            repeat(5 - chunk.size) { line.addView(View(this), LinearLayout.LayoutParams(0, dp(44), 1f)) }
                             grid.addView(line)
                         }
-                        AlertDialog.Builder(this).setTitle("Chọn biểu tượng").setView(grid)
+                        AlertDialog.Builder(this).setTitle("Chọn icon").setView(grid)
                             .setNegativeButton("Đóng", null).show()
-                    }
-                    1 -> {
+                    }                    1 -> {
                         val colors = arrayOf(
                             "Xanh dương" to "#356AE6", "Tím" to "#7657D6", "Xanh ngọc" to "#168C8C",
                             "Xanh lá" to "#22A06B", "Cam" to "#D97706", "Đỏ" to "#D9485F",
