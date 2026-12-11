@@ -69,6 +69,7 @@ class MainActivity : Activity() {
     private var folderFilter = "all"
     private var folderPinnedOnly = false
     private var folderFavoriteOnly = false
+    private var folderSortMode = "pinned_recent"
     private var folderSelectionMode = false
     private val selectedFolderIds = linkedSetOf<String>()
     private var bubbleToggleButton: Button? = null
@@ -1307,7 +1308,7 @@ class MainActivity : Activity() {
             Pair("03 • Thư mục và nơi lưu mặc định", "Vào ☰ > Thư mục của tôi để tạo thư mục, đổi tên, chỉnh icon/emoji, logo và màu. Có thể chọn thư mục làm nơi lưu mặc định trong Cài đặt hoặc ngay trong Quick Panel tại mục Nơi lưu thu thập. Lựa chọn này áp dụng cho các lần thu thập clipboard tiếp theo, không tự chuyển các mục đã lưu. Khi xóa thư mục, nội dung bên trong được chuyển về Chưa phân nhóm, không bị xóa."),
             Pair("04 • Xem và thao tác với nội dung", "Chạm vào một dòng nội dung để mở các thao tác: Sao chép nội dung, Chuyển thư mục, Thêm/sửa ghi chú, Yêu thích, Chọn hàng loạt hoặc chuyển vào thùng rác. Chạm dòng không tự sao chép nữa, nhờ vậy bạn không vô tình thay clipboard khi đang quản lý."),
             Pair("05 • Chọn nhiều nội dung", "Bấm Chọn nhiều hoặc nhấn giữ một mục để bật chế độ chọn; mục nhấn giữ sẽ tự được tích. Dùng tìm kiếm và bộ lọc trước khi Chọn tất cả để chỉ chọn nhóm kết quả cần thao tác. Thanh Thao tác nằm ngoài vùng cuộn, chỉ xuất hiện khi có mục được chọn và dùng chung ở danh sách chính lẫn bên trong thư mục. Chọn Bỏ chọn để thoát; các thao tác hàng loạt nằm trong nút Thao tác."),
-            Pair("06 • Tìm kiếm và sắp xếp", "Gõ một phần tên, biệt danh hoặc ghi chú vào ô tìm kiếm; dùng bộ lọc thư mục, ghim và yêu thích để thu hẹp danh sách. Nút Sắp xếp hiện có A–Z, mới thêm trước và cũ thêm trước. Có thể giữ tay vào một dòng rồi thả lên dòng khác để đổi thứ tự thủ công. Ghim luôn là trạng thái ưu tiên hiển thị, không đồng nghĩa với thứ tự thủ công. Khi cần chọn hàng loạt, hãy lọc trước rồi mới chọn."),
+            Pair("06 • Tìm kiếm và sắp xếp", "Gõ một phần tên, biệt danh hoặc ghi chú vào ô tìm kiếm; dùng bộ lọc thư mục, ghim và yêu thích để thu hẹp danh sách. Danh sách chính có A–Z, mới thêm trước và cũ thêm trước; trong từng thư mục có thêm Ghim trước + mới thêm. Có thể giữ tay vào một dòng ở danh sách chính rồi thả lên dòng khác để đổi thứ tự thủ công. Ghim là trạng thái ưu tiên hiển thị, không đồng nghĩa với thứ tự thủ công. Hãy lọc trước khi chọn hàng loạt."),
             Pair("07 • Lịch sử, thùng rác, hoàn tác", "Lịch sử có thể tìm kiếm, chọn nhiều bản ghi, sao chép tên, mở tên trong danh sách hoặc khôi phục nếu tên đang ở thùng rác. Xóa nhật ký không xóa danh sách chính. Thùng rác có Chọn tất cả, Bỏ chọn, khôi phục và xóa vĩnh viễn. Hoàn tác/Làm lại nằm trong menu ☰ và hỗ trợ nhiều bước."),
             Pair("08 • Nhập và xuất TXT, Excel, JSON", "Vào ☰ > Nhập / Xuất dữ liệu. TXT phù hợp danh sách nội dung mỗi dòng; Excel lưu bảng Nội dung, Thư mục, Ghi chú, Yêu thích; JSON sao lưu đầy đủ cấu trúc ứng dụng. Khi nhập TXT/Excel, ICB xem trước, cho chọn từng mục hoặc chọn tất cả, phát hiện nội dung trùng và cho phép Gộp hoặc Thay thế. Tệp lỗi hoặc thao tác Hủy không được làm thay đổi dữ liệu hiện tại."),
             Pair("09 • Sao lưu và khôi phục", "ICB tự tạo điểm sao lưu trước thay đổi dữ liệu quan trọng và giữ tối đa 10 điểm gần nhất. Bạn cũng có thể xuất JSON thủ công. Khi khôi phục, hãy đọc kỹ cảnh báo vì dữ liệu hiện tại sẽ được thay bằng bản sao đã chọn; trạng thái hiện tại được sao lưu trước khi khôi phục."),
@@ -1575,18 +1576,52 @@ class MainActivity : Activity() {
                         addView(previewRows)
                         isFillViewport = true
                     }
-                    AlertDialog.Builder(this).setTitle("Kiểm tra và sửa biệt danh")
-                        .setMessage("Bạn có thể sửa riêng tên ingame và biệt danh trước khi lưu. Tên game sẽ không bị ghép biệt danh vào.")
-                        .setView(scroll).setNegativeButton("Hủy", null)
-                        .setPositiveButton("Lưu") { _, _ ->
+                    val previewDialogContent = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(12), dp(6), dp(12), dp(4))
+                        addView(TextView(this@MainActivity).apply {
+                            text = "Kiểm tra từng tên ingame và biệt danh. Nút Lưu luôn nằm bên dưới, không cuộn cùng danh sách."
+                            textSize = 12f
+                            setTextColor(themeColor(0xFF667085.toInt()))
+                            setPadding(0, 0, 0, dp(8))
+                        })
+                        addView(scroll, LinearLayout.LayoutParams(-1, dp(340)))
+                    }
+                    val previewDialog = AlertDialog.Builder(this)
+                        .setTitle("Kiểm tra và sửa biệt danh")
+                        .setView(previewDialogContent)
+                        .create()
+                    previewDialog.setOnShowListener {
+                        val footer = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                            setPadding(dp(12), dp(4), dp(12), dp(10))
+                        }
+                        footer.addView(actionButton("Hủy") { previewDialog.dismiss() },
+                            LinearLayout.LayoutParams(dp(100), dp(44)).apply { marginEnd = dp(8) })
+                        footer.addView(actionButton("Lưu") {
                             var saved = 0
+                            var invalid = 0
                             editors.forEach { (nameField, nicknameField, original) ->
-                                val name = nameField.text.toString()
-                                if (name.isNotBlank() && Store.addGameName(this, name, nicknameField.text.toString(), original, targetGroupId)) saved++
+                                val name = nameField.text.toString().trim()
+                                if (name.isBlank()) {
+                                    invalid++
+                                } else if (Store.addGameName(this, name, nicknameField.text.toString().trim(), original, targetGroupId)) {
+                                    saved++
+                                } else {
+                                    invalid++
+                                }
                             }
-                            toast("Đã lưu/cập nhật $saved mục vào thư mục đã chọn.")
+                            previewDialog.dismiss()
+                            toast("Đã lưu $saved mục" + if (invalid > 0) " • Bỏ qua $invalid mục không hợp lệ" else "")
                             refreshList()
-                        }.show()
+                        }, LinearLayout.LayoutParams(dp(112), dp(44)))
+                        (previewDialog.window?.decorView as? android.view.ViewGroup)?.let { decor ->
+                            val content = decor.findViewById<android.view.ViewGroup>(android.R.id.content)
+                            (content.getChildAt(0) as? LinearLayout)?.addView(footer)
+                        }
+                    }
+                    previewDialog.show()
                 }
             }.show()
     }
@@ -1676,7 +1711,14 @@ class MainActivity : Activity() {
                 entry.groupId == currentFolder.id &&
                     (!folderPinnedOnly || entry.pinned) &&
                     (!folderFavoriteOnly || entry.favorite)
-            }.sortedWith(compareByDescending<IcbName> { it.pinned }.thenByDescending { it.createdAt })
+            }.let { filtered ->
+                when (folderSortMode) {
+                    "az" -> filtered.sortedBy { it.value.lowercase(java.util.Locale.ROOT) }
+                    "oldest" -> filtered.sortedBy { it.createdAt }
+                    "newest" -> filtered.sortedByDescending { it.createdAt }
+                    else -> filtered.sortedWith(compareByDescending<IcbName> { it.pinned }.thenByDescending { it.createdAt })
+                }
+            }
             val filters = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -1700,6 +1742,19 @@ class MainActivity : Activity() {
                 folderSelectionMode = !folderSelectionMode
                 selectedIds.clear()
                 refreshList()
+            }, weightParams())
+            controls.addView(actionButton("Sắp xếp") {
+                val options = arrayOf("Ghim trước + mới thêm", "A–Z", "Mới thêm trước", "Cũ thêm trước")
+                AlertDialog.Builder(this).setTitle("Sắp xếp thư mục")
+                    .setItems(options) { _, which ->
+                        folderSortMode = when (which) {
+                            1 -> "az"
+                            2 -> "newest"
+                            3 -> "oldest"
+                            else -> "pinned_recent"
+                        }
+                        refreshList()
+                    }.show()
             }, weightParams())
             if (folderSelectionMode) controls.addView(actionButton("Chọn tất cả") {
                 folderEntries.forEach { selectedIds.add(it.id) }
