@@ -681,6 +681,7 @@ object Store {
             )
             state.recent.add(IcbRecent(cleanName, System.currentTimeMillis(),
                 if (existing.groupId != safeGroupId) "moved" else "nickname_updated"))
+            addAutomaticBackup(context, before)
             if (!write(context, state)) return false
             saveUndo(context, before)
             return true
