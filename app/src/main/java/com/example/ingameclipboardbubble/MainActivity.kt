@@ -1613,14 +1613,24 @@ class MainActivity : Activity() {
                     (!folderPinnedOnly || entry.pinned) &&
                     (!folderFavoriteOnly || entry.favorite)
             }.sortedWith(compareByDescending<IcbName> { it.pinned }.thenByDescending { it.createdAt })
-            val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            listOf("Tất cả" to "all", "📌 Ghim" to "pinned", "⭐ Yêu thích" to "favorites").forEach { (label, value) ->
-                filters.addView(actionButton(if (folderFilter == value) "• $label" else label) {
-                    folderFilter = value
-                    refreshList()
-                }, weightParams())
+            val filters = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
             }
-            listContainer.addView(filters, LinearLayout.LayoutParams(-1, dp(42)))
+            filters.addView(actionButton(if (!folderPinnedOnly && !folderFavoriteOnly) "• Tất cả" else "Tất cả") {
+                folderPinnedOnly = false
+                folderFavoriteOnly = false
+                refreshList()
+            }, weightParams())
+            filters.addView(actionButton(if (folderPinnedOnly) "✓ 📌 Ghim" else "📌 Ghim") {
+                folderPinnedOnly = !folderPinnedOnly
+                refreshList()
+            }, weightParams())
+            filters.addView(actionButton(if (folderFavoriteOnly) "✓ ⭐ Yêu thích" else "⭐ Yêu thích") {
+                folderFavoriteOnly = !folderFavoriteOnly
+                refreshList()
+            }, weightParams())
+            listContainer.addView(filters, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
             val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             controls.addView(actionButton(if (folderSelectionMode) "Thoát chọn" else "Chọn nhiều") {
                 folderSelectionMode = !folderSelectionMode
@@ -1631,7 +1641,7 @@ class MainActivity : Activity() {
                 folderEntries.forEach { selectedIds.add(it.id) }
                 refreshList()
             }, weightParams())
-            listContainer.addView(controls, LinearLayout.LayoutParams(-1, dp(42)))
+            listContainer.addView(controls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
             if (folderSelectionMode && selectedIds.isNotEmpty()) {
                 listContainer.addView(actionButton("Thao tác • ${selectedIds.size} mục") { showSelectedActions() },
                     LinearLayout.LayoutParams(-1, dp(42)))
