@@ -1,5 +1,6 @@
 package com.example.ingameclipboardbubble
 
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -199,10 +200,25 @@ class QuickPanelOverlay(
             setTextColor(secondary)
             setPadding(0, 0, 0, dp(8))
         })
+        lateinit var destinationButton: TextView
+        destinationButton = actionText("Nơi lưu mới: " + Store.getDefaultCaptureGroupName(context)) {
+            val groups = Store.getGroups(context)
+            val labels = listOf("Chưa phân nhóm") + groups.map { it.name }
+            AlertDialog.Builder(context).setTitle("Chọn nơi lưu mặc định")
+                .setItems(labels.toTypedArray()) { _, index ->
+                    val id = if (index == 0) Store.UNCATEGORIZED_ID else groups[index - 1].id
+                    if (Store.setDefaultCaptureGroupId(context, id)) {
+                        destinationButton.text = "Nơi lưu mới: " + Store.getDefaultCaptureGroupName(context)
+                        actionFeedback("Nội dung mới sẽ lưu vào " + Store.getDefaultCaptureGroupName(context))
+                    }
+                }.show()
+        }
+        menu.addView(destinationButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
         val menuActions = mutableListOf<Pair<String, Pair<String, String?>>>()
         menuActions += "Tất cả nội dung" to (FILTER_ALL to null)
         menuActions += "Chưa phân nhóm" to (FILTER_GROUP to Store.UNCATEGORIZED_ID)
         menuActions += "Yêu thích" to (FILTER_FAVORITES to null)
+        menuActions += "📌 Đã ghim" to (FILTER_PINNED to null)
         menuActions += "Gần đây" to (FILTER_RECENT to null)
         Store.getGroups(context).forEach { group -> menuActions += ((if (group.logoUri.isNotBlank()) "▣" else group.icon) + " " + group.name) to (FILTER_GROUP to group.id) }
         val categoryGrid = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -337,6 +353,7 @@ class QuickPanelOverlay(
             Triple("Tất cả nội dung", FILTER_ALL, null),
             Triple("Chưa phân nhóm", FILTER_GROUP, Store.UNCATEGORIZED_ID),
             Triple("Yêu thích", FILTER_FAVORITES, null),
+            Triple("📌 Đã ghim", FILTER_PINNED, null),
             Triple("Gần đây", FILTER_RECENT, null)
         )
         Store.getGroups(context).forEach { group -> choices += Triple((if (group.logoUri.isNotBlank()) "▣" else group.icon) + " " + group.name, FILTER_GROUP, group.id) }
@@ -368,11 +385,12 @@ class QuickPanelOverlay(
         val target = listContainer ?: return
         val previousY = listScroll?.scrollY ?: 0
         target.removeAllViews()
-        val entries = Store.getEntries(context)
+        val entries = Store.getEntries(context).sortedByDescending { it.pinned }
         val recentValues = Store.getRecent(context).asReversed().map { it.value }.distinct()
         val filtered = when (filter) {
             FILTER_NONE -> emptyList()
             FILTER_FAVORITES -> entries.filter { it.favorite }
+            FILTER_PINNED -> entries.filter { it.pinned }
             FILTER_RECENT -> entries.filter { it.value in recentValues }.sortedBy { recentValues.indexOf(it.value) }
             FILTER_GROUP -> entries.filter { it.groupId == selectedGroupId }
             else -> entries
@@ -394,7 +412,7 @@ class QuickPanelOverlay(
                 }
                 val nameColumn = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
                 nameColumn.addView(TextView(context).apply {
-                    text = entry.value
+                    text = (if (entry.pinned) "📌 " else "") + entry.value + if (entry.nickname.isBlank()) "" else "  (" + entry.nickname + ")"
                     textSize = 14f
                     setTextColor(primary)
                     maxLines = 1
@@ -410,7 +428,7 @@ class QuickPanelOverlay(
                     Store.toggleFavorite(context, entry.id)
                     refreshEntries()
                 })
-                row.addView(actionText("Sao chép") { copyName(entry.value) })
+                row.addView(actionText("Sao chép") { copyName(if (entry.nickname.isBlank()) entry.value else entry.value + " (" + entry.nickname + ")") })
                 target.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
             }
         }
@@ -511,6 +529,7 @@ class QuickPanelOverlay(
         private const val FILTER_NONE = "none"
         private const val FILTER_ALL = "all"
         private const val FILTER_FAVORITES = "favorites"
+        private const val FILTER_PINNED = "pinned"
         private const val FILTER_RECENT = "recent"
         private const val FILTER_GROUP = "group"
     }
