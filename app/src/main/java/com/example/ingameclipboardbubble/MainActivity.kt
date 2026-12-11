@@ -1704,11 +1704,11 @@ class MainActivity : Activity() {
             listContainer.addView(controls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
             if (folderSelectionMode && selectedIds.isNotEmpty()) {
                 listContainer.addView(actionButton("Thao tác • ${selectedIds.size} mục") { showSelectedActions() },
-                    LinearLayout.LayoutParams(-1, dp(42)))
+                    LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
             }
             if (folderEntries.isEmpty()) {
                 listContainer.addView(TextView(this).apply {
-                    text = if (folderFilter == "all") "Thư mục chưa có nội dung." else "Không có mục phù hợp với bộ lọc."
+                    text = if (entries.none { it.groupId == currentFolder.id }) "Thư mục chưa có nội dung. Hãy chuyển hoặc lưu nội dung vào thư mục này." else "Không có mục phù hợp. Thử tắt một hoặc cả hai bộ lọc ghim/yêu thích."
                     textSize = 13f
                     setTextColor(themeColor(0xFF667085.toInt()))
                     setPadding(dp(8), dp(18), dp(8), dp(18))
