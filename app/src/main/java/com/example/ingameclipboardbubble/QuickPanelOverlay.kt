@@ -50,6 +50,8 @@ class QuickPanelOverlay(
     private var countLabel: TextView? = null
     private var expandButton: TextView? = null
     private var duplicateButton: TextView? = null
+    private var nicknameMenuButton: TextView? = null
+    private var nicknameExpandedButton: TextView? = null
     private var autoHideButton: TextView? = null
     private var autoHideTimeButton: TextView? = null
     private val filterButtons = mutableListOf<Triple<TextView, String, String?>>()
@@ -201,19 +203,23 @@ class QuickPanelOverlay(
             setPadding(0, 0, 0, dp(8))
         })
         lateinit var destinationButton: TextView
-        destinationButton = actionText("Nơi lưu mới: " + Store.getDefaultCaptureGroupName(context)) {
+        destinationButton = actionText("Nơi lưu thu thập: " + Store.getDefaultCaptureGroupName(context)) {
             val groups = Store.getGroups(context)
-            val labels = listOf("Chưa phân nhóm") + groups.map { it.name }
-            AlertDialog.Builder(context).setTitle("Chọn nơi lưu mặc định")
+            val labels = listOf("Chưa phân nhóm") + groups.map { group ->
+                (if (group.logoUri.isNotBlank()) "▣ " else group.icon + " ") + group.name
+            }
+            AlertDialog.Builder(context).setTitle("Chọn thư mục nhận nội dung thu thập")
                 .setItems(labels.toTypedArray()) { _, index ->
                     val id = if (index == 0) Store.UNCATEGORIZED_ID else groups[index - 1].id
                     if (Store.setDefaultCaptureGroupId(context, id)) {
-                        destinationButton.text = "Nơi lưu mới: " + Store.getDefaultCaptureGroupName(context)
-                        actionFeedback("Nội dung mới sẽ lưu vào " + Store.getDefaultCaptureGroupName(context))
+                        refreshDestinationLabel(destinationButton)
+                        actionFeedback("Nội dung thu thập tiếp theo sẽ lưu vào " + Store.getDefaultCaptureGroupName(context))
                     }
                 }.show()
         }
         menu.addView(destinationButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
+        nicknameMenuButton = actionText("") { toggleNicknameRecognition() }
+        menu.addView(nicknameMenuButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
         val menuActions = mutableListOf<Pair<String, Pair<String, String?>>>()
         menuActions += "Tất cả nội dung" to (FILTER_ALL to null)
         menuActions += "Chưa phân nhóm" to (FILTER_GROUP to Store.UNCATEGORIZED_ID)
@@ -257,6 +263,11 @@ class QuickPanelOverlay(
         })
         expandedBody.addView(actionText("Tìm kiếm trong ứng dụng chính") { openMainActivity() },
             LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
+        nicknameExpandedButton = actionText("") { toggleNicknameRecognition() }
+        expandedBody.addView(nicknameExpandedButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
+        expandedBody.addView(actionText("Chọn nơi lưu thu thập") {
+            destinationButton.performClick()
+        }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
 
         val filterScroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
         val filters = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
@@ -436,12 +447,30 @@ class QuickPanelOverlay(
         listScroll?.post { listScroll?.scrollTo(0, previousY) }
     }
 
+    private fun refreshDestinationLabel(button: TextView?) {
+        button?.text = "Nơi lưu thu thập: " + Store.getDefaultCaptureGroupName(context)
+    }
+
+    private fun toggleNicknameRecognition() {
+        val nicknamePrefs = context.getSharedPreferences("icb_nickname_preferences", Context.MODE_PRIVATE)
+        val enabled = !nicknamePrefs.getBoolean("recognize_parentheses", false)
+        nicknamePrefs.edit().putBoolean("recognize_parentheses", enabled).apply()
+        refreshSettingsLabels()
+        actionFeedback(if (enabled) "Đã bật nhận biết biệt danh dạng ngoặc cuối." else "Đã tắt nhận biết biệt danh; nội dung ngoặc được giữ nguyên.")
+        noteInteraction()
+    }
+
     private fun refreshSettingsLabels() {
         val settings = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
         autoHideButton?.text = if (settings.getBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, false)) "Tự ẩn: Bật" else "Tự ẩn: Tắt"
         val seconds = settings.getInt(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE_SECONDS, 30).coerceAtLeast(0)
         autoHideTimeButton?.text = if (seconds == 0) "Không tự ẩn" else "Sau ${seconds}s"
         duplicateButton?.text = if (settings.getBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, false)) "Lưu nội dung trùng: Bật" else "Lưu nội dung trùng: Tắt"
+        val recognize = context.getSharedPreferences("icb_nickname_preferences", Context.MODE_PRIVATE)
+            .getBoolean("recognize_parentheses", false)
+        val nicknameLabel = if (recognize) "Nhận biết biệt danh: Bật" else "Nhận biết biệt danh: Tắt"
+        nicknameMenuButton?.text = nicknameLabel
+        nicknameExpandedButton?.text = nicknameLabel
     }
 
     private fun setExpanded(value: Boolean, updateWindow: Boolean = true) {
