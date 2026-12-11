@@ -349,12 +349,25 @@ object Store {
             return false
         }
         val state = read(context)
-        if (!allowDuplicate && state.names.any { it.value == value }) {
-            recordRecent(context, value, "duplicate")
-            return false
+        val safeGroupId = state.groups.firstOrNull { it.id == targetGroupId }?.id ?: UNCATEGORIZED
+        if (!allowDuplicate) {
+            val existingIndex = state.names.indexOfFirst { it.value == value }
+            if (existingIndex >= 0) {
+                val existing = state.names[existingIndex]
+                if (existing.groupId == safeGroupId) {
+                    recordRecent(context, value, "duplicate")
+                    return false
+                }
+                val before = encode(state)
+                state.names[existingIndex] = existing.copy(groupId = safeGroupId)
+                state.recent.add(IcbRecent(value, System.currentTimeMillis(), "moved", detail = state.groups.firstOrNull { it.id == safeGroupId }?.name ?: "Chưa phân nhóm"))
+                addAutomaticBackup(context, before)
+                if (!write(context, state)) return false
+                saveUndo(context, before)
+                return true
+            }
         }
         val before = encode(state)
-        val safeGroupId = state.groups.firstOrNull { it.id == targetGroupId }?.id ?: UNCATEGORIZED
         state.names.add(0, IcbName(UUID.randomUUID().toString(), value, safeGroupId, System.currentTimeMillis()))
         state.recent.add(IcbRecent(value, System.currentTimeMillis(), "saved"))
         while (state.recent.size > RECENT_LIMIT) state.recent.removeAt(0)
@@ -369,12 +382,20 @@ object Store {
         mutate(context) { state ->
             val safeGroupId = state.groups.firstOrNull { it.id == targetGroupId }?.id ?: UNCATEGORIZED
             values.asReversed().forEach { value ->
-                if (value.isNotEmpty() && state.names.none { it.value == value }) {
-                    state.names.add(0, IcbName(UUID.randomUUID().toString(), value, safeGroupId, System.currentTimeMillis()))
-                    state.recent.add(IcbRecent(value, System.currentTimeMillis(), "saved"))
-                    added++
-                } else if (value.isNotEmpty()) {
-                    state.recent.add(IcbRecent(value, System.currentTimeMillis(), "duplicate"))
+                if (value.isNotEmpty()) {
+                    val existingIndex = state.names.indexOfFirst { it.value == value }
+                    if (existingIndex < 0) {
+                        state.names.add(0, IcbName(UUID.randomUUID().toString(), value, safeGroupId, System.currentTimeMillis()))
+                        state.recent.add(IcbRecent(value, System.currentTimeMillis(), "saved"))
+                        added++
+                    } else if (state.names[existingIndex].groupId != safeGroupId) {
+                        state.names[existingIndex] = state.names[existingIndex].copy(groupId = safeGroupId)
+                        state.recent.add(IcbRecent(value, System.currentTimeMillis(), "moved",
+                            detail = state.groups.firstOrNull { it.id == safeGroupId }?.name ?: "Chưa phân nhóm"))
+                        added++
+                    } else {
+                        state.recent.add(IcbRecent(value, System.currentTimeMillis(), "duplicate"))
+                    }
                 }
             }
             while (state.recent.size > RECENT_LIMIT) state.recent.removeAt(0)
@@ -645,13 +666,25 @@ object Store {
         val cleanNickname = nickname.trim()
         if (cleanName.isEmpty()) return false
         val state = read(context)
-        val existing = state.names.firstOrNull { it.value.trim() == cleanName.trim() }
-        if (existing != null) {
-            if (existing.nickname.isBlank() && cleanNickname.isNotBlank()) return updateNickname(context, existing.id, cleanNickname)
-            recordRecent(context, cleanName, "duplicate")
-            return false
-        }
         val safeGroupId = state.groups.firstOrNull { it.id == targetGroupId }?.id ?: UNCATEGORIZED
+        val existingIndex = state.names.indexOfFirst { it.value.trim() == cleanName.trim() }
+        if (existingIndex >= 0) {
+            val existing = state.names[existingIndex]
+            if (existing.groupId == safeGroupId && (existing.nickname.isNotBlank() || cleanNickname.isBlank())) {
+                recordRecent(context, cleanName, "duplicate")
+                return false
+            }
+            val before = encode(state)
+            state.names[existingIndex] = existing.copy(
+                groupId = safeGroupId,
+                nickname = if (existing.nickname.isBlank()) cleanNickname else existing.nickname
+            )
+            state.recent.add(IcbRecent(cleanName, System.currentTimeMillis(),
+                if (existing.groupId != safeGroupId) "moved" else "nickname_updated"))
+            if (!write(context, state)) return false
+            saveUndo(context, before)
+            return true
+        }
         val before = encode(state)
         state.names.add(0, IcbName(UUID.randomUUID().toString(), cleanName, safeGroupId,
             System.currentTimeMillis(), nickname = cleanNickname, originalText = originalText))
