@@ -1576,6 +1576,7 @@ class MainActivity : Activity() {
                         addView(previewRows)
                         isFillViewport = true
                     }
+                    lateinit var previewDialog: AlertDialog
                     val previewDialogContent = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(12), dp(6), dp(12), dp(4))
@@ -1586,16 +1587,10 @@ class MainActivity : Activity() {
                             setPadding(0, 0, 0, dp(8))
                         })
                         addView(scroll, LinearLayout.LayoutParams(-1, dp(340)))
-                    }
-                    val previewDialog = AlertDialog.Builder(this)
-                        .setTitle("Kiểm tra và sửa biệt danh")
-                        .setView(previewDialogContent)
-                        .create()
-                    previewDialog.setOnShowListener {
-                        val footer = LinearLayout(this).apply {
+                        val footer = LinearLayout(this@MainActivity).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.END or Gravity.CENTER_VERTICAL
-                            setPadding(dp(12), dp(4), dp(12), dp(10))
+                            setPadding(0, dp(8), 0, dp(4))
                         }
                         footer.addView(actionButton("Hủy") { previewDialog.dismiss() },
                             LinearLayout.LayoutParams(dp(100), dp(44)).apply { marginEnd = dp(8) })
@@ -1606,7 +1601,7 @@ class MainActivity : Activity() {
                                 val name = nameField.text.toString().trim()
                                 if (name.isBlank()) {
                                     invalid++
-                                } else if (Store.addGameName(this, name, nicknameField.text.toString().trim(), original, targetGroupId)) {
+                                } else if (Store.addGameName(this@MainActivity, name, nicknameField.text.toString().trim(), original, targetGroupId)) {
                                     saved++
                                 } else {
                                     invalid++
@@ -1616,11 +1611,12 @@ class MainActivity : Activity() {
                             toast("Đã lưu $saved mục" + if (invalid > 0) " • Bỏ qua $invalid mục không hợp lệ" else "")
                             refreshList()
                         }, LinearLayout.LayoutParams(dp(112), dp(44)))
-                        (previewDialog.window?.decorView as? android.view.ViewGroup)?.let { decor ->
-                            val content = decor.findViewById<android.view.ViewGroup>(android.R.id.content)
-                            (content.getChildAt(0) as? LinearLayout)?.addView(footer)
-                        }
+                        addView(footer, LinearLayout.LayoutParams(-1, -2))
                     }
+                    previewDialog = AlertDialog.Builder(this)
+                        .setTitle("Kiểm tra và sửa biệt danh")
+                        .setView(previewDialogContent)
+                        .create()
                     previewDialog.show()
                 }
             }.show()
