@@ -1184,6 +1184,18 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun compactEntryToggle(label: String, enabled: Boolean, description: String, action: () -> Unit): TextView =
+        TextView(this).apply {
+            text = label
+            textSize = 17f
+            gravity = Gravity.CENTER
+            contentDescription = if (enabled) "Tắt $description" else "Bật $description"
+            minWidth = dp(38)
+            minHeight = dp(38)
+            setTextColor(if (enabled) accentColor() else themeColor(0xFF667085.toInt()))
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+            setOnClickListener { action() }
+        }
     private fun showEntryActions(entry: IcbName) {
         val options = arrayOf("Sao chép tên ingame", "Sao chép tên + biệt danh", "Chuyển thư mục",
             "Thêm / sửa ghi chú", if (entry.favorite) "Bỏ yêu thích" else "Đánh dấu yêu thích",
@@ -1693,7 +1705,11 @@ class MainActivity : Activity() {
                     maxLines = 1
                 })
                 item.addView(textColumn, LinearLayout.LayoutParams(0, -2, 1f))
-                item.addView(actionButton(if (entry.favorite) "★" else "☆") {
+                item.addView(compactEntryToggle(if (entry.pinned) "📌" else "⚐", entry.pinned, "Ghim") {
+                    Store.togglePinned(this@MainActivity, entry.id)
+                    refreshList()
+                })
+                item.addView(compactEntryToggle(if (entry.favorite) "★" else "☆", entry.favorite, "Yêu thích") {
                     Store.toggleFavorite(this@MainActivity, entry.id)
                     refreshList()
                 })
@@ -1826,6 +1842,10 @@ class MainActivity : Activity() {
                     refreshList()
                 } else {
                     currentFolderParentId = group.id
+                    folderPinnedOnly = false
+                    folderFavoriteOnly = false
+                    folderSelectionMode = false
+                    selectedIds.clear()
                     refreshList()
                 }
             }
