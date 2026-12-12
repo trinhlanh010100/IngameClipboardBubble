@@ -1301,14 +1301,14 @@ class MainActivity : Activity() {
             when (which) {
                 0 -> moveSelected()
                 1 -> copySelected()
-                2 -> { Store.setFavorites(this, selectedIds, !allFavorite); selectedIds.clear(); selectionMode = false; refreshList() }
-                3 -> { Store.setPinned(this, selectedIds, !allPinned); selectedIds.clear(); selectionMode = false; refreshList() }
+                2 -> { Store.setFavorites(this, selectedIds, !allFavorite); selectedIds.clear(); selectionMode = false; folderEntrySelectionMode = false; folderSelectionMode = false; refreshList() }
+                3 -> { Store.setPinned(this, selectedIds, !allPinned); selectedIds.clear(); selectionMode = false; folderEntrySelectionMode = false; folderSelectionMode = false; refreshList() }
                 4 -> chooseExportFormat(selected, emptyList(), "ICB-selected")
                 5 -> AlertDialog.Builder(this).setMessage("Chuyển ${selected.size} mục vào thùng rác?")
                     .setNegativeButton("Hủy", null).setPositiveButton("Xóa") { _, _ ->
-                        Store.deleteNames(this, selectedIds); selectedIds.clear(); selectionMode = false; refreshList()
+                        Store.deleteNames(this, selectedIds); selectedIds.clear(); selectionMode = false; folderEntrySelectionMode = false; folderSelectionMode = false; refreshList()
                     }.show()
-                6 -> { selectedIds.clear(); selectionMode = false; folderSelectionMode = false; refreshList() }
+                6 -> { selectedIds.clear(); selectionMode = false; folderSelectionMode = false; folderEntrySelectionMode = false; refreshList() }
             }
         }.show()
     }
@@ -1662,7 +1662,7 @@ class MainActivity : Activity() {
             .setItems(labels.toTypedArray()) { _, which ->
                 val target = if (which == 0) Store.UNCATEGORIZED_ID else groups[which - 1].id
                 val ok = Store.moveNames(this, selectedIds, target)
-                selectedIds.clear(); selectionMode = false; folderSelectionMode = false
+                selectedIds.clear(); selectionMode = false; folderSelectionMode = false; folderEntrySelectionMode = false
                 toast(if (ok) "Đã chuyển thư mục." else "Không có thay đổi.")
                 refreshList()
             }.show()
