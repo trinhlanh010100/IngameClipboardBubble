@@ -1,10 +1,10 @@
-name: Build Ingame Clipboard Bubble APK 3.6.10
+name: Build Ingame Clipboard Bubble APK 3.6.13
 
 on:
   push:
-    branches: [main, 'develop/icb-v1-foundation', 'develop/icb-v2-update', 'feature/icb-3.5-floating-panel', 'feature/icb-3.5.1-clipboard-gestures', 'feature/icb-3.5.2-no-focus-clipboard', 'feature/icb-3.6-personalized-floating-ux', 'feature/icb-3.6.1-personalized-hide-handle', 'feature/icb-3.6.2-responsive-quickpanel', 'feature/icb-3.6.3-visual-feedback-stability', 'feature/icb-3.6.4-bubble-style-clipboard-regression', 'feature/icb-3.6.5-focusable-clipboard-led-guide', 'feature/icb-3.6.7-cross-device-clipboard-settings', 'feature/icb-3.6.8-ui-ux-visual-polish', 'feature/icb-3.6.9-universal-library-folders', 'feature/icb-3.6.10-adaptive-library-bubble']
+    branches: [main, 'develop/icb-v1-foundation', 'develop/icb-v2-update', 'feature/icb-3.5-floating-panel', 'feature/icb-3.5.1-clipboard-gestures', 'feature/icb-3.5.2-no-focus-clipboard', 'feature/icb-3.6-personalized-floating-ux', 'feature/icb-3.6.1-personalized-hide-handle', 'feature/icb-3.6.2-responsive-quickpanel', 'feature/icb-3.6.3-visual-feedback-stability', 'feature/icb-3.6.4-bubble-style-clipboard-regression', 'feature/icb-3.6.5-focusable-clipboard-led-guide', 'feature/icb-3.6.7-cross-device-clipboard-settings', 'feature/icb-3.6.8-ui-ux-visual-polish', 'feature/icb-3.6.9-universal-library-folders', 'feature/icb-3.6.10-adaptive-library-bubble', 'feature/icb-library-folders-compact', 'feature/icb-library-management-nicknames', 'feature/icb-3.6.11-quick-guide-layout-sync']
   pull_request:
-    branches: [main, 'archive/icb-v2-build54', 'feature/icb-3.5.2-no-focus-clipboard', 'feature/icb-3.6.1-personalized-hide-handle', 'feature/icb-3.6.2-responsive-quickpanel', 'feature/icb-3.6.3-visual-feedback-stability', 'feature/icb-3.6.4-bubble-style-clipboard-regression', 'feature/icb-3.6.5-focusable-clipboard-led-guide', 'feature/icb-3.6.7-cross-device-clipboard-settings', 'feature/icb-3.6.8-ui-ux-visual-polish', 'feature/icb-3.6.9-universal-library-folders']
+    branches: [main, 'archive/icb-v2-build54', 'feature/icb-3.5.2-no-focus-clipboard', 'feature/icb-3.6.1-personalized-hide-handle', 'feature/icb-3.6.2-responsive-quickpanel', 'feature/icb-3.6.3-visual-feedback-stability', 'feature/icb-3.6.4-bubble-style-clipboard-regression', 'feature/icb-3.6.5-focusable-clipboard-led-guide', 'feature/icb-3.6.7-cross-device-clipboard-settings', 'feature/icb-3.6.8-ui-ux-visual-polish', 'feature/icb-3.6.9-universal-library-folders', 'feature/icb-3.6.10-adaptive-library-bubble']
   workflow_dispatch:
 
 jobs:
@@ -39,5 +39,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ICB-3.6.10-Preview
+          name: ICB-3.6.13-Preview
           path: app/build/outputs/apk/debug/app-debug.apk

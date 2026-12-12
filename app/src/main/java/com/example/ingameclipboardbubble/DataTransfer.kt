@@ -13,7 +13,9 @@ data class IcbImportRow(
     val value: String,
     val groupName: String = "Chưa phân nhóm",
     val note: String = "",
-    val favorite: Boolean = false
+    val favorite: Boolean = false,
+    val nickname: String = "",
+    val pinned: Boolean = false
 )
 
 object DataTransfer {
@@ -35,14 +37,14 @@ object DataTransfer {
         fun escape(value: String) = value.replace("\\", "\\\\")
             .replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t")
         val body = entries.joinToString("\n") { item ->
-            "@${escape(path(item.groupId))}\n=${escape(item.value)}"
+            "@${escape(path(item.groupId))}\n=${escape(item.value)}\n^${escape(item.nickname)}\n!${if (item.pinned) "1" else "0"}"
         }
-        return ("#ICB-TXT/2\n" + body).toByteArray(Charsets.UTF_8)
+        return ("#ICB-TXT/3\n" + body).toByteArray(Charsets.UTF_8)
     }
 
     fun importTxt(bytes: ByteArray): List<IcbImportRow> {
         val text = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
-        if (!text.startsWith("#ICB-TXT/2")) {
+        if (!text.startsWith("#ICB-TXT/2") && !text.startsWith("#ICB-TXT/3")) {
             return text.split("\n").map { it.removeSuffix("\r") }
                 .filter { it.isNotEmpty() }.map { IcbImportRow(it) }
         }
@@ -59,13 +61,23 @@ object DataTransfer {
             return out.toString()
         }
         var groupPath = ""
+        var value = ""
+        var nickname = ""
+        var pinned = false
         val rows = mutableListOf<IcbImportRow>()
+        fun flush() {
+            if (value.isNotEmpty()) rows.add(IcbImportRow(value, groupPath.ifBlank { "Chưa phân nhóm" }, nickname = nickname, pinned = pinned))
+            value = ""; nickname = ""; pinned = false
+        }
         text.lineSequence().drop(1).forEach { line ->
             when {
-                line.startsWith("@") -> groupPath = unescape(line.drop(1))
-                line.startsWith("=") -> rows.add(IcbImportRow(unescape(line.drop(1)), groupPath.ifBlank { "Chưa phân nhóm" }))
+                line.startsWith("@") -> { flush(); groupPath = unescape(line.drop(1)) }
+                line.startsWith("=") -> { flush(); value = unescape(line.drop(1)) }
+                line.startsWith("^") -> nickname = unescape(line.drop(1))
+                line.startsWith("!") -> pinned = line.drop(1) == "1"
             }
         }
+        flush()
         return rows
     }
 
@@ -98,13 +110,15 @@ object DataTransfer {
             return parts.asReversed().joinToString("/")
         }
         val rows = mutableListOf<List<String>>()
-        rows.add(listOf("Nội dung", "Thư mục", "Ghi chú", "Yêu thích"))
+        rows.add(listOf("Tên ingame", "Thư mục", "Ghi chú", "Yêu thích", "Biệt danh", "Ghim"))
         entries.forEach { item ->
             rows.add(listOf(
                 item.value,
                 groupPath(item.groupId).ifBlank { "Chưa phân nhóm" },
                 item.note,
-                if (item.favorite) "Có" else "Không"
+                if (item.favorite) "Có" else "Không",
+                item.nickname,
+                if (item.pinned) "Có" else "Không"
             ))
         }
         val sheet = buildString {
@@ -189,7 +203,9 @@ object DataTransfer {
                                 name,
                                 row[1]?.ifEmpty { "Chưa phân nhóm" } ?: "Chưa phân nhóm",
                                 row[2] ?: "",
-                                (row[3] ?: "").equals("Có", true) || (row[3] ?: "") == "1"
+                                (row[3] ?: "").equals("Có", true) || (row[3] ?: "") == "1",
+                                row[4] ?: "",
+                                (row[5] ?: "").equals("Có", true) || (row[5] ?: "") == "1"
                             ))
                         }
                     }

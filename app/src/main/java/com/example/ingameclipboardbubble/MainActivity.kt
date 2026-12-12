@@ -60,10 +60,18 @@ class MainActivity : Activity() {
     private var selectedGroup = "all"
     private var selectionMode = false
     private var favoriteOnly = false
+    private var pinnedOnly = false
     private var requestedBubbleRunning: Boolean? = null
     private var pendingLogoGroupId: String? = null
     private var pendingJsonExport: String? = null
+    private var pendingExportEntries: List<IcbName>? = null
+    private var pendingExportGroups: List<IcbGroup>? = null
+    private var folderFilter = "all"
+    private var folderPinnedOnly = false
+    private var folderFavoriteOnly = false
+    private var folderSortMode = "pinned_recent"
     private var folderSelectionMode = false
+    private var folderEntrySelectionMode = false
     private val selectedFolderIds = linkedSetOf<String>()
     private var bubbleToggleButton: Button? = null
     private val serviceStateHandler = Handler(Looper.getMainLooper())
@@ -236,7 +244,7 @@ class MainActivity : Activity() {
             }
         }
         buildScreen()
-        searchBox.visibility = if (activePage == PAGE_LIST || activePage == PAGE_GUIDE || activePage == PAGE_HISTORY) View.VISIBLE else View.GONE
+        searchBox.visibility = if (activePage == PAGE_LIST || activePage == PAGE_GUIDE || activePage == PAGE_HISTORY || (activePage == PAGE_GROUPS && currentFolderParentId != null)) View.VISIBLE else View.GONE
         searchBox.setText(savedInstanceState?.getString(STATE_SEARCH_TEXT, "") ?: "")
         backButton.isEnabled = activePage != PAGE_DASHBOARD
         backButton.alpha = if (backButton.isEnabled) 1f else 0.45f
@@ -251,7 +259,13 @@ class MainActivity : Activity() {
         if (restoredScrollY > 0) root.post { listScroll.scrollTo(0, restoredScrollY) }
         root.post {
             showFirstRunGuide()
-            if (intent.getBooleanExtra(BubbleService.EXTRA_OPEN_QUICK_PANEL, false)) showQuickActionsDialog()
+            when {
+                intent.getBooleanExtra(EXTRA_CHOOSE_CAPTURE_GROUP, false) -> {
+                    intent.removeExtra(EXTRA_CHOOSE_CAPTURE_GROUP)
+                    showCaptureDestinationChooser()
+                }
+                intent.getBooleanExtra(BubbleService.EXTRA_OPEN_QUICK_PANEL, false) -> showQuickActionsDialog()
+            }
         }
     }
 
@@ -276,8 +290,12 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         if (intent == null) return
         setIntent(intent)
-        if (intent.getBooleanExtra(BubbleService.EXTRA_OPEN_QUICK_PANEL, false)) {
-            root.post { showQuickActionsDialog() }
+        when {
+            intent.getBooleanExtra(EXTRA_CHOOSE_CAPTURE_GROUP, false) -> {
+                intent.removeExtra(EXTRA_CHOOSE_CAPTURE_GROUP)
+                root.post { showCaptureDestinationChooser() }
+            }
+            intent.getBooleanExtra(BubbleService.EXTRA_OPEN_QUICK_PANEL, false) -> root.post { showQuickActionsDialog() }
         }
     }
 
@@ -386,7 +404,7 @@ class MainActivity : Activity() {
             setSingleLine(true)
             addTextChangedListener(SimpleTextWatcher {
                 clearSearchButton.visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
-                if (activePage == PAGE_LIST || activePage == PAGE_GUIDE || activePage == PAGE_HISTORY) refreshList()
+                if (activePage == PAGE_LIST || activePage == PAGE_GUIDE || activePage == PAGE_HISTORY || (activePage == PAGE_GROUPS && currentFolderParentId != null)) refreshList()
             })
         }
         searchRow.addView(searchBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -765,6 +783,12 @@ class MainActivity : Activity() {
 
     private fun refreshList() {
         if (!::listContainer.isInitialized) return
+        if (::searchBox.isInitialized) {
+            val showFolderSearch = activePage == PAGE_GROUPS && currentFolderParentId != null
+            searchBox.visibility = if (activePage == PAGE_LIST || activePage == PAGE_GUIDE ||
+                activePage == PAGE_HISTORY || showFolderSearch) View.VISIBLE else View.GONE
+            searchBox.hint = if (showFolderSearch) "Tìm trong thư mục này..." else "Tìm nội dung hoặc ghi chú..."
+        }
         val previousScrollY = if (::listScroll.isInitialized) listScroll.scrollY else 0
         listContainer.removeAllViews()
         if (::selectionActionContainer.isInitialized) {
@@ -791,14 +815,15 @@ class MainActivity : Activity() {
     }
 
     private fun renderNames() {
-        val all = Store.getEntries(this)
+        val all = Store.getEntries(this).sortedByDescending { it.pinned }
         val query = searchBox.text.toString()
         val groups = Store.getGroups(this)
         val filtered = all.filter { entry ->
             (selectedGroup == "all" || entry.groupId == selectedGroup) &&
                 (!favoriteOnly || entry.favorite) &&
+                (!pinnedOnly || entry.pinned) &&
                 (query.isEmpty() || entry.value.contains(query, ignoreCase = true) ||
-                    entry.note.contains(query, ignoreCase = true))
+                    entry.note.contains(query, ignoreCase = true) || entry.nickname.contains(query, ignoreCase = true))
         }
         listContainer.addView(TextView(this).apply {
             text = "Đã lưu: " + all.size + " nội dung • Đang hiển thị: " + filtered.size
@@ -834,7 +859,16 @@ class MainActivity : Activity() {
             latestCard.setOnClickListener { showEntryActions(latestEntry) }
             listContainer.addView(latestCard)
         }
-        listContainer.addView(actionButton("＋ Thêm nhiều nội dung") { promptBulkAdd() })
+        val addAndNicknameRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        addAndNicknameRow.addView(actionButton("＋ Thêm nhiều nội dung") { promptBulkAdd() },
+            LinearLayout.LayoutParams(0, -2, 1.25f).apply { marginEnd = dp(5) })
+        val nicknameMode = getSharedPreferences("icb_nickname_preferences", MODE_PRIVATE).getBoolean("recognize_parentheses", false)
+        addAndNicknameRow.addView(actionButton(if (nicknameMode) "Biệt danh: Bật" else "Biệt danh: Tắt") {
+            val next = !getSharedPreferences("icb_nickname_preferences", MODE_PRIVATE).getBoolean("recognize_parentheses", false)
+            getSharedPreferences("icb_nickname_preferences", MODE_PRIVATE).edit().putBoolean("recognize_parentheses", next).apply()
+            refreshList()
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(5) })
+        listContainer.addView(addAndNicknameRow, LinearLayout.LayoutParams(-1, -2))
         val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         filterRow.addView(actionButton(
@@ -855,21 +889,48 @@ class MainActivity : Activity() {
                 }.show()
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
         controls.addView(filterRow)
+        val stateFilters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        stateFilters.addView(actionButton(if (!favoriteOnly && !pinnedOnly) "• Tất cả" else "Tất cả") {
+            favoriteOnly = false; pinnedOnly = false; refreshList()
+        }, weightParams())
+        stateFilters.addView(actionButton(if (pinnedOnly) "✓ 📌 Đã ghim" else "📌 Đã ghim") {
+            pinnedOnly = !pinnedOnly
+            refreshList()
+        }, weightParams())
+        stateFilters.addView(actionButton(if (favoriteOnly) "✓ ⭐ Yêu thích" else "⭐ Yêu thích") {
+            favoriteOnly = !favoriteOnly
+            refreshList()
+        }, weightParams())
+        controls.addView(stateFilters)
         // Quick actions are shortcuts only. Selection-dependent actions stay in the
         // contextual selection bar and are deliberately not configurable here.
         val quickPrefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
-        val enabledQuick = (quickPrefs.getString("enabled", "0,1,2") ?: "0,1,2")
-            .split(",").mapNotNull { it.toIntOrNull() }.filter { it in 0..2 }.toSet()
-        val quickOrder = (quickPrefs.getString("order", "0,1,2") ?: "0,1,2")
+        val enabledQuick = (quickPrefs.getString("enabled", "0,1,2,3") ?: "0,1,2,3")
+            .split(",").mapNotNull { it.toIntOrNull() }.filter { it in 0..3 }.toSet()
+        val quickOrder = (quickPrefs.getString("order", "0,1,2,3") ?: "0,1,2,3")
             .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabledQuick }.distinct()
         val quickActions = listOf< Pair<String, () -> Unit> >(
             "Chọn nhiều" to { selectionMode = true; refreshList() },
             (if (favoriteOnly) "Bỏ lọc yêu thích" else "Lọc yêu thích") to { favoriteOnly = !favoriteOnly; refreshList() },
-            "Sắp xếp" to { showSortOptions() }
+            "Sắp xếp" to { showSortOptions() },
+            (if (pinnedOnly) "Bỏ lọc ghim" else "Lọc ghim") to { pinnedOnly = !pinnedOnly; refreshList() }
         )
-        val quickRows = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        quickOrder.forEach { index ->
-            quickActions.getOrNull(index)?.let { quickRows.addView(actionButton(it.first, it.second), weightParams()) }
+        val quickRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        quickOrder.chunked(2).forEach { chunk ->
+            val actionRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            chunk.forEachIndexed { position, index ->
+                quickActions.getOrNull(index)?.let { action ->
+                    actionRow.addView(actionButton(action.first, action.second),
+                        LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                            if (position == 0) marginEnd = dp(4) else marginStart = dp(4)
+                        })
+                }
+            }
+            if (chunk.size == 1) actionRow.addView(View(this), LinearLayout.LayoutParams(0, dp(48), 1f))
+            quickRows.addView(actionRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) })
         }
         if (quickOrder.isEmpty()) quickRows.visibility = View.GONE
         val customizeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -890,35 +951,8 @@ class MainActivity : Activity() {
             }, weightParams())
             selectionBar.addView(selectionRow)
             if (selectedIds.isNotEmpty()) {
-                val selectedEntries = all.filter { it.id in selectedIds }
-                val allFavorite = selectedEntries.isNotEmpty() && selectedEntries.all { it.favorite }
-                val actionRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                actionRow1.addView(actionButton("Chuyển thư mục") { moveSelected() }, weightParams())
-                actionRow1.addView(actionButton("Sao chép") { copySelected() }, weightParams())
-                selectionBar.addView(actionRow1)
-                val actionRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                actionRow2.addView(actionButton(if (allFavorite) "Bỏ yêu thích" else "Thêm yêu thích") {
-                    val count = Store.setFavorites(this, selectedIds, !allFavorite)
-                    selectedIds.clear()
-                    selectionMode = false
-                    toast(if (allFavorite) "Đã bỏ yêu thích $count tên." else "Đã thêm yêu thích $count tên.")
-                    refreshList()
-                }, weightParams())
-                actionRow2.addView(actionButton("Xóa (${selectedIds.size})") {
-                    AlertDialog.Builder(this).setMessage("Chuyển ${selectedIds.size} mục nội dung vào thùng rác?")
-                        .setNegativeButton("Hủy", null)
-                        .setPositiveButton("Xóa") { _, _ ->
-                            val count = Store.deleteNames(this, selectedIds)
-                            selectedIds.clear(); selectionMode = false
-                            toast("Đã chuyển " + count + " tên vào thùng rác.")
-                            refreshList()
-                        }.show()
-                }, weightParams())
-                selectionBar.addView(actionRow2)
-                selectionBar.addView(actionButton("Xuất nội dung đã chọn (JSON)") {
-                    pendingJsonExport = Store.exportSelectedJson(this, emptySet(), selectedIds)
-                    launchExport("application/json", "ICB-selected-items.json", REQUEST_EXPORT)
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(6) })
+                selectionBar.addView(actionButton("Thao tác • ${selectedIds.size} mục") { showSelectedActions() },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)))
             }
             selectionActionContainer.addView(selectionBar)
             selectionActionContainer.visibility = View.VISIBLE
@@ -978,7 +1012,7 @@ class MainActivity : Activity() {
                 setPadding(dp(8), dp(7), dp(4), dp(7))
             }
             entryTextColumn.addView(TextView(this).apply {
-                text = String.format("%03d  %s\n%s", visibleIndex + 1, entry.value, groupName)
+                text = String.format("%s%03d  %s\n%s", if (entry.pinned) "📌 " else "", visibleIndex + 1, entry.value, groupName) + if (entry.nickname.isBlank()) "" else "\nBiệt danh: " + entry.nickname
                 textSize = 15f
                 setTextColor(themeColor(0xFF182235.toInt()))
                 setPadding(0, dp(3), 0, dp(3))
@@ -1193,61 +1227,126 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun compactEntryToggle(label: String, enabled: Boolean, description: String, action: () -> Unit): TextView =
+        TextView(this).apply {
+            text = label
+            textSize = 17f
+            gravity = Gravity.CENTER
+            contentDescription = if (enabled) "Tắt $description" else "Bật $description"
+            minWidth = dp(38)
+            minHeight = dp(38)
+            setTextColor(if (enabled) accentColor() else themeColor(0xFF667085.toInt()))
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+            setOnClickListener { action() }
+        }
     private fun showEntryActions(entry: IcbName) {
-        val options = arrayOf(
-            "Sao chép nội dung",
-            "Chuyển thư mục",
-            "Thêm / sửa ghi chú",
-            if (entry.favorite) "Bỏ yêu thích" else "Đánh dấu yêu thích",
-            "Chọn để thao tác hàng loạt",
-            "Chuyển vào thùng rác"
-        )
-        AlertDialog.Builder(this).setTitle(entry.value)
-            .setItems(options) { _, which ->
-                when (which) {
-                    0 -> {
-                        val clip = android.content.ClipData.newPlainText("ICB name", entry.value)
-                        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clip)
-                        toast("Đã sao chép nội dung.")
-                    }
-                    1 -> {
-                        val groups = Store.getGroups(this)
-                        AlertDialog.Builder(this).setTitle("Chọn thư mục nhận")
-                            .setItems(groups.map { it.name }.toTypedArray()) { _, index ->
-                                Store.moveNames(this, setOf(entry.id), groups[index].id)
-                                toast("Đã chuyển thư mục.")
-                                refreshList()
-                            }.show()
-                    }
-                    2 -> promptNote(entry.id, entry.note)
-                    3 -> { Store.toggleFavorite(this, entry.id); refreshList() }
-                    4 -> { selectionMode = true; selectedIds.add(entry.id); refreshList() }
-                    5 -> AlertDialog.Builder(this).setMessage("Chuyển nội dung này vào thùng rác?")
-                        .setNegativeButton("Hủy", null)
-                        .setPositiveButton("Xóa") { _, _ ->
-                            Store.deleteNames(this, setOf(entry.id))
-                            toast("Đã chuyển vào thùng rác.")
-                            refreshList()
-                        }.show()
+        val options = arrayOf("Sao chép tên ingame", "Sao chép tên + biệt danh", "Chuyển thư mục",
+            "Thêm / sửa ghi chú", if (entry.favorite) "Bỏ yêu thích" else "Đánh dấu yêu thích",
+            if (entry.pinned) "Bỏ ghim" else "Ghim lên đầu", "Sửa biệt danh",
+            "Chọn để thao tác hàng loạt", "Chuyển vào thùng rác")
+        AlertDialog.Builder(this).setTitle(entry.value).setItems(options) { _, which ->
+            when (which) {
+                0 -> copyText(entry.value, "Đã sao chép tên ingame.")
+                1 -> copyText(if (entry.nickname.isBlank()) entry.value else "${entry.value} (${entry.nickname})", "Đã sao chép tên và biệt danh.")
+                2 -> {
+                    val groups = Store.getGroups(this)
+                    val labels = listOf("Chưa phân nhóm") + groups.map { it.name }
+                    AlertDialog.Builder(this).setTitle("Chọn thư mục nhận").setItems(labels.toTypedArray()) { _, index ->
+                        Store.moveNames(this, setOf(entry.id), if (index == 0) Store.UNCATEGORIZED_ID else groups[index - 1].id)
+                        refreshList()
+                    }.show()
                 }
+                3 -> promptNote(entry.id, entry.note)
+                4 -> { Store.toggleFavorite(this, entry.id); refreshList() }
+                5 -> { Store.togglePinned(this, entry.id); refreshList() }
+                6 -> promptNickname(entry.id, entry.nickname)
+                7 -> { selectionMode = true; selectedIds.add(entry.id); refreshList() }
+                8 -> AlertDialog.Builder(this).setMessage("Chuyển nội dung này vào thùng rác?")
+                    .setNegativeButton("Hủy", null).setPositiveButton("Xóa") { _, _ ->
+                        Store.deleteNames(this, setOf(entry.id)); refreshList()
+                    }.show()
+            }
+        }.show()
+    }
+
+    private fun copyText(value: String, message: String) {
+        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+            .setPrimaryClip(android.content.ClipData.newPlainText("ICB", value))
+        toast(message)
+    }
+
+    private fun promptNickname(id: String, current: String) {
+        val input = EditText(this).apply { setText(current); hint = "Biệt danh"; setSingleLine(true) }
+        AlertDialog.Builder(this).setTitle("Biệt danh riêng")
+            .setMessage("Biệt danh không làm thay đổi tên ingame.")
+            .setView(input).setNegativeButton("Hủy", null)
+            .setNeutralButton("Xóa biệt danh") { _, _ -> Store.updateNickname(this, id, ""); refreshList() }
+            .setPositiveButton("Lưu") { _, _ ->
+                val ok = Store.updateNickname(this, id, input.text.toString())
+                toast(if (ok) "Đã cập nhật biệt danh." else "Không thể cập nhật biệt danh.")
+                refreshList()
             }.show()
+    }
+
+    private fun showSelectedActions() {
+        val selected = Store.getEntries(this).filter { it.id in selectedIds }
+        if (selected.isEmpty()) { toast("Chưa chọn nội dung."); return }
+        val allFavorite = selected.all { it.favorite }
+        val allPinned = selected.all { it.pinned }
+        val options = arrayOf("Chuyển thư mục", "Sao chép",
+            if (allFavorite) "Bỏ yêu thích" else "Thêm yêu thích",
+            if (allPinned) "Bỏ ghim" else "Ghim lên đầu",
+            "Xuất nội dung đã chọn", "Xóa nội dung đã chọn", "Bỏ chọn")
+        AlertDialog.Builder(this).setTitle("${selected.size} mục đã chọn").setItems(options) { _, which ->
+            when (which) {
+                0 -> moveSelected()
+                1 -> copySelected()
+                2 -> { Store.setFavorites(this, selectedIds, !allFavorite); selectedIds.clear(); selectionMode = false; folderEntrySelectionMode = false; folderSelectionMode = false; refreshList() }
+                3 -> { Store.setPinned(this, selectedIds, !allPinned); selectedIds.clear(); selectionMode = false; folderEntrySelectionMode = false; folderSelectionMode = false; refreshList() }
+                4 -> chooseExportFormat(selected, emptyList(), "ICB-selected")
+                5 -> AlertDialog.Builder(this).setMessage("Chuyển ${selected.size} mục vào thùng rác?")
+                    .setNegativeButton("Hủy", null).setPositiveButton("Xóa") { _, _ ->
+                        Store.deleteNames(this, selectedIds); selectedIds.clear(); selectionMode = false; folderEntrySelectionMode = false; folderSelectionMode = false; refreshList()
+                    }.show()
+                6 -> { selectedIds.clear(); selectionMode = false; folderSelectionMode = false; folderEntrySelectionMode = false; refreshList() }
+            }
+        }.show()
+    }
+
+    private fun chooseExportFormat(entries: List<IcbName>, groups: List<IcbGroup>, filename: String) {
+        val choices = arrayOf("JSON • dữ liệu đầy đủ", "TXT • danh sách văn bản", "Excel • bảng tính")
+        AlertDialog.Builder(this).setTitle("Chọn định dạng xuất").setItems(choices) { _, which ->
+            val neededIds = entries.map { it.groupId }.filter { it != Store.UNCATEGORIZED_ID }.toSet()
+            val effectiveGroups = if (groups.isNotEmpty()) groups else Store.getGroups(this).filter { it.id in neededIds }
+            pendingExportEntries = entries.toList()
+            pendingExportGroups = effectiveGroups
+            when (which) {
+                0 -> {
+                    val jsonGroupIds = if (groups.isNotEmpty()) groups.map { it.id }.toSet() else emptySet()
+                    pendingJsonExport = Store.exportSelectedJson(this, jsonGroupIds, entries.map { it.id }.toSet())
+                    launchExport("application/json", "$filename.json", REQUEST_EXPORT)
+                }
+                1 -> launchExport("text/plain", "$filename.txt", REQUEST_EXPORT_TXT)
+                2 -> launchExport("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "$filename.xlsx", REQUEST_EXPORT_XLSX)
+            }
+        }.show()
     }
 
     private fun renderGuide() {
         val lessons = listOf(
             Pair("01 • Làm quen với bóng ICB", "CHẠM MỘT LẦN: ICB lưu nội dung clipboard hiện tại (văn bản, số điện thoại, địa chỉ, liên kết, mã hoặc thông tin khác). Clipboard trống thì chỉ báo đèn.\nCHẠM HAI LẦN: mở bảng tác vụ nhanh.\nNHẤN GIỮ + KÉO: di chuyển bong bóng. Nhấn giữ đứng yên không mở ứng dụng. Muốn vào ứng dụng chính, nhấn nút Mở ứng dụng chính trong bảng tác vụ."),
             Pair("02 • Lưu nội dung từ mọi ứng dụng", "1. Mở bất kỳ ứng dụng nào có nội dung cần lưu.\n2. Sao chép văn bản, số điện thoại, địa chỉ, mã, đường dẫn hoặc thông tin khác.\n3. Chạm bóng ICB một lần.\n4. Quan sát phản hồi trạng thái.\n5. Mở ICB để xem nội dung vừa lưu và nơi lưu đã chọn.\nNếu Android hạn chế quyền đọc clipboard trong ngữ cảnh hiện tại, ICB chỉ báo không thể truy cập; không mở màn hình nhập, không gọi bàn phím và không giả vờ đã lưu."),
-            Pair("03 • Thư mục và nơi lưu mặc định", "ICB không tạo sẵn thư mục chuyên biệt. Vào ☰ > Thư mục của tôi để tự tạo thư mục, đổi tên, chọn icon/logo và màu đại diện. Nội dung mới mặc định lưu vào Chưa phân nhóm; trong Cài đặt có thể chọn một thư mục làm nơi lưu. Lựa chọn được ghi nhớ đến khi bạn đổi/đặt lại hoặc chủ động tắt hoàn toàn dịch vụ ICB. Khi xóa thư mục, nội dung bên trong được chuyển về Chưa phân nhóm, không bị xóa."),
+            Pair("03 • Thư mục và nơi lưu mặc định", "Vào ☰ > Thư mục của tôi để tạo thư mục. Chạm một lần để mở; nhấn giữ thư mục để quản lý: đổi tên, chỉnh icon/emoji, logo/ảnh và màu, đặt làm nơi lưu mặc định, xuất hoặc xóa. Hệ thống dùng thư mục đơn cấp, không tạo thư mục con. Trong thư mục, tìm kiếm chỉ lọc nội dung của thư mục đang mở; các thao tác Ghim, Yêu thích, Sắp xếp và Chọn nhiều được quản lý trong một thanh tùy chỉnh, không lặp bộ lọc ở nhiều hàng. Quick Panel chuyển sang ứng dụng chính để chọn nơi lưu mặc định an toàn; dịch vụ bong bóng vẫn tiếp tục chạy. Lựa chọn này áp dụng cho các lần thu thập clipboard tiếp theo, không tự chuyển mục đã lưu. Khi xóa thư mục, nội dung bên trong được chuyển về Chưa phân nhóm, không bị xóa."),
             Pair("04 • Xem và thao tác với nội dung", "Chạm vào một dòng nội dung để mở các thao tác: Sao chép nội dung, Chuyển thư mục, Thêm/sửa ghi chú, Yêu thích, Chọn hàng loạt hoặc chuyển vào thùng rác. Chạm dòng không tự sao chép nữa, nhờ vậy bạn không vô tình thay clipboard khi đang quản lý."),
-            Pair("05 • Chọn nhiều nội dung", "Có thể bấm Chọn nhiều hoặc nhấn giữ trực tiếp một mục nội dung để bật chế độ chọn; mục vừa nhấn giữ sẽ tự được tích. Khi chọn nhiều, thanh thao tác cố định ở cuối màn hình nên vẫn dùng được khi cuộn danh sách dài. Chạm các dòng để thêm/bỏ chọn hoặc dùng Chọn tất cả. Sau khi Thêm/Bỏ yêu thích, chế độ chọn tự kết thúc và checkbox tự ẩn. Bấm Bỏ chọn để thoát thủ công. Bộ lọc nhóm và tìm kiếm giúp thu hẹp danh sách trước khi chọn."),
-            Pair("06 • Tìm kiếm và sắp xếp", "Gõ một phần nội dung vào ô tìm kiếm. Dùng bộ lọc thư mục để chỉ xem một nhóm. Nút Yêu thích lọc các nội dung đã đánh dấu. Sắp xếp cho phép A–Z, mới thêm trước hoặc cũ thêm trước. Có thể nhấn giữ một dòng rồi thả lên dòng khác để đổi thứ tự."),
+            Pair("05 • Chọn nhiều nội dung", "Bấm Chọn nhiều hoặc nhấn giữ một mục để bật chế độ chọn; mục nhấn giữ sẽ tự được tích. Dùng tìm kiếm và bộ lọc trước khi Chọn tất cả để chỉ chọn nhóm kết quả cần thao tác. Thanh Thao tác nằm ngoài vùng cuộn, chỉ xuất hiện khi có mục được chọn và dùng chung ở danh sách chính lẫn bên trong thư mục. Chọn Bỏ chọn để thoát; các thao tác hàng loạt nằm trong nút Thao tác."),
+            Pair("06 • Tìm kiếm và sắp xếp", "Gõ một phần tên, biệt danh hoặc ghi chú vào ô tìm kiếm; khi mở thư mục, ô tìm kiếm đổi thành Tìm trong thư mục này và chỉ lọc nội dung thuộc thư mục đang mở. Dùng các nút thao tác tùy chỉnh để lọc Ghim/Yêu thích hoặc sắp xếp. Danh sách chính có A–Z, mới thêm trước và cũ thêm trước; trong từng thư mục có Ghim trước + mới thêm. Có thể giữ tay vào một dòng ở danh sách chính rồi thả lên dòng khác để đổi thứ tự thủ công. Ghim là trạng thái ưu tiên hiển thị, không đồng nghĩa với thứ tự thủ công. Hãy lọc trước khi chọn hàng loạt."),
             Pair("07 • Lịch sử, thùng rác, hoàn tác", "Lịch sử có thể tìm kiếm, chọn nhiều bản ghi, sao chép tên, mở tên trong danh sách hoặc khôi phục nếu tên đang ở thùng rác. Xóa nhật ký không xóa danh sách chính. Thùng rác có Chọn tất cả, Bỏ chọn, khôi phục và xóa vĩnh viễn. Hoàn tác/Làm lại nằm trong menu ☰ và hỗ trợ nhiều bước."),
             Pair("08 • Nhập và xuất TXT, Excel, JSON", "Vào ☰ > Nhập / Xuất dữ liệu. TXT phù hợp danh sách nội dung mỗi dòng; Excel lưu bảng Nội dung, Thư mục, Ghi chú, Yêu thích; JSON sao lưu đầy đủ cấu trúc ứng dụng. Khi nhập TXT/Excel, ICB xem trước, cho chọn từng mục hoặc chọn tất cả, phát hiện nội dung trùng và cho phép Gộp hoặc Thay thế. Tệp lỗi hoặc thao tác Hủy không được làm thay đổi dữ liệu hiện tại."),
             Pair("09 • Sao lưu và khôi phục", "ICB tự tạo điểm sao lưu trước thay đổi dữ liệu quan trọng và giữ tối đa 10 điểm gần nhất. Bạn cũng có thể xuất JSON thủ công. Khi khôi phục, hãy đọc kỹ cảnh báo vì dữ liệu hiện tại sẽ được thay bằng bản sao đã chọn; trạng thái hiện tại được sao lưu trước khi khôi phục."),
             Pair("10 • Cài đặt bóng và xử lý lỗi", "Trong Cài đặt, điều chỉnh kích thước, độ trong suốt, khóa vị trí và nơi lưu nội dung mới. Nếu không thấy bóng, kiểm tra quyền Hiển thị trên ứng dụng khác và bật dịch vụ. Nếu nội dung không xuất hiện, kiểm tra bộ lọc thư mục, ô tìm kiếm, thẻ Mới lưu và lịch sử. Android 10 trở lên có thể hạn chế đọc clipboard; ICB không thể đọc toàn bộ lịch sử clipboard của bàn phím."),
             Pair("11 • Bảo toàn nội dung", "ICB giữ nguyên văn bản được sao chép, gồm chữ hoa/thường, Unicode, ký hiệu, số, URL và khoảng trắng ở đầu/cuối. Không tự ý chuẩn hóa hoặc sửa nội dung. Khi cập nhật APK, không gỡ ứng dụng và không xóa dữ liệu."),
             Pair("12 • Trang tổng quan và thao tác nhanh", "Mỗi lần mở ứng dụng, Trang tổng quan hiển thị số tên, thư mục, yêu thích, thùng rác và hoạt động mới. Chạm thẻ Tổng nội dung để mở danh sách; chạm Số thư mục hoặc Thùng rác để quản lý. Bảng Trạng thái & quyền nằm ngay dưới thống kê: đèn xanh là đang bật/đã cấp, đỏ là tắt/chưa cấp, vàng là quyền cần chú ý. Chạm bảng để mở chi tiết và bật/tắt ICB. Khi đang chuyển trạng thái, nút hiển thị Đang bật/Đang tắt; bạn có thể chạm lần nữa để đổi ý, không cần chờ Toast hoặc thông báo biến mất. Menu ☰ là nơi mở các màn hình đầy đủ; thanh dưới có Quay lại và Trang chính. Danh sách dùng mật độ thoáng. Nút ⚙ cho phép chọn và sắp xếp ba lối tắt: Chọn nhiều, Yêu thích, Sắp xếp; các thao tác Chuyển thư mục/Sao chép chỉ hiện khi đã chọn nội dung để tránh trùng chức năng. Nút Back Android hoặc Quay lại sẽ trở về màn hình trước."),
-            Pair("13 • Quick Panel", "Chạm nhanh hai lần vào bubble để mở Quick Panel. Màn hình đầu hiển thị các bộ lọc chung và thư mục do bạn tạo; chọn mục cần xem để mở danh sách nội dung tương ứng. Khi mở rộng, bộ lọc vẫn nằm phía trên danh sách. Đổi bộ lọc chỉ cập nhật nội dung, không dựng lại toàn bộ cửa sổ. Bảng không lấy focus và không gọi bàn phím. Nút Mở rộng/Thu nhỏ thay đổi kích thước; × đóng bảng. Kéo thanh tiêu đề để di chuyển. Nếu cần tìm kiếm bằng bàn phím, chọn Tìm kiếm trong ứng dụng chính."),
+            Pair("13 • Quick Panel", "Chạm đôi bubble để mở Quick Panel. Chọn bộ lọc hoặc thư mục để xem nội dung; Mở rộng hiển thị danh sách và bộ lọc. Mục Nơi lưu thu thập chọn thư mục đích mặc định cho các lần thu thập clipboard tiếp theo. Công tắc Nhận biết biệt danh bật/tắt cách tách biệt danh ở ngoặc cuối và được đồng bộ với công tắc trong Thư viện. Khi tắt, nội dung trong ngoặc được giữ nguyên. Quick Panel không lấy focus và không gọi bàn phím; muốn tìm kiếm, mở ứng dụng chính."),
             Pair("14 • Phân biệt thu gọn, ẩn và tắt hẳn", "Thu gọn: bubble nhỏ sát cạnh nhưng ICB vẫn chạy. Ẩn: bubble biến mất, dịch vụ vẫn chạy và để lại tay nắm nhỏ sát cạnh; chạm tay nắm để hiện lại ngay trong ứng dụng khác. Tắt hẳn: kéo bubble vào vùng X đỏ ở cạnh dưới; dịch vụ dừng, không còn bubble hoặc tay nắm, không chạy nền. Muốn dùng lại sau khi tắt hẳn, mở ứng dụng ICB và bật lại trong Trạng thái & quyền. Không nhầm nút ẩn với lệnh tắt."),
             Pair("15 • Tay nắm gọi lại và vị trí", "Mặc định tay nắm tự nằm cùng phía với bubble ngay trước khi ẩn: bubble ở nửa trái thì tay nắm bên trái, nửa phải thì bên phải; nếu đúng giữa màn hình thì ưu tiên bên phải. Trong Cài đặt có thể đổi chế độ sang luôn trái hoặc luôn phải. Có thể chỉnh độ rõ, độ rộng, chiều cao, bo góc, ký hiệu, cỡ ký hiệu, màu nền và màu chữ để tránh che nội dung trên màn hình; tay nắm không lấy focus. Nếu không thấy tay nắm, kiểm tra quyền Hiển thị trên ứng dụng khác và bảo đảm ICB đang ở trạng thái Ẩn chứ không phải Tắt hẳn."),
             Pair("16 • Tự thu gọn, làm mờ và tự ẩn", "Ba bộ đếm độc lập: tự thu gọn chỉ đổi bubble sang dạng nhỏ; tự làm mờ giảm độ rõ nhưng bubble vẫn chạm được; tự ẩn giấu bubble và giữ tay nắm gọi lại. Có thể bật/tắt từng chức năng, đặt thời gian riêng hoặc chọn Không giới hạn. Chạm hoặc kéo bubble sẽ hủy bộ đếm đang chờ và khôi phục độ rõ hoạt động. Chạm tay nắm sẽ hiện lại bubble với độ rõ hoạt động đã cài."),
@@ -1258,7 +1357,9 @@ class MainActivity : Activity() {
             Pair("21 • Đèn LED: ý nghĩa từng màu và cách đọc", "Đèn LED là chấm nhỏ ở góc trên bên phải bong bóng; màu LED độc lập với màu nền bong bóng. XANH LÁ: ICB đã đọc được nội dung và lưu nội dung thành công. VÀNG / HỔ PHÁCH: nội dung đã có trong danh sách nên ICB bỏ qua bản trùng khi tùy chọn cho phép trùng đang tắt. ĐỎ: ICB không lưu được dữ liệu dù đã thử xử lý. XANH DƯƠNG SÁNG: không thể xác nhận quyền truy cập clipboard; Android hoặc hệ thống chưa trả nội dung nên ICB không báo đã lưu. XANH DƯƠNG ĐẬM: trạng thái chờ/nhàn, cũng là màu trở về sau khi đèn báo kết quả. LƯU Ý: clipboard rỗng hiện dùng cùng màu xanh dương đậm với trạng thái chờ, vì vậy chỉ nhìn LED sẽ không phân biệt được hai trường hợp; hãy bật thông báo chữ hoặc xem Lịch sử để biết chính xác. Màu kết quả chỉ hiển thị khoảng 1,1 giây rồi trở về xanh dương đậm. Nếu LED bị tắt trong cài đặt, đèn sẽ ẩn nhưng thông báo chữ vẫn có thể hoạt động."),
             Pair("22 • Phong cách giao diện và cá nhân hóa", "Vào ☰ > Cài đặt > Giao diện & cá nhân hóa. Chọn Minimal (tối giản), Premium (sang trọng), Futuristic (công nghệ) hoặc Hybrid (kết hợp). Trong cửa sổ chọn phong cách, chạm từng lựa chọn để xem trước màu nền, viền và màu nhấn; chỉ nhấn Áp dụng khi đã chọn xong. Bạn có thể chọn màu nhấn có sẵn hoặc nhập mã HEX. Chủ đề Sáng/Tối/Theo hệ thống độc lập với phong cách. Mức chuyển động gồm Tắt, Nhẹ và Đầy đủ; ICB vẫn tôn trọng thiết lập giảm hoạt ảnh của Android. Đổi phong cách chỉ thay lớp trình bày, không thay đổi thao tác một chạm, hai chạm hoặc nhấn giữ-kéo."),
             Pair("23 • Checkbox: áp dụng hoặc hủy thay đổi", "Các checkbox trong Cài đặt bóng là bản nháp cho đến khi nhấn Áp dụng cài đặt bong bóng. Chuyển qua làm mới nội dung hoặc tái tạo màn hình khi vẫn ở Settings sẽ giữ bản nháp. Nếu nhấn Trang chính hoặc Quay lại để rời Settings mà chưa áp dụng, ICB hủy các lựa chọn tạm thời; lần mở Settings tiếp theo sẽ hiển thị lại trạng thái đã lưu gần nhất. Chỉ nút Áp dụng mới ghi những checkbox đó vào cài đặt chính thức."),
-            Pair("24 • Tắt thông báo bảo mật clipboard", "Thông báo “Quyền truy cập bảng nhớ tạm” do Android hoặc nhà sản xuất thiết bị quản lý, khác với quyền thông báo của ứng dụng ICB. Trong Trạng thái & quyền, mở mục hướng dẫn clipboard rồi nhấn Mở cài đặt quyền riêng tư. Ở trang hệ thống, tìm Clipboard / Bảng nhớ tạm hoặc dùng tìm kiếm trong Cài đặt Android. Nếu có công tắc thông báo truy cập clipboard, bạn có thể tự bật/tắt. Tên mục và đường dẫn thay đổi theo hãng, phiên bản Android; nếu không có mục này thì thiết bị không cung cấp tùy chọn công khai tương ứng. ICB không giả lập công tắc và không tự thay đổi cài đặt hệ thống.")
+            Pair("24 • Tắt thông báo bảo mật clipboard", "Thông báo “Quyền truy cập bảng nhớ tạm” do Android hoặc nhà sản xuất thiết bị quản lý, khác với quyền thông báo của ứng dụng ICB. Trong Trạng thái & quyền, mở mục hướng dẫn clipboard rồi nhấn Mở cài đặt quyền riêng tư. Ở trang hệ thống, tìm Clipboard / Bảng nhớ tạm hoặc dùng tìm kiếm trong Cài đặt Android. Nếu có công tắc thông báo truy cập clipboard, bạn có thể tự bật/tắt. Tên mục và đường dẫn thay đổi theo hãng, phiên bản Android; nếu không có mục này thì thiết bị không cung cấp tùy chọn công khai tương ứng. ICB không giả lập công tắc và không tự thay đổi cài đặt hệ thống."),
+            Pair("25 • Nhận biết và chỉnh sửa biệt danh", "Chế độ nhận biết biệt danh mặc định tắt. Khi bật, ICB chỉ tách mẫu có cặp ngoặc cân bằng ở cuối, ví dụ zsmao11 (ánh), ʙᴅ‿⁎UI.Raye(j6), -ULTRAINSTINCT-(e4) hoặc ꧁༒Đat.  (D5); không cần dấu cách trước ngoặc. Ngoặc ở giữa hoặc không cân bằng được giữ nguyên. Bạn có thể bật/tắt trong Thư viện hoặc Quick Panel; hai nơi dùng chung một thiết lập. Ở màn hình Kiểm tra và sửa biệt danh, chỉnh riêng từng trường rồi nhấn Lưu ở thanh cố định bên dưới danh sách. Nếu tắt nhận biết, nội dung ngoặc được giữ nguyên như văn bản thông thường."),
+            Pair("26 • Tùy chỉnh thao tác và bố cục chọn", "Trong Danh sách nội dung hoặc bên trong từng thư mục, mở ⚙ Tùy chỉnh thao tác nhanh để bật/tắt và sắp xếp các lối tắt Chọn nhiều, Yêu thích, Sắp xếp và Ghim. Thay đổi chỉ áp dụng sau khi nhấn Lưu; Mặc định khôi phục thứ tự ban đầu. Trong thư mục, các lối tắt tự xuống dòng theo từng hàng để không đè lên bộ lọc hoặc nút Chọn tất cả. Khi bật Chọn nhiều, thanh trạng thái chọn nằm riêng ngoài vùng cuộn; nút Thao tác chỉ xuất hiện khi đã chọn ít nhất một mục.")
         )
         val query = searchBox.text.toString()
         val visible = lessons.filter { query.isEmpty() || (it.first + " " + it.second).contains(query, ignoreCase = true) }
@@ -1275,7 +1376,7 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, dp(8))
         })
         visible.forEach { lesson ->
-            val lessonIcons = listOf("👆", "📋", "🗂️", "📝", "☑️", "🔎", "♻️", "📦", "💾", "⚙️", "🔤", "🏠", "⚡", "👻", "↔️", "🌙", "⚡", "🧩", "☑️", "🛡️", "💡", "🎨", "☑️", "🔒")
+            val lessonIcons = listOf("👆", "📋", "🗂️", "📝", "☑️", "🔎", "♻️", "📦", "💾", "⚙️", "🔤", "🏠", "⚡", "👻", "↔️", "🌙", "⚡", "🧩", "☑️", "🛡️", "💡", "🎨", "☑️", "🔒", "🛠️", "⚙️")
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -1314,9 +1415,9 @@ class MainActivity : Activity() {
     }
 
     private fun customizeQuickActions() {
-        val labels = arrayOf("Chọn nhiều", "Yêu thích", "Sắp xếp")
+        val labels = arrayOf("Chọn nhiều", "Yêu thích", "Sắp xếp", "Ghim")
         val prefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
-        val saved = prefs.getString("enabled", "0,1,2") ?: "0,1,2"
+        val saved = prefs.getString("enabled", "0,1,2,3") ?: "0,1,2,3"
         val enabled = saved.split(",").mapNotNull { it.toIntOrNull() }.filter { it in labels.indices }.toMutableSet()
         val checked = BooleanArray(labels.size) { it in enabled }
         AlertDialog.Builder(this).setTitle("Tùy chỉnh thao tác nhanh")
@@ -1328,11 +1429,11 @@ class MainActivity : Activity() {
                 showQuickActionOrder(enabled.sorted())
             }
             .setNegativeButton("Mặc định") { _, _ ->
-                prefs.edit().putString("enabled", "0,1,2").putString("order", "0,1,2").apply()
+                prefs.edit().putString("enabled", "0,1,2,3").putString("order", "0,1,2,3").apply()
                 refreshList()
             }
             .setPositiveButton("Lưu") { _, _ ->
-                val previous = (prefs.getString("order", "0,1,2") ?: "0,1,2")
+                val previous = (prefs.getString("order", "0,1,2,3") ?: "0,1,2,3")
                     .split(",").mapNotNull { it.toIntOrNull() }
                 val order = (previous.filter { it in enabled } + enabled.filter { it !in previous }.sorted())
                 prefs.edit().putString("enabled", enabled.sorted().joinToString(","))
@@ -1343,8 +1444,8 @@ class MainActivity : Activity() {
 
     private fun showQuickActionOrder(enabled: List<Int>) {
         val prefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
-        val labels = listOf("Chọn nhiều", "Yêu thích", "Sắp xếp")
-        val savedOrder = (prefs.getString("order", "0,1,2") ?: "0,1,2")
+        val labels = listOf("Chọn nhiều", "Yêu thích", "Sắp xếp", "Ghim")
+        val savedOrder = (prefs.getString("order", "0,1,2,3") ?: "0,1,2,3")
             .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabled }
         val order = (savedOrder + enabled.filter { it !in savedOrder }).toMutableList()
         val panel = LinearLayout(this).apply {
@@ -1367,14 +1468,14 @@ class MainActivity : Activity() {
                         order.add(position - 1, value)
                         redraw()
                     }
-                })
+                }, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(3) })
                 row.addView(actionButton("↓") {
                     if (position < order.lastIndex) {
                         val value = order.removeAt(position)
                         order.add(position + 1, value)
                         redraw()
                     }
-                })
+                }, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(3) })
                 panel.addView(row)
             }
         }
@@ -1430,35 +1531,138 @@ class MainActivity : Activity() {
             }.show()
     }
 
-    private fun promptBulkAdd() {
+    private fun promptBulkAdd(targetGroupId: String = Store.getDefaultCaptureGroupId(this)) {
+        val prefs = getSharedPreferences("icb_nickname_preferences", MODE_PRIVATE)
         val input = EditText(this).apply {
-            hint = "Dán mỗi nội dung trên một dòng"
+            hint = "Dán mỗi tên trên một dòng"
             minLines = 4
-            maxLines = 10
+            maxLines = 8
             gravity = Gravity.TOP
             setSingleLine(false)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        val recognize = CheckBox(this).apply {
+            text = "Nhận diện tên ingame + biệt danh ở ngoặc cuối"
+            isChecked = prefs.getBoolean("recognize_parentheses", false)
+            setTextColor(themeColor(0xFF182235.toInt()))
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(4))
+            addView(input)
+            addView(recognize)
+            addView(TextView(this@MainActivity).apply {
+                text = "Ví dụ: zsmao11 (ánh) → Tên ingame: zsmao11 • Biệt danh: ánh. Ngoặc không nằm cuối hoặc không cân bằng sẽ được giữ nguyên để bạn tự sửa."
+                textSize = 11f
+                setTextColor(themeColor(0xFF667085.toInt()))
+                setPadding(0, dp(5), 0, 0)
+            })
         }
         AlertDialog.Builder(this).setTitle("Thêm nhiều nội dung")
-            .setMessage("Mỗi dòng là một nội dung. ICB giữ nguyên ký tự và khoảng trắng ở đầu/cuối dòng; dòng trống được bỏ qua.")
-            .setView(input)
-            .setNegativeButton("Hủy", null)
-            .setPositiveButton("Thêm") { _, _ ->
-                val lines = input.text.toString().split(Regex("\\r?\n"))
-                val count = Store.addNames(this, lines)
-                toast("Đã thêm $count nội dung mới.")
-                refreshList()
+            .setView(container).setNegativeButton("Hủy", null)
+            .setPositiveButton("Tiếp tục") { _, _ ->
+                val lines = input.text.toString().split(Regex("\\r?\\n")).filter { it.isNotBlank() }
+                val enabled = recognize.isChecked
+                prefs.edit().putBoolean("recognize_parentheses", enabled).apply()
+                if (!enabled) {
+                    val count = Store.addNames(this, lines, targetGroupId)
+                    toast("Đã thêm hoặc chuyển $count mục vào thư mục đã chọn.")
+                    refreshList()
+                } else {
+                    val previewRows = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(12), dp(8), dp(12), dp(8))
+                    }
+                    val editors = mutableListOf<Triple<EditText, EditText, String>>()
+                    lines.forEachIndexed { index, line ->
+                        val match = Regex("^(.*\\S)\\s*\\(([^()]*)\\)$").matchEntire(line)
+                        val initialName = if (match != null && match.groupValues[2].isNotBlank()) match.groupValues[1] else line
+                        val initialNickname = if (match != null) match.groupValues[2].trim() else ""
+                        val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(5), 0, dp(5)) }
+                        row.addView(TextView(this).apply {
+                            text = "Dòng ${index + 1}: $line"
+                            textSize = 11f
+                            setTextColor(themeColor(0xFF667085.toInt()))
+                            maxLines = 2
+                        })
+                        val fields = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                        val nameField = EditText(this).apply {
+                            hint = "Tên ingame"
+                            setSingleLine(true)
+                            textSize = 13f
+                            setText(initialName)
+                        }
+                        val nicknameField = EditText(this).apply {
+                            hint = "Biệt danh"
+                            setSingleLine(true)
+                            textSize = 13f
+                            setText(initialNickname)
+                        }
+                        fields.addView(nameField, LinearLayout.LayoutParams(0, dp(50), 1.5f).apply { marginEnd = dp(5) })
+                        fields.addView(nicknameField, LinearLayout.LayoutParams(0, dp(50), 1f))
+                        row.addView(fields)
+                        previewRows.addView(row, LinearLayout.LayoutParams(-1, -2))
+                        editors.add(Triple(nameField, nicknameField, line))
+                    }
+                    val scroll = ScrollView(this).apply {
+                        addView(previewRows)
+                        isFillViewport = true
+                    }
+                    lateinit var previewDialog: AlertDialog
+                    val previewDialogContent = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(12), dp(6), dp(12), dp(4))
+                        addView(TextView(this@MainActivity).apply {
+                            text = "Kiểm tra từng tên ingame và biệt danh. Nút Lưu luôn nằm bên dưới, không cuộn cùng danh sách."
+                            textSize = 12f
+                            setTextColor(themeColor(0xFF667085.toInt()))
+                            setPadding(0, 0, 0, dp(8))
+                        })
+                        addView(scroll, LinearLayout.LayoutParams(-1, dp(340)))
+                        val footer = LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                            setPadding(0, dp(8), 0, dp(4))
+                        }
+                        footer.addView(actionButton("Hủy") { previewDialog.dismiss() },
+                            LinearLayout.LayoutParams(dp(100), dp(44)).apply { marginEnd = dp(8) })
+                        footer.addView(actionButton("Lưu") {
+                            var saved = 0
+                            var invalid = 0
+                            editors.forEach { (nameField, nicknameField, original) ->
+                                val name = nameField.text.toString().trim()
+                                if (name.isBlank()) {
+                                    invalid++
+                                } else if (Store.addGameName(this@MainActivity, name, nicknameField.text.toString().trim(), original, targetGroupId)) {
+                                    saved++
+                                } else {
+                                    invalid++
+                                }
+                            }
+                            previewDialog.dismiss()
+                            toast("Đã lưu $saved mục" + if (invalid > 0) " • Bỏ qua $invalid mục không hợp lệ" else "")
+                            refreshList()
+                        }, LinearLayout.LayoutParams(dp(112), dp(44)))
+                        addView(footer, LinearLayout.LayoutParams(-1, -2))
+                    }
+                    previewDialog = AlertDialog.Builder(this)
+                        .setTitle("Kiểm tra và sửa biệt danh")
+                        .setView(previewDialogContent)
+                        .create()
+                    previewDialog.show()
+                }
             }.show()
     }
 
     private fun moveSelected() {
         if (selectedIds.isEmpty()) { toast("Hãy chọn nội dung trước."); return }
         val groups = Store.getGroups(this)
+        val labels = listOf("Chưa phân nhóm") + groups.map { it.name }
         AlertDialog.Builder(this).setTitle("Chuyển nội dung đã chọn")
-            .setItems(groups.map { it.name }.toTypedArray()) { _, which ->
-                val ok = Store.moveNames(this, selectedIds, groups[which].id)
-                selectedIds.clear(); selectionMode = false
+            .setItems(labels.toTypedArray()) { _, which ->
+                val target = if (which == 0) Store.UNCATEGORIZED_ID else groups[which - 1].id
+                val ok = Store.moveNames(this, selectedIds, target)
+                selectedIds.clear(); selectionMode = false; folderSelectionMode = false; folderEntrySelectionMode = false
                 toast(if (ok) "Đã chuyển thư mục." else "Không có thay đổi.")
                 refreshList()
             }.show()
@@ -1467,7 +1671,7 @@ class MainActivity : Activity() {
     private fun copySelected() {
         val selected = Store.getEntries(this).filter { it.id in selectedIds }
         if (selected.isEmpty()) { toast("Hãy chọn nội dung trước."); return }
-        val text = selected.joinToString("\n") { it.value }
+        val text = selected.joinToString("\n") { if (it.nickname.isBlank()) it.value else it.value + " (" + it.nickname + ")" }
         (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
             .setPrimaryClip(android.content.ClipData.newPlainText("ICB names", text))
         toast("Đã sao chép ${selected.size} tên.")
@@ -1478,125 +1682,293 @@ class MainActivity : Activity() {
     private fun renderGroups() {
         val allGroups = Store.getGroups(this)
         val entries = Store.getEntries(this)
-        val parentId = currentFolderParentId?.takeIf { id -> allGroups.any { it.id == id } }
-        currentFolderParentId = parentId
-        val currentFolder = parentId?.let { id -> allGroups.firstOrNull { it.id == id } }
-        val children = allGroups.filter { it.parentId == parentId }
-        val path = currentFolder?.let { Store.getGroupPath(this, it.id) } ?: emptyList()
+        val currentFolder = currentFolderParentId?.let { id -> allGroups.firstOrNull { it.id == id } }
+        if (currentFolderParentId != null && currentFolder == null) currentFolderParentId = null
 
-        val breadcrumb = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(8))
-        }
-        breadcrumb.addView(actionButton("Thư viện") {
-            currentFolderParentId = null
-            refreshList()
-        })
-        path.forEachIndexed { index, folder ->
-            breadcrumb.addView(TextView(this).apply {
-                text = "  ›  "
-                textSize = 14f
-                setTextColor(themeColor(0xFF667085.toInt()))
-            })
-            breadcrumb.addView(actionButton(folder.name) {
-                currentFolderParentId = folder.id
+        if (currentFolder != null) {
+            val folderColor = try { android.graphics.Color.parseColor(currentFolder.color) }
+                catch (_: Exception) { accentColor() }
+            val header = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 0, 0, dp(10))
+            }
+            header.addView(actionButton("‹") {
+                currentFolderParentId = null
+                folderEntrySelectionMode = false
+                selectedIds.clear()
+                searchBox.text?.clear()
                 refreshList()
+            }.apply {
+                textSize = 22f
+                minWidth = dp(40)
+                minHeight = dp(40)
+                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { bottomMargin = 0 }
             })
-        }
-        listContainer.addView(breadcrumb)
+            val logo: View = if (currentFolder.logoUri.isNotBlank()) {
+                ImageView(this).apply {
+                    try { setImageURI(Uri.parse(currentFolder.logoUri)) } catch (_: Exception) {}
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                }
+            } else TextView(this).apply {
+                text = currentFolder.icon.ifBlank { "📁" }
+                textSize = 22f
+                gravity = Gravity.CENTER
+            }
+            header.addView(logo, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginStart = dp(8); marginEnd = dp(8) })
+            header.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(this@MainActivity).apply {
+                    text = currentFolder.name
+                    textSize = 16f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setTextColor(themeColor(0xFF182235.toInt()))
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = "${entries.count { it.groupId == currentFolder.id }} nội dung"
+                    textSize = 11f
+                    setTextColor(themeColor(0xFF667085.toInt()))
+                })
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            header.setOnLongClickListener { showFolderActions(currentFolder); true }
+            listContainer.addView(header)
 
-        val createRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        createRow.addView(actionButton("+ Thư mục") { promptGroupName(parentId = parentId) },
-            LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(5) })
-        createRow.addView(actionButton(if (folderSelectionMode) "Hủy chọn" else "Chọn nhiều") {
+            listContainer.addView(actionButton("＋ Thêm nội dung vào thư mục này") {
+                promptBulkAdd(currentFolder.id)
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
+            searchBox.hint = "Tìm trong thư mục này..."
+            val folderQuery = searchBox.text.toString().trim()
+            val folderEntries = entries.filter { entry ->
+                entry.groupId == currentFolder.id &&
+                    (!folderPinnedOnly || entry.pinned) &&
+                    (!folderFavoriteOnly || entry.favorite) &&
+                    (folderQuery.isEmpty() || entry.value.contains(folderQuery, true) ||
+                        entry.nickname.contains(folderQuery, true) || entry.note.contains(folderQuery, true))
+            }.let { filtered ->
+                when (folderSortMode) {
+                    "az" -> filtered.sortedBy { it.value.lowercase(java.util.Locale.ROOT) }
+                    "oldest" -> filtered.sortedBy { it.createdAt }
+                    "newest" -> filtered.sortedByDescending { it.createdAt }
+                    else -> filtered.sortedWith(compareByDescending<IcbName> { it.pinned }.thenByDescending { it.createdAt })
+                }
+            }
+            // Filters are shown once through the configurable action bar below.
+            val quickPrefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
+            val enabledQuick = (quickPrefs.getString("enabled", "0,1,2,3") ?: "0,1,2,3")
+                .split(",").mapNotNull { it.toIntOrNull() }.filter { it in 0..3 }.toSet()
+            val quickOrder = (quickPrefs.getString("order", "0,1,2,3") ?: "0,1,2,3")
+                .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabledQuick }.distinct()
+            val folderQuickActions = listOf<Pair<String, () -> Unit>>(
+                (if (folderEntrySelectionMode) "Thoát chọn" else "Chọn nhiều") to {
+                    folderEntrySelectionMode = !folderEntrySelectionMode
+                    selectedIds.clear()
+                    refreshList()
+                },
+                (if (folderFavoriteOnly) "✓ Yêu thích" else "Yêu thích") to {
+                    folderFavoriteOnly = !folderFavoriteOnly
+                    refreshList()
+                },
+                "Sắp xếp" to {
+                    val options = arrayOf("Ghim trước + mới thêm", "A–Z", "Mới thêm trước", "Cũ thêm trước")
+                    AlertDialog.Builder(this).setTitle("Sắp xếp nội dung trong thư mục")
+                        .setItems(options) { _, which ->
+                            folderSortMode = when (which) {
+                                1 -> "az"
+                                2 -> "newest"
+                                3 -> "oldest"
+                                else -> "pinned_recent"
+                            }
+                            refreshList()
+                        }.show()
+                },
+                (if (folderPinnedOnly) "✓ Ghim" else "Ghim") to {
+                    folderPinnedOnly = !folderPinnedOnly
+                    refreshList()
+                }
+            )
+            val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            quickOrder.chunked(2).forEach { chunk ->
+                val actionRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                chunk.forEachIndexed { index, actionIndex ->
+                    val action = folderQuickActions.getOrNull(actionIndex) ?: return@forEachIndexed
+                    actionRow.addView(actionButton(action.first, action.second),
+                        LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                            if (index == 0) marginEnd = dp(4) else marginStart = dp(4)
+                        })
+                }
+                if (chunk.size == 1) actionRow.addView(View(this), LinearLayout.LayoutParams(0, dp(48), 1f))
+                controls.addView(actionRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) })
+            }
+            if (folderPinnedOnly || folderFavoriteOnly) {
+                controls.addView(actionButton("Bỏ tất cả bộ lọc") {
+                    folderPinnedOnly = false
+                    folderFavoriteOnly = false
+                    refreshList()
+                }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(3) })
+            }
+            controls.addView(actionButton("⚙ Tùy chỉnh thao tác nhanh") { customizeQuickActions() },
+                LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(2) })
+            if (folderEntrySelectionMode) controls.addView(actionButton("Chọn tất cả nội dung") {
+                folderEntries.forEach { selectedIds.add(it.id) }
+                refreshList()
+            }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(2) })
+            listContainer.addView(controls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+            if (folderEntrySelectionMode) {
+                selectionActionContainer.removeAllViews()
+                val selectionBar = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(TextView(this@MainActivity).apply {
+                        text = if (selectedIds.isEmpty()) "Chưa chọn mục" else "Đã chọn ${selectedIds.size} mục"
+                        textSize = 12f
+                        setTextColor(themeColor(0xFF667085.toInt()))
+                        gravity = Gravity.CENTER_VERTICAL
+                    }, LinearLayout.LayoutParams(0, dp(44), 1f))
+                    if (selectedIds.isNotEmpty()) addView(actionButton("Thao tác") { showSelectedActions() },
+                        LinearLayout.LayoutParams(dp(124), dp(42)))
+                    addView(actionButton("Bỏ chọn") {
+                        selectedIds.clear()
+                        folderEntrySelectionMode = false
+                        selectionActionContainer.visibility = View.GONE
+                        refreshList()
+                    }, LinearLayout.LayoutParams(dp(96), dp(42)).apply { marginStart = dp(5) })
+                }
+                selectionActionContainer.addView(selectionBar)
+                selectionActionContainer.visibility = View.VISIBLE
+            }
+            if (folderEntries.isEmpty()) {
+                listContainer.addView(TextView(this).apply {
+                    text = if (entries.none { it.groupId == currentFolder.id }) "Thư mục chưa có nội dung. Hãy chuyển hoặc lưu nội dung vào thư mục này." else "Không có mục phù hợp. Thử tắt một hoặc cả hai bộ lọc ghim/yêu thích."
+                    textSize = 13f
+                    setTextColor(themeColor(0xFF667085.toInt()))
+                    setPadding(dp(8), dp(18), dp(8), dp(18))
+                })
+            } else folderEntries.forEach { entry ->
+                val item = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(if (isDarkTheme()) 0xFF202B3A.toInt() else 0xFFF4F7FB.toInt())
+                        cornerRadius = dp(12).toFloat()
+                    }
+                    isClickable = true
+                    isFocusable = true
+                }
+                if (folderEntrySelectionMode) item.addView(CheckBox(this).apply {
+                    isChecked = entry.id in selectedIds
+                    buttonTintList = android.content.res.ColorStateList.valueOf(accentColor())
+                    setOnCheckedChangeListener { _, checked ->
+                        if (checked) selectedIds.add(entry.id) else selectedIds.remove(entry.id)
+                        refreshList()
+                    }
+                })
+                val textColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                textColumn.addView(TextView(this).apply {
+                    text = (if (entry.pinned) "📌 " else "") + entry.value
+                    textSize = 14f
+                    setTextColor(themeColor(0xFF182235.toInt()))
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+                if (entry.nickname.isNotBlank()) textColumn.addView(TextView(this).apply {
+                    text = "Biệt danh: " + entry.nickname
+                    textSize = 11f
+                    setTextColor(themeColor(0xFF667085.toInt()))
+                })
+                if (entry.note.isNotBlank()) textColumn.addView(TextView(this).apply {
+                    text = entry.note
+                    textSize = 11f
+                    setTextColor(themeColor(0xFF667085.toInt()))
+                    maxLines = 1
+                })
+                item.addView(textColumn, LinearLayout.LayoutParams(0, -2, 1f))
+                item.addView(compactEntryToggle(if (entry.pinned) "📌" else "⚐", entry.pinned, "Ghim") {
+                    Store.togglePinned(this@MainActivity, entry.id)
+                    refreshList()
+                })
+                item.addView(compactEntryToggle(if (entry.favorite) "★" else "☆", entry.favorite, "Yêu thích") {
+                    Store.toggleFavorite(this@MainActivity, entry.id)
+                    refreshList()
+                })
+                item.setOnClickListener {
+                    if (folderEntrySelectionMode) {
+                        if (entry.id in selectedIds) selectedIds.remove(entry.id) else selectedIds.add(entry.id)
+                        refreshList()
+                    } else copyText(entry.value, "Đã sao chép tên ingame.")
+                }
+                item.setOnLongClickListener { showEntryActions(entry); true }
+                listContainer.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+            }
+            return
+        }
+
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        controls.addView(actionButton("+ Thư mục") { promptGroupName() },
+            LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(4) })
+        controls.addView(actionButton(if (folderSelectionMode) "Hủy chọn" else "Chọn") {
             folderSelectionMode = !folderSelectionMode
             selectedFolderIds.clear()
             refreshList()
-        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(5) })
-        listContainer.addView(createRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(4) })
+        listContainer.addView(controls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+
+        val folders = allGroups
         if (folderSelectionMode) {
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            actions.addView(actionButton("Chọn tất cả") {
-                selectedFolderIds.addAll(children.map { it.id })
+            actions.addView(actionButton("Tất cả") {
+                selectedFolderIds.addAll(folders.map { it.id })
                 refreshList()
             }, weightParams())
-            actions.addView(actionButton("Xuất đã chọn") {
+            actions.addView(actionButton("Xuất") {
                 if (selectedFolderIds.isEmpty()) { toast("Hãy chọn thư mục."); return@actionButton }
-                pendingJsonExport = Store.exportSelectedJson(this, selectedFolderIds, emptySet())
-                launchExport("application/json", "ICB-folders.json", REQUEST_EXPORT)
+                val selectedFolders = Store.getGroups(this).filter { it.id in selectedFolderIds }
+                val selectedEntries = Store.getEntries(this).filter { it.groupId in selectedFolderIds }
+                chooseExportFormat(selectedEntries, selectedFolders, "ICB-folders")
             }, weightParams())
-            actions.addView(actionButton("Xóa đã chọn") {
+            actions.addView(actionButton("Xóa") {
                 if (selectedFolderIds.isEmpty()) { toast("Hãy chọn thư mục."); return@actionButton }
-                AlertDialog.Builder(this).setMessage("Xóa các thư mục đã chọn cùng nhánh con? Nội dung vẫn được giữ và chuyển về Chưa phân nhóm.")
+                AlertDialog.Builder(this).setMessage("Xóa các thư mục đã chọn? Nội dung bên trong vẫn được giữ và chuyển về Chưa phân nhóm.")
                     .setNegativeButton("Hủy", null)
                     .setPositiveButton("Xóa") { _, _ ->
-                        val selected = allGroups.filter { it.id in selectedFolderIds }
-                        val roots = selected.filter { group ->
-                            Store.getGroupPath(this, group.id).dropLast(1).none { it.id in selectedFolderIds }
-                        }
                         var deleted = 0
-                        roots.forEach { if (Store.deleteGroup(this, it.id)) deleted++ }
-                        selectedFolderIds.clear(); folderSelectionMode = false
-                        toast("Đã xóa " + deleted + " nhánh thư mục.")
+                        folders.filter { it.id in selectedFolderIds }.forEach {
+                            if (Store.deleteGroup(this, it.id)) deleted++
+                        }
+                        selectedFolderIds.clear()
+                        folderSelectionMode = false
+                        toast("Đã xóa $deleted thư mục; nội dung vẫn được giữ.")
                         refreshList()
                     }.show()
             }, weightParams())
             listContainer.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
 
-        if (currentFolder != null) {
-            val folderCount = allGroups.count { it.parentId == currentFolder.id }
-            val itemCount = entries.count { it.groupId == currentFolder.id }
+        if (folders.isEmpty()) {
             listContainer.addView(TextView(this).apply {
-                text = "${currentFolder.icon}  ${currentFolder.name}\n$folderCount thư mục con • $itemCount nội dung trực tiếp"
-                textSize = 14f
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setTextColor(themeColor(0xFF182235.toInt()))
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-            })
-            listContainer.addView(actionButton("Mở nội dung trong thư mục này") {
-                selectedGroup = currentFolder.id
-                favoriteOnly = false
-                showPage(PAGE_LIST)
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply { bottomMargin = dp(8) })
-        }
-
-        if (children.isEmpty()) {
-            listContainer.addView(TextView(this).apply {
-                text = if (currentFolder == null)
-                    "Chưa có thư mục. Tạo thư mục để sắp xếp nội dung theo mục đích của bạn."
-                else "Thư mục này chưa có thư mục con. Bạn vẫn có thể lưu nội dung trực tiếp tại đây."
+                text = "Chưa có thư mục. Nhấn + Thư mục để tạo."
                 textSize = 13f
                 setTextColor(themeColor(0xFF667085.toInt()))
-                setPadding(dp(10), dp(12), dp(10), dp(12))
+                setPadding(dp(8), dp(14), dp(8), dp(14))
             })
         }
 
-        fun descendants(id: String): Set<String> {
-            val result = mutableSetOf(id)
-            var changed = true
-            while (changed) {
-                changed = false
-                allGroups.filter { it.parentId in result }.forEach { if (result.add(it.id)) changed = true }
-            }
-            return result
-        }
-
-        children.forEach { group ->
-            val descendantIds = descendants(group.id)
-            val count = entries.count { it.groupId in descendantIds }
-            val childCount = allGroups.count { it.parentId == group.id }
+        folders.forEach { group ->
+            val count = entries.count { it.groupId == group.id }
             val folderColor = try { android.graphics.Color.parseColor(group.color) }
                 catch (_: Exception) { accentColor() }
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(12), dp(10), dp(10), dp(10))
+                setPadding(dp(10), dp(8), dp(10), dp(8))
                 background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(if (isDarkTheme()) 0xFF202B3A.toInt() else 0xFFF4F7FB.toInt())
-                    cornerRadius = dp(14).toFloat()
-                    setStroke(dp(1), themeColor(0xFFDCE4EF.toInt()))
+                    cornerRadius = dp(12).toFloat()
                 }
                 isClickable = true
                 isFocusable = true
@@ -1606,34 +1978,37 @@ class MainActivity : Activity() {
                     try { setImageURI(Uri.parse(group.logoUri)) } catch (_: Exception) {}
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(folderColor); cornerRadius = dp(11).toFloat()
+                        setColor(folderColor); cornerRadius = dp(10).toFloat()
                     }
                 }
             } else TextView(this).apply {
                 text = group.icon.ifBlank { "📁" }
-                textSize = 23f; gravity = Gravity.CENTER
+                textSize = 22f
+                gravity = Gravity.CENTER
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(folderColor); cornerRadius = dp(11).toFloat()
+                    setColor(folderColor); cornerRadius = dp(10).toFloat()
                 }
             }
-            card.addView(logo, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(11) })
+            card.addView(logo, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(10) })
             card.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(TextView(this@MainActivity).apply {
-                    text = group.name; textSize = 15f
+                    text = group.name
+                    textSize = 14f
                     setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    setTextColor(themeColor(0xFF182235.toInt())); maxLines = 2
+                    setTextColor(themeColor(0xFF182235.toInt()))
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
                 })
                 addView(TextView(this@MainActivity).apply {
                     text = buildString {
                         append("$count nội dung")
-                        if (childCount > 0) append(" • $childCount thư mục con")
-                        if (Store.getDefaultCaptureGroupId(this@MainActivity) == group.id) append(" • Nơi lưu")
+                        if (Store.getDefaultCaptureGroupId(this@MainActivity) == group.id) append(" • Mặc định")
                     }
-                    textSize = 11f; setTextColor(themeColor(0xFF667085.toInt()))
+                    textSize = 11f
+                    setTextColor(themeColor(0xFF667085.toInt()))
                 })
             }, LinearLayout.LayoutParams(0, -2, 1f))
-            // Keep folder tiles visually clean. All per-folder actions are revealed only on long press.
             if (folderSelectionMode) {
                 val check = CheckBox(this).apply {
                     isChecked = group.id in selectedFolderIds
@@ -1642,7 +2017,7 @@ class MainActivity : Activity() {
                         if (checked) selectedFolderIds.add(group.id) else selectedFolderIds.remove(group.id)
                     }
                 }
-                card.addView(check, 0, LinearLayout.LayoutParams(dp(42), dp(48)))
+                card.addView(check)
             }
             card.setOnClickListener {
                 if (folderSelectionMode) {
@@ -1650,6 +2025,12 @@ class MainActivity : Activity() {
                     refreshList()
                 } else {
                     currentFolderParentId = group.id
+                    folderPinnedOnly = false
+                    folderFavoriteOnly = false
+                    folderSelectionMode = false
+                    folderEntrySelectionMode = false
+                    selectedIds.clear()
+                    searchBox.text?.clear()
                     refreshList()
                 }
             }
@@ -1657,50 +2038,59 @@ class MainActivity : Activity() {
                 showFolderActions(group)
                 true
             }
-            listContainer.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            listContainer.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         }
+    }
+
+    private fun showCaptureDestinationChooser() {
+        val groups = Store.getGroups(this)
+        val labels = listOf("Chưa phân nhóm") + groups.map {
+            Store.getGroupPath(this, it.id).joinToString(" / ") { part -> part.name }
+        }
+        val ids = listOf(Store.UNCATEGORIZED_ID) + groups.map { it.id }
+        val selectedIndex = ids.indexOf(Store.getDefaultCaptureGroupId(this)).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("Chọn nơi lưu nội dung thu thập")
+            .setSingleChoiceItems(labels.toTypedArray(), selectedIndex) { dialog, which ->
+                val chosenId = ids.getOrNull(which) ?: Store.UNCATEGORIZED_ID
+                if (Store.setDefaultCaptureGroupId(this, chosenId)) {
+                    toast("Nội dung thu thập tiếp theo sẽ lưu vào " + labels[which] + ".")
+                    dialog.dismiss()
+                    refreshList()
+                } else toast("Không thể đổi nơi lưu.")
+            }
+            .setNegativeButton("Đóng", null)
+            .show()
     }
 
     private fun showFolderActions(group: IcbGroup) {
         val options = arrayOf(
-            "Đổi tên", "Chỉnh sửa icon / logo / màu", "Tạo thư mục con",
-            "Đặt làm nơi lưu mặc định", "Di chuyển thư mục", "Xuất thư mục", "Xóa thư mục và nhánh con"
+            "Đổi tên",
+            "Chỉnh sửa icon / logo / màu",
+            "Đặt làm nơi lưu mặc định",
+            "Xuất thư mục",
+            "Xóa thư mục"
         )
-        AlertDialog.Builder(this).setTitle("Quản lý: " + group.name).setItems(options) { _, which ->
+        AlertDialog.Builder(this).setTitle(group.name).setItems(options) { _, which ->
             when (which) {
                 0 -> promptGroupName(group.id, group.name)
                 1 -> showGroupAppearance(group)
-                2 -> promptGroupName(parentId = group.id)
-                3 -> {
+                2 -> {
                     Store.setDefaultCaptureGroupId(this, group.id)
                     toast("Đã đặt nơi lưu mặc định.")
                     refreshList()
                 }
-                4 -> {
-                    val destinations = listOf("Thư viện gốc") + Store.getGroups(this)
-                        .filter { it.id != group.id && Store.getGroupPath(this, it.id).none { node -> node.id == group.id } }
-                        .map { Store.getGroupPath(this, it.id).joinToString(" / ") { node -> node.name } }
-                    val destinationIds = listOf<String?>(null) + Store.getGroups(this)
-                        .filter { it.id != group.id && Store.getGroupPath(this, it.id).none { node -> node.id == group.id } }
-                        .map { it.id }
-                    AlertDialog.Builder(this).setTitle("Di chuyển đến")
-                        .setItems(destinations.toTypedArray()) { _, index ->
-                            val ok = Store.moveGroup(this, group.id, destinationIds[index])
-                            toast(if (ok) "Đã di chuyển thư mục." else "Không thể di chuyển vào vị trí này.")
-                            refreshList()
-                        }.setNegativeButton("Hủy", null).show()
-                }
-                5 -> {
-                    pendingJsonExport = Store.exportSelectedJson(this, setOf(group.id), emptySet())
-                    launchExport("application/json", "ICB-folder.json", REQUEST_EXPORT)
-                }
-                6 -> AlertDialog.Builder(this)
-                    .setMessage("Xóa '${group.name}' cùng toàn bộ thư mục con? Nội dung bên trong sẽ được chuyển về Chưa phân nhóm và không bị xóa.")
+                3 -> chooseExportFormat(
+                    Store.getEntries(this).filter { it.groupId == group.id },
+                    listOf(group), "ICB-folder"
+                )
+                4 -> AlertDialog.Builder(this)
+                    .setMessage("Xóa '${group.name}'? Nội dung bên trong sẽ được chuyển về Chưa phân nhóm và không bị xóa.")
                     .setNegativeButton("Hủy", null)
                     .setPositiveButton("Xóa") { _, _ ->
                         val ok = Store.deleteGroup(this, group.id)
                         if (currentFolderParentId == group.id) currentFolderParentId = null
-                        toast(if (ok) "Đã xóa nhánh thư mục; nội dung vẫn được giữ." else "Không thể xóa thư mục.")
+                        toast(if (ok) "Đã xóa thư mục; nội dung vẫn được giữ." else "Không thể xóa thư mục.")
                         refreshList()
                     }.show()
             }
@@ -1728,13 +2118,49 @@ class MainActivity : Activity() {
                 when (which) {
                     0 -> {
                         val icons = arrayOf("📁", "⭐", "💬", "👥", "🎮", "📌", "🔗", "📝", "📷", "🎯", "💼", "🧩", "❤️", "⚙️", "📚", "🎵", "🎬", "🛒", "🏠", "🗂️")
-                        AlertDialog.Builder(this).setTitle("Chọn biểu tượng")
-                            .setItems(icons) { _, index ->
-                                Store.updateGroupAppearance(this, group.id, icon = icons[index], logoUri = "")
-                                refreshList()
-                            }.show()
-                    }
-                    1 -> {
+                        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(6), dp(10), dp(6)) }
+                        grid.addView(actionButton("⌨ Nhập emoji từ bàn phím") {
+                            val emojiInput = EditText(this).apply {
+                                hint = "Chạm biểu tượng emoji trên bàn phím"
+                                setSingleLine(true)
+                                textSize = 20f
+                            }
+                            AlertDialog.Builder(this).setTitle("Icon tùy chỉnh")
+                                .setMessage("Bạn có thể dùng emoji bất kỳ từ bàn phím, ví dụ 🎮 🐷 🌸")
+                                .setView(emojiInput).setNegativeButton("Hủy", null)
+                                .setPositiveButton("Dùng icon") { _, _ ->
+                                    val value = emojiInput.text.toString().trim()
+                                    if (value.isNotEmpty() && value.codePointCount(0, value.length) <= 8) {
+                                        Store.updateGroupAppearance(this, group.id, icon = value, logoUri = "")
+                                        refreshList()
+                                    } else toast("Hãy nhập icon hợp lệ, tối đa 8 ký tự.")
+                                }.show()
+                        }, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
+                        icons.toList().chunked(5).forEach { chunk ->
+                            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                            chunk.forEach { icon ->
+                                val button = TextView(this).apply {
+                                    text = icon
+                                    textSize = 20f
+                                    gravity = Gravity.CENTER
+                                    background = android.graphics.drawable.GradientDrawable().apply {
+                                        setColor(if (group.icon == icon && group.logoUri.isBlank()) themeColor(0xFFDCEAFF.toInt()) else themeColor(0xFFF3F6FB.toInt()))
+                                        cornerRadius = dp(9).toFloat()
+                                        if (group.icon == icon && group.logoUri.isBlank()) setStroke(dp(2), accentColor())
+                                    }
+                                    setOnClickListener {
+                                        Store.updateGroupAppearance(this@MainActivity, group.id, icon = icon, logoUri = "")
+                                        refreshList()
+                                    }
+                                }
+                                line.addView(button, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
+                            }
+                            repeat(5 - chunk.size) { line.addView(View(this), LinearLayout.LayoutParams(0, dp(44), 1f)) }
+                            grid.addView(line)
+                        }
+                        AlertDialog.Builder(this).setTitle("Chọn icon").setView(grid)
+                            .setNegativeButton("Đóng", null).show()
+                    }                    1 -> {
                         val colors = arrayOf(
                             "Xanh dương" to "#356AE6", "Tím" to "#7657D6", "Xanh ngọc" to "#168C8C",
                             "Xanh lá" to "#22A06B", "Cam" to "#D97706", "Đỏ" to "#D9485F",
@@ -2945,8 +3371,14 @@ class MainActivity : Activity() {
     private fun exportExternalTo(uri: Uri, requestCode: Int) {
         try {
             val bytes = when (requestCode) {
-                REQUEST_EXPORT_TXT -> DataTransfer.exportTxtStructured(Store.getEntries(this), Store.getGroups(this))
-                REQUEST_EXPORT_XLSX -> DataTransfer.exportXlsx(Store.getEntries(this), Store.getGroups(this))
+                REQUEST_EXPORT_TXT -> DataTransfer.exportTxtStructured(
+                    pendingExportEntries ?: Store.getEntries(this),
+                    pendingExportGroups ?: Store.getGroups(this)
+                )
+                REQUEST_EXPORT_XLSX -> DataTransfer.exportXlsx(
+                    pendingExportEntries ?: Store.getEntries(this),
+                    pendingExportGroups ?: Store.getGroups(this)
+                )
                 REQUEST_EXPORT_HISTORY_TXT, REQUEST_EXPORT_HISTORY_XLSX -> {
                     val history = Store.getRecent(this).asReversed()
                     val date = java.text.DateFormat.getDateTimeInstance()
@@ -2964,6 +3396,8 @@ class MainActivity : Activity() {
             }
             contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                 ?: throw IllegalStateException("Không mở được tệp đích")
+            pendingExportEntries = null
+            pendingExportGroups = null
             toast(when (requestCode) {
                 REQUEST_EXPORT_TXT -> "Đã xuất TXT."
                 REQUEST_EXPORT_HISTORY_TXT -> "Đã xuất lịch sử TXT."
@@ -3448,6 +3882,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        const val EXTRA_CHOOSE_CAPTURE_GROUP = "icb_extra_choose_capture_group"
         private const val STATE_ACTIVE_PAGE = "icb_state_active_page"
         private const val STATE_PAGE_STACK = "icb_state_page_stack"
         private const val STATE_SELECTED_GROUP = "icb_state_selected_group"
