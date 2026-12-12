@@ -71,6 +71,7 @@ class MainActivity : Activity() {
     private var folderFavoriteOnly = false
     private var folderSortMode = "pinned_recent"
     private var folderSelectionMode = false
+    private var folderEntrySelectionMode = false
     private val selectedFolderIds = linkedSetOf<String>()
     private var bubbleToggleButton: Button? = null
     private val serviceStateHandler = Handler(Looper.getMainLooper())
@@ -243,7 +244,7 @@ class MainActivity : Activity() {
             }
         }
         buildScreen()
-        searchBox.visibility = if (activePage == PAGE_LIST || activePage == PAGE_GUIDE || activePage == PAGE_HISTORY) View.VISIBLE else View.GONE
+        searchBox.visibility = if (activePage == PAGE_LIST || activePage == PAGE_GUIDE || activePage == PAGE_HISTORY || (activePage == PAGE_GROUPS && currentFolderParentId != null)) View.VISIBLE else View.GONE
         searchBox.setText(savedInstanceState?.getString(STATE_SEARCH_TEXT, "") ?: "")
         backButton.isEnabled = activePage != PAGE_DASHBOARD
         backButton.alpha = if (backButton.isEnabled) 1f else 0.45f
@@ -258,7 +259,13 @@ class MainActivity : Activity() {
         if (restoredScrollY > 0) root.post { listScroll.scrollTo(0, restoredScrollY) }
         root.post {
             showFirstRunGuide()
-            if (intent.getBooleanExtra(BubbleService.EXTRA_OPEN_QUICK_PANEL, false)) showQuickActionsDialog()
+            when {
+                intent.getBooleanExtra(EXTRA_CHOOSE_CAPTURE_GROUP, false) -> {
+                    intent.removeExtra(EXTRA_CHOOSE_CAPTURE_GROUP)
+                    showCaptureDestinationChooser()
+                }
+                intent.getBooleanExtra(BubbleService.EXTRA_OPEN_QUICK_PANEL, false) -> showQuickActionsDialog()
+            }
         }
     }
 
@@ -283,8 +290,12 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         if (intent == null) return
         setIntent(intent)
-        if (intent.getBooleanExtra(BubbleService.EXTRA_OPEN_QUICK_PANEL, false)) {
-            root.post { showQuickActionsDialog() }
+        when {
+            intent.getBooleanExtra(EXTRA_CHOOSE_CAPTURE_GROUP, false) -> {
+                intent.removeExtra(EXTRA_CHOOSE_CAPTURE_GROUP)
+                root.post { showCaptureDestinationChooser() }
+            }
+            intent.getBooleanExtra(BubbleService.EXTRA_OPEN_QUICK_PANEL, false) -> root.post { showQuickActionsDialog() }
         }
     }
 
@@ -393,7 +404,7 @@ class MainActivity : Activity() {
             setSingleLine(true)
             addTextChangedListener(SimpleTextWatcher {
                 clearSearchButton.visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
-                if (activePage == PAGE_LIST || activePage == PAGE_GUIDE || activePage == PAGE_HISTORY) refreshList()
+                if (activePage == PAGE_LIST || activePage == PAGE_GUIDE || activePage == PAGE_HISTORY || (activePage == PAGE_GROUPS && currentFolderParentId != null)) refreshList()
             })
         }
         searchRow.addView(searchBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -1322,7 +1333,7 @@ class MainActivity : Activity() {
             Pair("03 • Thư mục và nơi lưu mặc định", "Vào ☰ > Thư mục của tôi để tạo thư mục, đổi tên, chỉnh icon/emoji, logo và màu. Có thể chọn thư mục làm nơi lưu mặc định trong Cài đặt hoặc ngay trong Quick Panel tại mục Nơi lưu thu thập. Lựa chọn này áp dụng cho các lần thu thập clipboard tiếp theo, không tự chuyển các mục đã lưu. Khi xóa thư mục, nội dung bên trong được chuyển về Chưa phân nhóm, không bị xóa."),
             Pair("04 • Xem và thao tác với nội dung", "Chạm vào một dòng nội dung để mở các thao tác: Sao chép nội dung, Chuyển thư mục, Thêm/sửa ghi chú, Yêu thích, Chọn hàng loạt hoặc chuyển vào thùng rác. Chạm dòng không tự sao chép nữa, nhờ vậy bạn không vô tình thay clipboard khi đang quản lý."),
             Pair("05 • Chọn nhiều nội dung", "Bấm Chọn nhiều hoặc nhấn giữ một mục để bật chế độ chọn; mục nhấn giữ sẽ tự được tích. Dùng tìm kiếm và bộ lọc trước khi Chọn tất cả để chỉ chọn nhóm kết quả cần thao tác. Thanh Thao tác nằm ngoài vùng cuộn, chỉ xuất hiện khi có mục được chọn và dùng chung ở danh sách chính lẫn bên trong thư mục. Chọn Bỏ chọn để thoát; các thao tác hàng loạt nằm trong nút Thao tác."),
-            Pair("06 • Tìm kiếm và sắp xếp", "Gõ một phần tên, biệt danh hoặc ghi chú vào ô tìm kiếm; dùng bộ lọc thư mục, ghim và yêu thích để thu hẹp danh sách. Danh sách chính có A–Z, mới thêm trước và cũ thêm trước; trong từng thư mục có thêm Ghim trước + mới thêm. Có thể giữ tay vào một dòng ở danh sách chính rồi thả lên dòng khác để đổi thứ tự thủ công. Ghim là trạng thái ưu tiên hiển thị, không đồng nghĩa với thứ tự thủ công. Hãy lọc trước khi chọn hàng loạt."),
+            Pair("06 • Tìm kiếm và sắp xếp", "Gõ một phần tên, biệt danh hoặc ghi chú vào ô tìm kiếm; khi mở thư mục, ô tìm kiếm đổi thành Tìm trong thư mục này và chỉ lọc nội dung thuộc thư mục đang mở. Dùng các nút thao tác tùy chỉnh để lọc Ghim/Yêu thích hoặc sắp xếp. Danh sách chính có A–Z, mới thêm trước và cũ thêm trước; trong từng thư mục có Ghim trước + mới thêm. Có thể giữ tay vào một dòng ở danh sách chính rồi thả lên dòng khác để đổi thứ tự thủ công. Ghim là trạng thái ưu tiên hiển thị, không đồng nghĩa với thứ tự thủ công. Hãy lọc trước khi chọn hàng loạt."),
             Pair("07 • Lịch sử, thùng rác, hoàn tác", "Lịch sử có thể tìm kiếm, chọn nhiều bản ghi, sao chép tên, mở tên trong danh sách hoặc khôi phục nếu tên đang ở thùng rác. Xóa nhật ký không xóa danh sách chính. Thùng rác có Chọn tất cả, Bỏ chọn, khôi phục và xóa vĩnh viễn. Hoàn tác/Làm lại nằm trong menu ☰ và hỗ trợ nhiều bước."),
             Pair("08 • Nhập và xuất TXT, Excel, JSON", "Vào ☰ > Nhập / Xuất dữ liệu. TXT phù hợp danh sách nội dung mỗi dòng; Excel lưu bảng Nội dung, Thư mục, Ghi chú, Yêu thích; JSON sao lưu đầy đủ cấu trúc ứng dụng. Khi nhập TXT/Excel, ICB xem trước, cho chọn từng mục hoặc chọn tất cả, phát hiện nội dung trùng và cho phép Gộp hoặc Thay thế. Tệp lỗi hoặc thao tác Hủy không được làm thay đổi dữ liệu hiện tại."),
             Pair("09 • Sao lưu và khôi phục", "ICB tự tạo điểm sao lưu trước thay đổi dữ liệu quan trọng và giữ tối đa 10 điểm gần nhất. Bạn cũng có thể xuất JSON thủ công. Khi khôi phục, hãy đọc kỹ cảnh báo vì dữ liệu hiện tại sẽ được thay bằng bản sao đã chọn; trạng thái hiện tại được sao lưu trước khi khôi phục."),
@@ -1678,6 +1689,9 @@ class MainActivity : Activity() {
             }
             header.addView(actionButton("‹") {
                 currentFolderParentId = null
+                folderEntrySelectionMode = false
+                selectedIds.clear()
+                searchBox.text?.clear()
                 refreshList()
             }.apply {
                 textSize = 22f
@@ -1718,10 +1732,14 @@ class MainActivity : Activity() {
             listContainer.addView(actionButton("＋ Thêm nội dung vào thư mục này") {
                 promptBulkAdd(currentFolder.id)
             }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
+            searchBox.hint = "Tìm trong thư mục này..."
+            val folderQuery = searchBox.text.toString().trim()
             val folderEntries = entries.filter { entry ->
                 entry.groupId == currentFolder.id &&
                     (!folderPinnedOnly || entry.pinned) &&
-                    (!folderFavoriteOnly || entry.favorite)
+                    (!folderFavoriteOnly || entry.favorite) &&
+                    (folderQuery.isEmpty() || entry.value.contains(folderQuery, true) ||
+                        entry.nickname.contains(folderQuery, true) || entry.note.contains(folderQuery, true))
             }.let { filtered ->
                 when (folderSortMode) {
                     "az" -> filtered.sortedBy { it.value.lowercase(java.util.Locale.ROOT) }
@@ -1730,42 +1748,25 @@ class MainActivity : Activity() {
                     else -> filtered.sortedWith(compareByDescending<IcbName> { it.pinned }.thenByDescending { it.createdAt })
                 }
             }
-            val filters = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            filters.addView(actionButton(if (!folderPinnedOnly && !folderFavoriteOnly) "• Tất cả" else "Tất cả") {
-                folderPinnedOnly = false
-                folderFavoriteOnly = false
-                refreshList()
-            }, weightParams())
-            filters.addView(actionButton(if (folderPinnedOnly) "✓ 📌 Ghim" else "📌 Ghim") {
-                folderPinnedOnly = !folderPinnedOnly
-                refreshList()
-            }, weightParams())
-            filters.addView(actionButton(if (folderFavoriteOnly) "✓ ⭐ Yêu thích" else "⭐ Yêu thích") {
-                folderFavoriteOnly = !folderFavoriteOnly
-                refreshList()
-            }, weightParams())
-            listContainer.addView(filters, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
+            // Filters are shown once through the configurable action bar below.
             val quickPrefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
             val enabledQuick = (quickPrefs.getString("enabled", "0,1,2,3") ?: "0,1,2,3")
                 .split(",").mapNotNull { it.toIntOrNull() }.filter { it in 0..3 }.toSet()
             val quickOrder = (quickPrefs.getString("order", "0,1,2,3") ?: "0,1,2,3")
                 .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabledQuick }.distinct()
             val folderQuickActions = listOf<Pair<String, () -> Unit>>(
-                (if (folderSelectionMode) "Thoát chọn" else "Chọn nhiều") to {
-                    folderSelectionMode = !folderSelectionMode
+                (if (folderEntrySelectionMode) "Thoát chọn" else "Chọn nhiều") to {
+                    folderEntrySelectionMode = !folderEntrySelectionMode
                     selectedIds.clear()
                     refreshList()
                 },
-                (if (folderFavoriteOnly) "Bỏ lọc yêu thích" else "Lọc yêu thích") to {
+                (if (folderFavoriteOnly) "✓ Yêu thích" else "Yêu thích") to {
                     folderFavoriteOnly = !folderFavoriteOnly
                     refreshList()
                 },
                 "Sắp xếp" to {
                     val options = arrayOf("Ghim trước + mới thêm", "A–Z", "Mới thêm trước", "Cũ thêm trước")
-                    AlertDialog.Builder(this).setTitle("Sắp xếp thư mục")
+                    AlertDialog.Builder(this).setTitle("Sắp xếp nội dung trong thư mục")
                         .setItems(options) { _, which ->
                             folderSortMode = when (which) {
                                 1 -> "az"
@@ -1776,7 +1777,7 @@ class MainActivity : Activity() {
                             refreshList()
                         }.show()
                 },
-                (if (folderPinnedOnly) "Bỏ lọc ghim" else "Lọc ghim") to {
+                (if (folderPinnedOnly) "✓ Ghim" else "Ghim") to {
                     folderPinnedOnly = !folderPinnedOnly
                     refreshList()
                 }
@@ -1797,14 +1798,21 @@ class MainActivity : Activity() {
                 if (chunk.size == 1) actionRow.addView(View(this), LinearLayout.LayoutParams(0, dp(48), 1f))
                 controls.addView(actionRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) })
             }
+            if (folderPinnedOnly || folderFavoriteOnly) {
+                controls.addView(actionButton("Bỏ tất cả bộ lọc") {
+                    folderPinnedOnly = false
+                    folderFavoriteOnly = false
+                    refreshList()
+                }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(3) })
+            }
             controls.addView(actionButton("⚙ Tùy chỉnh thao tác nhanh") { customizeQuickActions() },
                 LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(2) })
-            if (folderSelectionMode) controls.addView(actionButton("Chọn tất cả") {
+            if (folderEntrySelectionMode) controls.addView(actionButton("Chọn tất cả nội dung") {
                 folderEntries.forEach { selectedIds.add(it.id) }
                 refreshList()
             }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(2) })
             listContainer.addView(controls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
-            if (folderSelectionMode) {
+            if (folderEntrySelectionMode) {
                 selectionActionContainer.removeAllViews()
                 val selectionBar = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -1819,7 +1827,7 @@ class MainActivity : Activity() {
                         LinearLayout.LayoutParams(dp(124), dp(42)))
                     addView(actionButton("Bỏ chọn") {
                         selectedIds.clear()
-                        folderSelectionMode = false
+                        folderEntrySelectionMode = false
                         selectionActionContainer.visibility = View.GONE
                         refreshList()
                     }, LinearLayout.LayoutParams(dp(96), dp(42)).apply { marginStart = dp(5) })
@@ -1846,7 +1854,7 @@ class MainActivity : Activity() {
                     isClickable = true
                     isFocusable = true
                 }
-                if (folderSelectionMode) item.addView(CheckBox(this).apply {
+                if (folderEntrySelectionMode) item.addView(CheckBox(this).apply {
                     isChecked = entry.id in selectedIds
                     buttonTintList = android.content.res.ColorStateList.valueOf(accentColor())
                     setOnCheckedChangeListener { _, checked ->
@@ -1883,7 +1891,7 @@ class MainActivity : Activity() {
                     refreshList()
                 })
                 item.setOnClickListener {
-                    if (folderSelectionMode) {
+                    if (folderEntrySelectionMode) {
                         if (entry.id in selectedIds) selectedIds.remove(entry.id) else selectedIds.add(entry.id)
                         refreshList()
                     } else copyText(entry.value, "Đã sao chép tên ingame.")
@@ -2014,7 +2022,9 @@ class MainActivity : Activity() {
                     folderPinnedOnly = false
                     folderFavoriteOnly = false
                     folderSelectionMode = false
+                    folderEntrySelectionMode = false
                     selectedIds.clear()
+                    searchBox.text?.clear()
                     refreshList()
                 }
             }
@@ -2024,6 +2034,27 @@ class MainActivity : Activity() {
             }
             listContainer.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         }
+    }
+
+    private fun showCaptureDestinationChooser() {
+        val groups = Store.getGroups(this)
+        val labels = listOf("Chưa phân nhóm") + groups.map {
+            Store.getGroupPath(this, it.id).joinToString(" / ") { part -> part.name }
+        }
+        val ids = listOf(Store.UNCATEGORIZED_ID) + groups.map { it.id }
+        val selectedIndex = ids.indexOf(Store.getDefaultCaptureGroupId(this)).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("Chọn nơi lưu nội dung thu thập")
+            .setSingleChoiceItems(labels.toTypedArray(), selectedIndex) { dialog, which ->
+                val chosenId = ids.getOrNull(which) ?: Store.UNCATEGORIZED_ID
+                if (Store.setDefaultCaptureGroupId(this, chosenId)) {
+                    toast("Nội dung thu thập tiếp theo sẽ lưu vào " + labels[which] + ".")
+                    dialog.dismiss()
+                    refreshList()
+                } else toast("Không thể đổi nơi lưu.")
+            }
+            .setNegativeButton("Đóng", null)
+            .show()
     }
 
     private fun showFolderActions(group: IcbGroup) {
@@ -3845,6 +3876,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        const val EXTRA_CHOOSE_CAPTURE_GROUP = "icb_extra_choose_capture_group"
         private const val STATE_ACTIVE_PAGE = "icb_state_active_page"
         private const val STATE_PAGE_STACK = "icb_state_page_stack"
         private const val STATE_SELECTED_GROUP = "icb_state_selected_group"

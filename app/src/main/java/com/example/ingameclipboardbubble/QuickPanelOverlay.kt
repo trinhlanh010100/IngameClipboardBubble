@@ -202,20 +202,8 @@ class QuickPanelOverlay(
             setTextColor(secondary)
             setPadding(0, 0, 0, dp(8))
         })
-        lateinit var destinationButton: TextView
-        destinationButton = actionText("Nơi lưu thu thập: " + Store.getDefaultCaptureGroupName(context)) {
-            val groups = Store.getGroups(context)
-            val labels = listOf("Chưa phân nhóm") + groups.map { group ->
-                (if (group.logoUri.isNotBlank()) "▣ " else group.icon + " ") + group.name
-            }
-            AlertDialog.Builder(context).setTitle("Chọn thư mục nhận nội dung thu thập")
-                .setItems(labels.toTypedArray()) { _, index ->
-                    val id = if (index == 0) Store.UNCATEGORIZED_ID else groups[index - 1].id
-                    if (Store.setDefaultCaptureGroupId(context, id)) {
-                        refreshDestinationLabel(destinationButton)
-                        actionFeedback("Nội dung thu thập tiếp theo sẽ lưu vào " + Store.getDefaultCaptureGroupName(context))
-                    }
-                }.show()
+        val destinationButton = actionText("Nơi lưu thu thập: " + Store.getDefaultCaptureGroupName(context)) {
+            openCaptureDestinationChooser()
         }
         menu.addView(destinationButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
         nicknameMenuButton = actionText("") { toggleNicknameRecognition() }
@@ -266,7 +254,7 @@ class QuickPanelOverlay(
         nicknameExpandedButton = actionText("") { toggleNicknameRecognition() }
         expandedBody.addView(nicknameExpandedButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
         expandedBody.addView(actionText("Chọn nơi lưu thu thập") {
-            destinationButton.performClick()
+            openCaptureDestinationChooser()
         }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
 
         val filterScroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
@@ -447,8 +435,15 @@ class QuickPanelOverlay(
         listScroll?.post { listScroll?.scrollTo(0, previousY) }
     }
 
-    private fun refreshDestinationLabel(button: TextView?) {
-        button?.text = "Nơi lưu thu thập: " + Store.getDefaultCaptureGroupName(context)
+    private fun openCaptureDestinationChooser() {
+        dismiss()
+        try {
+            context.startActivity(Intent(context, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_CHOOSE_CAPTURE_GROUP, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        } catch (_: Exception) {
+            Toast.makeText(context, "Không mở được màn hình chọn nơi lưu. ICB vẫn đang chạy.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun toggleNicknameRecognition() {
