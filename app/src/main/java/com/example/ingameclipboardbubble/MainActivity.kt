@@ -783,6 +783,12 @@ class MainActivity : Activity() {
 
     private fun refreshList() {
         if (!::listContainer.isInitialized) return
+        if (::searchBox.isInitialized) {
+            val showFolderSearch = activePage == PAGE_GROUPS && currentFolderParentId != null
+            searchBox.visibility = if (activePage == PAGE_LIST || activePage == PAGE_GUIDE ||
+                activePage == PAGE_HISTORY || showFolderSearch) View.VISIBLE else View.GONE
+            searchBox.hint = if (showFolderSearch) "Tìm trong thư mục này..." else "Tìm nội dung hoặc ghi chú..."
+        }
         val previousScrollY = if (::listScroll.isInitialized) listScroll.scrollY else 0
         listContainer.removeAllViews()
         if (::selectionActionContainer.isInitialized) {
