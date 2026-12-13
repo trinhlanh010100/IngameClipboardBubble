@@ -3900,6 +3900,8 @@ class MainActivity : Activity() {
                 // Imported items must be visible even if the user was viewing a folder,
                 // favorites, pinned items, or a search result before starting the import.
                 selectedGroup = "all"
+                mainVisibleLimit = 100
+                folderVisibleLimit = 100
                 favoriteOnly = false
                 pinnedOnly = false
                 currentFolderParentId = null
@@ -4287,6 +4289,8 @@ class MainActivity : Activity() {
         if (success) {
             toast(successMessage)
             selectedGroup = "all"
+            mainVisibleLimit = 100
+            folderVisibleLimit = 100
             favoriteOnly = false
             pinnedOnly = false
             currentFolderParentId = null
