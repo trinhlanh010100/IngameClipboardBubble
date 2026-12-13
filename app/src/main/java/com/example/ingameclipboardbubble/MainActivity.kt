@@ -2140,7 +2140,6 @@ class MainActivity : Activity() {
                         }
                         var selectedIcon = group.icon.ifBlank { "📁" }
                         var selectedLogo = group.logoUri.isNotBlank()
-                        lateinit var iconDialog: AlertDialog
 
                         fun renderIconGrid() {
                             grid.removeAllViews()
@@ -2204,10 +2203,9 @@ class MainActivity : Activity() {
                             }
                         }
                         renderIconGrid()
-                        iconDialog = AlertDialog.Builder(this).setTitle("Chọn icon")
+                        AlertDialog.Builder(this).setTitle("Chọn icon")
                             .setView(ScrollView(this).apply { addView(grid) })
-                            .setNegativeButton("Đóng", null).create()
-                        iconDialog.show()
+                            .setNegativeButton("Đóng", null).show()
                     }                    1 -> {
                         val colors = arrayOf(
                             "Xanh dương" to "#356AE6", "Tím" to "#7657D6", "Xanh ngọc" to "#168C8C",
