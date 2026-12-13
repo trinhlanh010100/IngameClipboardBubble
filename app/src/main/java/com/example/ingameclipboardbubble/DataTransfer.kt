@@ -185,27 +185,28 @@ object DataTransfer {
     fun importXlsx(bytes: ByteArray): List<IcbImportRow> {
         val files = linkedMapOf<String, ByteArray>()
         var totalExpandedBytes = 0
+        var zipEntryCount = 0
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
+                zipEntryCount++
+                if (zipEntryCount > 2000) throw IllegalArgumentException("Tệp Excel có quá nhiều thành phần.")
                 val requiredXml = entry.name == "xl/sharedStrings.xml" ||
                     (entry.name.startsWith("xl/worksheets/") && entry.name.endsWith(".xml"))
-                if (!entry.isDirectory && requiredXml) {
-                    val output = ByteArrayOutputStream()
-                    val buffer = ByteArray(8192)
-                    var entryBytes = 0
-                    while (true) {
-                        val count = zip.read(buffer)
-                        if (count < 0) break
-                        entryBytes += count
-                        totalExpandedBytes += count
-                        if (entryBytes > 20 * 1024 * 1024 || totalExpandedBytes > 50 * 1024 * 1024) {
-                            throw IllegalArgumentException("Nội dung Excel sau giải nén vượt quá giới hạn an toàn.")
-                        }
-                        output.write(buffer, 0, count)
+                val output = if (!entry.isDirectory && requiredXml) ByteArrayOutputStream() else null
+                val buffer = ByteArray(8192)
+                var entryBytes = 0
+                while (true) {
+                    val count = zip.read(buffer)
+                    if (count < 0) break
+                    entryBytes += count
+                    totalExpandedBytes += count
+                    if ((requiredXml && entryBytes > 20 * 1024 * 1024) || totalExpandedBytes > 50 * 1024 * 1024) {
+                        throw IllegalArgumentException("Nội dung Excel sau giải nén vượt quá giới hạn an toàn.")
                     }
-                    files[entry.name] = output.toByteArray()
+                    output?.write(buffer, 0, count)
                 }
+                if (output != null) files[entry.name] = output.toByteArray()
                 zip.closeEntry()
             }
         }
