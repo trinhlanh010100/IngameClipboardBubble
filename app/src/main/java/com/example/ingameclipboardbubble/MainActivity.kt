@@ -408,6 +408,8 @@ class MainActivity : Activity() {
             setSingleLine(true)
             addTextChangedListener(SimpleTextWatcher {
                 clearSearchButton.visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
+                if (activePage == PAGE_LIST) mainVisibleLimit = 100
+                if (activePage == PAGE_GROUPS && currentFolderParentId != null) folderVisibleLimit = 100
                 if (activePage == PAGE_LIST || activePage == PAGE_GUIDE || activePage == PAGE_HISTORY || (activePage == PAGE_GROUPS && currentFolderParentId != null)) refreshList()
             })
         }
@@ -903,7 +905,7 @@ class MainActivity : Activity() {
             AlertDialog.Builder(this@MainActivity)
                 .setTitle("Lọc nội dung theo thư mục")
                 .setItems(labels.toTypedArray()) { _, which ->
-                    selectedGroup = ids[which]; refreshList()
+                    selectedGroup = ids[which]; mainVisibleLimit = 100; refreshList()
                 }.show()
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
             topMargin = dp(3)
@@ -2151,6 +2153,7 @@ class MainActivity : Activity() {
                     refreshList()
                 } else {
                     currentFolderParentId = group.id
+                    folderVisibleLimit = 100
                     folderPinnedOnly = false
                     folderFavoriteOnly = false
                     folderSelectionMode = false
