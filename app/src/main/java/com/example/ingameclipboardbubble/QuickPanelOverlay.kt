@@ -177,8 +177,11 @@ class QuickPanelOverlay(
                 MotionEvent.ACTION_MOVE -> {
                     lp.x = (dragStartX + event.rawX - dragRawX).toInt()
                         .coerceIn(0, (context.resources.displayMetrics.widthPixels - lp.width).coerceAtLeast(0))
+                    val measuredPanelHeight = root?.height?.takeIf { it > 0 }
+                        ?: lp.height.takeIf { it > 0 }
+                        ?: dp(420)
                     lp.y = (dragStartY + event.rawY - dragRawY).toInt()
-                        .coerceIn(0, (context.resources.displayMetrics.heightPixels - lp.height).coerceAtLeast(0))
+                        .coerceIn(0, (context.resources.displayMetrics.heightPixels - measuredPanelHeight).coerceAtLeast(0))
                     try { root?.let { windowManager.updateViewLayout(it, lp) } } catch (_: Exception) {}
                     true
                 }
