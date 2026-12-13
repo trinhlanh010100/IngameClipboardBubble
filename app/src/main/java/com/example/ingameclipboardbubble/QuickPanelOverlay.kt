@@ -409,13 +409,19 @@ class QuickPanelOverlay(
             })
         } else {
             val visibleEntries = filtered.take(visibleLimit)
-            visibleEntries.forEach { entry ->
+            visibleEntries.forEachIndexed { visibleIndex, entry ->
                 val row = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(8), dp(5), dp(4), dp(5))
                     background = rounded(secondarySurface, dp(10))
                 }
+                row.addView(TextView(context).apply {
+                    text = String.format("%02d", visibleIndex + 1)
+                    textSize = 10f
+                    gravity = Gravity.CENTER
+                    setTextColor(secondary)
+                }, LinearLayout.LayoutParams(dp(24), ViewGroup.LayoutParams.WRAP_CONTENT))
                 val nameColumn = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
                 nameColumn.addView(TextView(context).apply {
                     text = (if (entry.pinned) "📌 " else "") + entry.value + if (entry.nickname.isBlank()) "" else "  (" + entry.nickname + ")"
@@ -430,6 +436,13 @@ class QuickPanelOverlay(
                     maxLines = 1
                 })
                 row.addView(nameColumn, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(TextView(context).apply {
+                    text = "${entry.value.codePointCount(0, entry.value.length)}"
+                    textSize = 10f
+                    gravity = Gravity.CENTER
+                    setTextColor(secondary)
+                    minWidth = dp(28)
+                })
                 row.addView(actionText(if (entry.favorite) "★" else "☆") {
                     Store.toggleFavorite(context, entry.id)
                     refreshEntries()
