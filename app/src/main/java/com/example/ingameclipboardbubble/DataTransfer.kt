@@ -74,7 +74,9 @@ object DataTransfer {
             if (header.startsWith("#ICB-TXT/")) {
                 throw IllegalArgumentException("Phiên bản TXT này chưa được hỗ trợ.")
             }
-            return lines.filter { it.isNotEmpty() }.map { IcbImportRow(it) }
+            val plainRows = lines.filter { it.isNotEmpty() }
+            if (plainRows.size > 50_000) throw IllegalArgumentException("TXT vượt quá giới hạn 50.000 dòng.")
+            return plainRows.map { IcbImportRow(it) }
         }
 
         fun unescape(value: String): String {
@@ -95,7 +97,10 @@ object DataTransfer {
         var pinned = false
         val rows = mutableListOf<IcbImportRow>()
         fun flush() {
-            if (value.isNotEmpty()) rows.add(IcbImportRow(value, groupPath.ifBlank { "Chưa phân nhóm" }, nickname = nickname, pinned = pinned))
+            if (value.isNotEmpty()) {
+                if (rows.size >= 50_000) throw IllegalArgumentException("TXT vượt quá giới hạn 50.000 nội dung.")
+                rows.add(IcbImportRow(value, groupPath.ifBlank { "Chưa phân nhóm" }, nickname = nickname, pinned = pinned))
+            }
             value = ""; nickname = ""; pinned = false
         }
         lines.drop(headerIndex + 1).forEach { line ->
@@ -247,14 +252,17 @@ object DataTransfer {
                     "row" -> {
                         if (row.isNotEmpty()) {
                             val name = row[0] ?: ""
-                            if (!name.equals("Tên ingame", true) && !name.equals("Nội dung", true) && !name.equals("Content", true) && name.isNotEmpty()) rows.add(IcbImportRow(
+                            if (!name.equals("Tên ingame", true) && !name.equals("Nội dung", true) && !name.equals("Content", true) && name.isNotEmpty()) {
+                                if (rows.size >= 50_000) throw IllegalArgumentException("Excel vượt quá giới hạn 50.000 nội dung.")
+                                rows.add(IcbImportRow(
                                 name,
                                 row[1]?.ifEmpty { "Chưa phân nhóm" } ?: "Chưa phân nhóm",
                                 row[2] ?: "",
                                 (row[3] ?: "").equals("Có", true) || (row[3] ?: "") == "1",
                                 row[4] ?: "",
                                 (row[5] ?: "").equals("Có", true) || (row[5] ?: "") == "1"
-                            ))
+                                ))
+                            }
                         }
                     }
                 }
