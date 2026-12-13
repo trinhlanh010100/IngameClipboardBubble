@@ -42,12 +42,41 @@ object DataTransfer {
         return ("#ICB-TXT/3\n" + body).toByteArray(Charsets.UTF_8)
     }
 
-    fun importTxt(bytes: ByteArray): List<IcbImportRow> {
-        val text = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
-        if (!text.startsWith("#ICB-TXT/2") && !text.startsWith("#ICB-TXT/3")) {
-            return text.split("\n").map { it.removeSuffix("\r") }
-                .filter { it.isNotEmpty() }.map { IcbImportRow(it) }
+    private fun decodeText(bytes: ByteArray): String {
+        if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) {
+            return bytes.copyOfRange(3, bytes.size).toString(Charsets.UTF_8)
         }
+        if (bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) {
+            return bytes.copyOfRange(2, bytes.size).toString(Charsets.UTF_16LE)
+        }
+        if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
+            return bytes.copyOfRange(2, bytes.size).toString(Charsets.UTF_16BE)
+        }
+        // Some Windows text editors save UTF-16 without a BOM.
+        if (bytes.size >= 4 && bytes[1] == 0.toByte() && bytes[3] == 0.toByte()) {
+            return bytes.toString(Charsets.UTF_16LE)
+        }
+        if (bytes.size >= 4 && bytes[0] == 0.toByte() && bytes[2] == 0.toByte()) {
+            return bytes.toString(Charsets.UTF_16BE)
+        }
+        return bytes.toString(Charsets.UTF_8)
+    }
+
+    fun importTxt(bytes: ByteArray): List<IcbImportRow> {
+        if (bytes.isEmpty()) return emptyList()
+        val text = decodeText(bytes).removePrefix("\uFEFF")
+            .replace("\r\n", "\n").replace('\r', '\n')
+        val lines = text.split('\n')
+        val headerIndex = lines.indexOfFirst { it.isNotBlank() }
+        val header = lines.getOrNull(headerIndex)?.trim().orEmpty()
+        val structured = header == "#ICB-TXT/2" || header == "#ICB-TXT/3"
+        if (!structured) {
+            if (header.startsWith("#ICB-TXT/")) {
+                throw IllegalArgumentException("Phiên bản TXT này chưa được hỗ trợ.")
+            }
+            return lines.filter { it.isNotEmpty() }.map { IcbImportRow(it) }
+        }
+
         fun unescape(value: String): String {
             val out = StringBuilder()
             var i = 0
@@ -69,7 +98,7 @@ object DataTransfer {
             if (value.isNotEmpty()) rows.add(IcbImportRow(value, groupPath.ifBlank { "Chưa phân nhóm" }, nickname = nickname, pinned = pinned))
             value = ""; nickname = ""; pinned = false
         }
-        text.lineSequence().drop(1).forEach { line ->
+        lines.drop(headerIndex + 1).forEach { line ->
             when {
                 line.startsWith("@") -> { flush(); groupPath = unescape(line.drop(1)) }
                 line.startsWith("=") -> { flush(); value = unescape(line.drop(1)) }
