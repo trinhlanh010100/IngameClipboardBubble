@@ -846,6 +846,7 @@ object Store {
 
         return mutate(context) { current ->
             val mapped = mutableMapOf<String, String>()
+            var createdGroups = 0
             val pending = incoming.groups.filter { it.id in includedGroups }.toMutableList()
             var passes = 0
             while (pending.isNotEmpty() && passes++ <= incoming.groups.size) {
@@ -871,6 +872,7 @@ object Store {
                         else {
                             val newId = if (current.groups.none { it.id == source.id }) source.id else UUID.randomUUID().toString()
                             current.groups.add(source.copy(id = newId, name = name, parentId = parentId))
+                            createdGroups++
                             mapped[source.id] = newId
                         }
                     }
@@ -897,7 +899,7 @@ object Store {
                 }
             }
             while (current.recent.size > RECENT_LIMIT) current.recent.removeAt(0)
-            added > 0 || explicitGroups.isNotEmpty()
+            added > 0 || createdGroups > 0
         }
     }
 
