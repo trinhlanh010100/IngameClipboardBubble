@@ -2269,7 +2269,12 @@ class MainActivity : Activity() {
 
                         fun renderIconGrid() {
                             grid.removeAllViews()
-                            grid.addView(actionButton("⌨ Nhập emoji từ bàn phím") {
+                            val customIconLabel = when {
+                                selectedLogo -> "▣ Đang dùng logo tùy chỉnh • Đổi icon"
+                                selectedIcon !in icons -> "Đang chọn $selectedIcon • Đổi icon"
+                                else -> "⌨ Nhập emoji từ bàn phím"
+                            }
+                            grid.addView(actionButton(customIconLabel) {
                                 val emojiInput = EditText(this).apply {
                                     hint = "Chạm biểu tượng emoji trên bàn phím"
                                     setSingleLine(true)
