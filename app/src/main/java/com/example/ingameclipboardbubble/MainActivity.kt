@@ -4187,8 +4187,8 @@ class MainActivity : Activity() {
         val renamed = mutableMapOf<String, String>()
         fun next(index: Int) {
             if (index >= selected.size) {
-                val ok = Store.importJsonSelective(this, raw, selectedGroups, selectedEntries, mappings, renamed)
-                finishJsonImport(ok, "Đã nhập dữ liệu đã chọn. Nội dung trùng được giữ an toàn.",
+                startJsonImport(raw, selectedGroups, selectedEntries, mappings.toMap(), renamed.toMap(),
+                    "Đã nhập dữ liệu đã chọn. Nội dung trùng được giữ an toàn.",
                     "Không có dữ liệu mới được nhập hoặc không thể lưu. Dữ liệu hiện tại được giữ nguyên.")
                 return
             }
@@ -4242,18 +4242,45 @@ class MainActivity : Activity() {
                                     if (!Store.createGroup(this, name)) { toast("Không thể tạo thư mục với tên này."); return@setPositiveButton }
                                     val newGroup = Store.getGroups(this).lastOrNull { it.name.equals(name, true) && it.parentId == null }
                                     if (newGroup != null) sourceGroupIds.forEach { mappings[it] = newGroup.id }
-                                    val ok = Store.importJsonSelective(this, raw, selectedGroups, selectedEntries, mappings)
-                                    finishJsonImport(ok, "Đã nhập nội dung vào thư mục mới.",
+                                    startJsonImport(raw, selectedGroups, selectedEntries, mappings.toMap(), emptyMap(),
+                                        "Đã nhập nội dung vào thư mục mới.",
                                         "Không có dữ liệu mới được nhập hoặc không thể lưu. Dữ liệu hiện tại được giữ nguyên.")
                                 }.show()
                             return@setItems
                         }
                     }
-                    val ok = Store.importJsonSelective(this, raw, selectedGroups, selectedEntries, mappings)
-                    finishJsonImport(ok, "Đã nhập nội dung vào vị trí đã chọn.",
+                    startJsonImport(raw, selectedGroups, selectedEntries, mappings.toMap(), emptyMap(),
+                        "Đã nhập nội dung vào vị trí đã chọn.",
                         "Không có dữ liệu mới được nhập hoặc không thể lưu. Dữ liệu hiện tại được giữ nguyên.")
                 }.setNegativeButton("Hủy", null).show()
         } else next(0)
+    }
+
+    private fun startJsonImport(
+        raw: String,
+        selectedGroups: Set<String>,
+        selectedEntries: Set<String>,
+        mappings: Map<String, String?>,
+        renamed: Map<String, String>,
+        successMessage: String,
+        failureMessage: String
+    ) {
+        if (!showImportProgress("Đang đối chiếu và lưu dữ liệu JSON...")) return
+        Thread({
+            var success = false
+            var error: String? = null
+            try {
+                success = Store.importJsonSelective(this, raw, selectedGroups, selectedEntries, mappings, renamed)
+            } catch (e: Exception) {
+                error = e.message ?: "Không thể lưu dữ liệu JSON."
+            }
+            runOnUiThread {
+                dismissImportProgress()
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (error != null) toast("Không thể lưu JSON: $error")
+                else finishJsonImport(success, successMessage, failureMessage)
+            }
+        }, "icb-json-save").start()
     }
 
     private fun finishJsonImport(success: Boolean, successMessage: String, failureMessage: String) {
