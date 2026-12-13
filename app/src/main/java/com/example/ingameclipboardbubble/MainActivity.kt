@@ -769,6 +769,13 @@ class MainActivity : Activity() {
                     textSize = 11f
                     setTextColor(themeColor(0xFF667085.toInt()))
                 })
+                if (item.detail.isNotBlank()) addView(TextView(this@MainActivity).apply {
+                    text = item.detail
+                    textSize = 11f
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setTextColor(if (item.result == "failed") themeColor(0xFFEF4444.toInt()) else themeColor(0xFF667085.toInt()))
+                })
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             listContainer.addView(card, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -830,35 +837,6 @@ class MainActivity : Activity() {
             textSize = 13f
             setPadding(0, dp(6), 0, dp(6))
         })
-        val latestSaved = Store.getRecent(this).asReversed().firstOrNull { recent ->
-            recent.result == "saved" && all.any { it.value == recent.value }
-        }
-        val latestEntry = latestSaved?.let { recent -> all.firstOrNull { it.value == recent.value } }
-        if (latestEntry != null) {
-            val latestGroup = groups.firstOrNull { it.id == latestEntry.groupId }?.name ?: "Chưa phân nhóm"
-            val latestCard = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(12), dp(8), dp(12), dp(8))
-                setBackgroundColor(themeColor(0xFFEAF7EF.toInt()))
-            }
-            latestCard.addView(TextView(this).apply {
-                text = "MỚI LƯU"
-                textSize = 11f
-                setTextColor(themeColor(0xFF18794E.toInt()))
-            })
-            latestCard.addView(TextView(this).apply {
-                text = latestEntry.value
-                textSize = 16f
-                setTextColor(themeColor(0xFF182235.toInt()))
-            })
-            latestCard.addView(TextView(this).apply {
-                text = "Đã lưu vào: " + latestGroup
-                textSize = 12f
-                setTextColor(themeColor(0xFF475467.toInt()))
-            })
-            latestCard.setOnClickListener { showEntryActions(latestEntry) }
-            listContainer.addView(latestCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
-        }
         val addAndNicknameRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         addAndNicknameRow.addView(actionButton("＋ Thêm nhiều nội dung") { promptBulkAdd() },
             LinearLayout.LayoutParams(0, -2, 1.25f).apply { marginEnd = dp(5) })

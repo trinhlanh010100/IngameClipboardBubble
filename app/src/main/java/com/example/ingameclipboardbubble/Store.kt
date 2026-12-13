@@ -345,7 +345,7 @@ object Store {
         allowDuplicate: Boolean = false
     ): Boolean {
         if (value.isEmpty()) {
-            recordRecent(context, value, "failed")
+            recordRecent(context, value, "failed", "Không có nội dung văn bản để lưu.")
             return false
         }
         val state = read(context)
