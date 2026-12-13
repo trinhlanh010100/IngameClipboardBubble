@@ -736,6 +736,12 @@ class MainActivity : Activity() {
             }
         }
         recent.take(5).forEach { item ->
+            row.addView(TextView(this).apply {
+                text = String.format("%03d", historyIndex + 1)
+                textSize = 10f
+                gravity = Gravity.CENTER
+                setTextColor(themeColor(0xFF667085.toInt()))
+            }, LinearLayout.LayoutParams(dp(30), ViewGroup.LayoutParams.WRAP_CONTENT))
             val label = when (item.result) {
                 "saved" -> "Đã lưu nội dung"
                 "duplicate" -> "Nội dung đã tồn tại"
@@ -1012,12 +1018,18 @@ class MainActivity : Activity() {
                     else -> true
                 }
             }
+            row.addView(TextView(this).apply {
+                text = String.format("%03d", visibleIndex + 1)
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(themeColor(0xFF667085.toInt()))
+            }, LinearLayout.LayoutParams(dp(34), ViewGroup.LayoutParams.WRAP_CONTENT))
             val entryTextColumn = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(8), dp(7), dp(4), dp(7))
+                setPadding(dp(6), dp(7), dp(4), dp(7))
             }
             entryTextColumn.addView(TextView(this).apply {
-                text = String.format("%s%03d  %s\n%s", if (entry.pinned) "📌 " else "", visibleIndex + 1, entry.value, groupName) + if (entry.nickname.isBlank()) "" else "\nBiệt danh: " + entry.nickname
+                text = (if (entry.pinned) "📌 " else "") + entry.value + "\n" + groupName + if (entry.nickname.isBlank()) "" else "\nBiệt danh: " + entry.nickname
                 textSize = 15f
                 setTextColor(themeColor(0xFF182235.toInt()))
                 setPadding(0, dp(3), 0, dp(3))
@@ -1046,6 +1058,13 @@ class MainActivity : Activity() {
                 })
             }
             row.addView(entryTextColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(TextView(this).apply {
+                text = "${entry.value.codePointCount(0, entry.value.length)}\nký tự"
+                textSize = 10f
+                gravity = Gravity.CENTER
+                setTextColor(themeColor(0xFF667085.toInt()))
+                minWidth = dp(42)
+            })
             row.addView(TextView(this).apply {
                 text = if (entry.favorite) "★" else "☆"
                 textSize = 21f
@@ -1879,7 +1898,7 @@ class MainActivity : Activity() {
                     setTextColor(themeColor(0xFF667085.toInt()))
                     setPadding(dp(8), dp(18), dp(8), dp(18))
                 })
-            } else folderEntries.forEach { entry ->
+            } else folderEntries.forEachIndexed { visibleIndex, entry ->
                 val item = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -1899,6 +1918,12 @@ class MainActivity : Activity() {
                         refreshList()
                     }
                 })
+                item.addView(TextView(this).apply {
+                    text = String.format("%03d", visibleIndex + 1)
+                    textSize = 10f
+                    gravity = Gravity.CENTER
+                    setTextColor(themeColor(0xFF667085.toInt()))
+                }, LinearLayout.LayoutParams(dp(30), ViewGroup.LayoutParams.WRAP_CONTENT))
                 val textColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 textColumn.addView(TextView(this).apply {
                     text = (if (entry.pinned) "📌 " else "") + entry.value
@@ -1919,6 +1944,13 @@ class MainActivity : Activity() {
                     maxLines = 1
                 })
                 item.addView(textColumn, LinearLayout.LayoutParams(0, -2, 1f))
+                item.addView(TextView(this).apply {
+                    text = "${entry.value.codePointCount(0, entry.value.length)}\nký tự"
+                    textSize = 10f
+                    gravity = Gravity.CENTER
+                    setTextColor(themeColor(0xFF667085.toInt()))
+                    minWidth = dp(38)
+                })
                 item.addView(compactEntryToggle(if (entry.pinned) "📌" else "⚐", entry.pinned, "Ghim") {
                     Store.togglePinned(this@MainActivity, entry.id)
                     refreshList()
@@ -1989,7 +2021,7 @@ class MainActivity : Activity() {
             })
         }
 
-        folders.forEach { group ->
+        folders.forEachIndexed { folderIndex, group ->
             val count = entries.count { it.groupId == group.id }
             val folderColor = try { android.graphics.Color.parseColor(group.color) }
                 catch (_: Exception) { accentColor() }
@@ -2004,6 +2036,12 @@ class MainActivity : Activity() {
                 isClickable = true
                 isFocusable = true
             }
+            card.addView(TextView(this).apply {
+                text = String.format("%03d", folderIndex + 1)
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(themeColor(0xFF667085.toInt()))
+            }, LinearLayout.LayoutParams(dp(32), ViewGroup.LayoutParams.WRAP_CONTENT))
             val logo: View = if (group.logoUri.isNotBlank()) {
                 ImageView(this).apply {
                     try { setImageURI(Uri.parse(group.logoUri)) } catch (_: Exception) {}
@@ -2033,7 +2071,7 @@ class MainActivity : Activity() {
                 })
                 addView(TextView(this@MainActivity).apply {
                     text = buildString {
-                        append("$count nội dung")
+                        append("$count nội dung • ${group.name.codePointCount(0, group.name.length)} ký tự")
                         if (Store.getDefaultCaptureGroupId(this@MainActivity) == group.id) append(" • Mặc định")
                     }
                     textSize = 11f
@@ -2311,7 +2349,7 @@ class MainActivity : Activity() {
             actions.addView(actionRow2)
             listContainer.addView(actions)
         }
-        recent.forEach { item ->
+        recent.forEachIndexed { historyIndex, item ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
