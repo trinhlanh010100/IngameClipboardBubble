@@ -3791,8 +3791,7 @@ class MainActivity : Activity() {
                 folderEntrySelectionMode = false
                 selectedIds.clear()
                 searchBox.text?.clear()
-                activePage = PAGE_LIST
-                refreshList()
+                if (activePage != PAGE_LIST) showPage(PAGE_LIST) else refreshList()
             }
             result.addedCount > 0 -> toast("Không thể lưu dữ liệu nhập. Dữ liệu hiện tại được giữ nguyên.")
             result.selectedCount > 0 && result.duplicateCount > 0 ->
@@ -4109,11 +4108,11 @@ class MainActivity : Activity() {
             folderEntrySelectionMode = false
             selectedIds.clear()
             searchBox.text?.clear()
-            activePage = PAGE_LIST
+            if (activePage != PAGE_LIST) showPage(PAGE_LIST) else refreshList()
         } else {
             toast(failureMessage)
+            refreshList()
         }
-        refreshList()
     }
 
     private object StorePath {
