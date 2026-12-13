@@ -560,7 +560,18 @@ class MainActivity : Activity() {
     }
 
     private fun showPage(page: String) {
-        if (page == activePage) return
+        if (page == activePage) {
+            if (page == PAGE_GROUPS && currentFolderParentId != null) {
+                currentFolderParentId = null
+                folderPinnedOnly = false
+                folderFavoriteOnly = false
+                folderEntrySelectionMode = false
+                selectedIds.clear()
+                searchBox.text?.clear()
+                refreshList()
+            }
+            return
+        }
         discardSettingsDraftIfLeaving(page)
         if (page != PAGE_GROUPS) {
             // A folder is a transient sub-view, not the default destination of a later visit.
