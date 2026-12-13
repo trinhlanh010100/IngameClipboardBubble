@@ -847,6 +847,7 @@ object Store {
         return mutate(context) { current ->
             val mapped = mutableMapOf<String, String>()
             var createdGroups = 0
+            var updatedGroups = 0
             val pending = incoming.groups.filter { it.id in includedGroups }.toMutableList()
             var passes = 0
             while (pending.isNotEmpty() && passes++ <= incoming.groups.size) {
@@ -868,10 +869,39 @@ object Store {
                         val existing = current.groups.firstOrNull {
                             it.parentId == parentId && it.name.equals(name, true)
                         }
-                        if (existing != null) mapped[source.id] = existing.id
-                        else {
+                        if (existing != null) {
+                            if (!existing.isDefault) {
+                                val accessibleLogo = source.logoUri.takeIf { rawUri ->
+                                    if (rawUri.isBlank()) false else try {
+                                        context.contentResolver.openInputStream(android.net.Uri.parse(rawUri))?.use { }
+                                            ?: return@takeIf false
+                                        true
+                                    } catch (_: Exception) { false }
+                                } ?: ""
+                                val updated = existing.copy(
+                                    icon = source.icon.ifBlank { existing.icon },
+                                    color = source.color.ifBlank { existing.color },
+                                    logoUri = accessibleLogo
+                                )
+                                if (updated != existing) {
+                                    val existingIndex = current.groups.indexOfFirst { it.id == existing.id }
+                                    if (existingIndex >= 0) {
+                                        current.groups[existingIndex] = updated
+                                        updatedGroups++
+                                    }
+                                }
+                            }
+                            mapped[source.id] = existing.id
+                        } else {
                             val newId = if (current.groups.none { it.id == source.id }) source.id else UUID.randomUUID().toString()
-                            current.groups.add(source.copy(id = newId, name = name, parentId = parentId))
+                            val accessibleLogo = source.logoUri.takeIf { rawUri ->
+                                if (rawUri.isBlank()) false else try {
+                                    context.contentResolver.openInputStream(android.net.Uri.parse(rawUri))?.use { }
+                                        ?: return@takeIf false
+                                    true
+                                } catch (_: Exception) { false }
+                            } ?: ""
+                            current.groups.add(source.copy(id = newId, name = name, parentId = parentId, logoUri = accessibleLogo))
                             createdGroups++
                             mapped[source.id] = newId
                         }
@@ -899,7 +929,7 @@ object Store {
                 }
             }
             while (current.recent.size > RECENT_LIMIT) current.recent.removeAt(0)
-            added > 0 || createdGroups > 0
+            added > 0 || createdGroups > 0 || updatedGroups > 0
         }
     }
 
