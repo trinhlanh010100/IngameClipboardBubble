@@ -89,6 +89,18 @@ class DataTransferTest {
     }
 
     @Test
+    fun importsFiveThousandRowsWithoutDroppingContent() {
+        val values = (1..5_000).map { "Nội dung $it" }
+        val payload = values.joinToString("\n").toByteArray(Charsets.UTF_8)
+
+        val rows = DataTransfer.importTxt(payload)
+
+        assertEquals(5_000, rows.size)
+        assertEquals(values.first(), rows.first().value)
+        assertEquals(values.last(), rows.last().value)
+    }
+
+    @Test
     fun rejectsTxtFilesAboveTheSafeRowLimit() {
         val payload = (1..50_001).joinToString("\n") { "Item $it" }.toByteArray(Charsets.UTF_8)
 
