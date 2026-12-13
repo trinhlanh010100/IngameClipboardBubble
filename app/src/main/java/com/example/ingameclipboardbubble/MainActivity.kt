@@ -750,7 +750,7 @@ class MainActivity : Activity() {
                 })
             }
         }
-        recent.take(5).forEach { item ->
+        recent.take(5).forEachIndexed { recentIndex, item ->
             val label = when (item.result) {
                 "saved" -> "Đã lưu nội dung"
                 "duplicate" -> "Nội dung đã tồn tại"
@@ -781,6 +781,12 @@ class MainActivity : Activity() {
                 }
                 setOnClickListener { showHistoryActions(item) }
             }
+            card.addView(TextView(this).apply {
+                text = String.format("%02d", recentIndex + 1)
+                textSize = 10f
+                gravity = Gravity.CENTER
+                setTextColor(themeColor(0xFF667085.toInt()))
+            }, LinearLayout.LayoutParams(dp(28), ViewGroup.LayoutParams.WRAP_CONTENT))
             card.addView(TextView(this).apply {
                 text = "●"
                 textSize = 17f
