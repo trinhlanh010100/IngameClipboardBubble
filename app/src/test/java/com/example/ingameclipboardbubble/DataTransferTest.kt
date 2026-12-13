@@ -44,6 +44,18 @@ class DataTransferTest {
     }
 
     @Test
+    fun importsUtf16BigEndianWithoutBomWhenBytePatternIsUnambiguous() {
+        val payload = "Alpha\nBeta".toByteArray(Charsets.UTF_16BE)
+
+        assertEquals(listOf("Alpha", "Beta"), DataTransfer.importTxt(payload).map { it.value })
+    }
+
+    @Test
+    fun emptyTxtProducesNoRows() {
+        assertEquals(emptyList<IcbImportRow>(), DataTransfer.importTxt(byteArrayOf()))
+    }
+
+    @Test
     fun importsStructuredV2WithWindowsLineEndingsAndLeadingBlankLines() {
         val payload = "\r\n#ICB-TXT/2\r\n@Thư mục\r\n=Tên A\r\n".toByteArray(Charsets.UTF_8)
 
