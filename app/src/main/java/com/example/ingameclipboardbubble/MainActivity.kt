@@ -3685,14 +3685,30 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun readImportBytes(uri: Uri, maxBytes: Int = 25 * 1024 * 1024): ByteArray {
+        val input = contentResolver.openInputStream(uri) ?: throw IllegalStateException("Không đọc được tệp")
+        input.use { stream ->
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > maxBytes) throw IllegalArgumentException("Tệp vượt quá giới hạn 25 MB.")
+                output.write(buffer, 0, count)
+            }
+            return output.toByteArray()
+        }
+    }
+
     private fun importExternalFrom(uri: Uri, requestCode: Int) {
         if (!showImportProgress("Đang đọc và phân tích nội dung tệp...")) return
         Thread({
             var rows: List<IcbImportRow>? = null
             var error: String? = null
             try {
-                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: throw IllegalStateException("Không đọc được tệp")
+                val bytes = readImportBytes(uri)
                 rows = if (requestCode == REQUEST_IMPORT_TXT) DataTransfer.importTxt(bytes)
                     else DataTransfer.importXlsx(bytes)
             } catch (e: Exception) {
@@ -3901,8 +3917,7 @@ class MainActivity : Activity() {
             var preview: IcbImportPreview? = null
             var error: String? = null
             try {
-                raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                    ?: throw IllegalStateException("Không đọc được tệp")
+                raw = String(readImportBytes(uri), Charsets.UTF_8).removePrefix("\uFEFF")
                 preview = Store.previewImport(raw!!)
             } catch (e: Exception) {
                 error = e.message ?: "Không đọc được JSON."
