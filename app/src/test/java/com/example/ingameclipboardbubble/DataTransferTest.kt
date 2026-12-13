@@ -89,6 +89,15 @@ class DataTransferTest {
     }
 
     @Test
+    fun rejectsTxtFilesAboveTheSafeRowLimit() {
+        val payload = (1..50_001).joinToString("\n") { "Item $it" }.toByteArray(Charsets.UTF_8)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            DataTransfer.importTxt(payload)
+        }
+    }
+
+    @Test
     fun rejectsUnknownStructuredTxtVersion() {
         assertThrows(IllegalArgumentException::class.java) {
             DataTransfer.importTxt("#ICB-TXT/99\n=value".toByteArray(Charsets.UTF_8))
