@@ -3854,22 +3854,41 @@ class MainActivity : Activity() {
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                 if (selected.isEmpty()) { toast("Hãy chọn ít nhất một mục nội dung."); return@setOnClickListener }
-                val result = Store.importRows(this, rows, false, selected.toSet())
+                val selectedIndexes = selected.toSet()
                 dialog.dismiss()
-                finishExternalImport(result, false)
+                startExternalImport(rows, selectedIndexes, false)
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 if (selected.isEmpty()) { toast("Hãy chọn ít nhất một mục nội dung."); return@setOnClickListener }
                 AlertDialog.Builder(this).setMessage("Thay thế danh sách tên hiện tại bằng dữ liệu đã chọn?")
                     .setNegativeButton("Hủy", null)
                     .setPositiveButton("Thay thế") { _, _ ->
-                        val result = Store.importRows(this, rows, true, selected.toSet())
+                        val selectedIndexes = selected.toSet()
                         dialog.dismiss()
-                        finishExternalImport(result, true)
+                        startExternalImport(rows, selectedIndexes, true)
                     }.show()
             }
         }
         dialog.show()
+    }
+
+    private fun startExternalImport(rows: List<IcbImportRow>, selectedIndexes: Set<Int>, replace: Boolean) {
+        if (!showImportProgress(if (replace) "Đang thay thế dữ liệu đã chọn..." else "Đang lưu nội dung đã chọn...")) return
+        Thread({
+            var result: IcbImportResult? = null
+            var error: String? = null
+            try {
+                result = Store.importRows(this, rows, replace, selectedIndexes)
+            } catch (e: Exception) {
+                error = e.message ?: "Không thể lưu dữ liệu."
+            }
+            runOnUiThread {
+                dismissImportProgress()
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (error != null) toast("Không thể lưu dữ liệu nhập: $error")
+                else result?.let { finishExternalImport(it, replace) }
+            }
+        }, "icb-import-save").start()
     }
 
     private fun finishExternalImport(result: IcbImportResult, replace: Boolean) {
