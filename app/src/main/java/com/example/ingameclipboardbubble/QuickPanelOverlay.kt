@@ -519,7 +519,7 @@ class QuickPanelOverlay(
             }
             lp.x = lp.x.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
             val maxY = if (value) (screenHeight - lp.height).coerceAtLeast(dp(8))
-                else (screenHeight - dp(380)).coerceAtLeast(dp(8))
+                else (screenHeight - dp(420)).coerceAtLeast(dp(8))
             lp.y = lp.y.coerceIn(dp(8), maxY)
             try { windowManager.updateViewLayout(panel, lp) } catch (_: Exception) {}
         }
