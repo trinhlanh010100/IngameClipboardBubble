@@ -870,7 +870,7 @@ class MainActivity : Activity() {
         }
         val visibleEntries = filtered.take(mainVisibleLimit)
         listContainer.addView(TextView(this).apply {
-            text = "Đã lưu: " + all.size + " nội dung • Đang hiển thị: " + filtered.size
+            text = "Đã lưu: " + all.size + " nội dung • Đang hiển thị: " + visibleEntries.size + "/" + filtered.size
             textSize = 13f
             setPadding(0, dp(6), 0, dp(6))
         })
@@ -1825,6 +1825,12 @@ class MainActivity : Activity() {
                 }
             }
             val visibleFolderEntries = folderEntries.take(folderVisibleLimit)
+            listContainer.addView(TextView(this).apply {
+                text = "Đang hiển thị ${visibleFolderEntries.size}/${folderEntries.size} nội dung"
+                textSize = 11f
+                setTextColor(themeColor(0xFF667085.toInt()))
+                setPadding(dp(4), dp(2), dp(4), dp(5))
+            })
             // Filters are shown once through the configurable action bar below.
             val quickPrefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
             val enabledQuick = (quickPrefs.getString("enabled", "0,1,2,3") ?: "0,1,2,3")
@@ -2027,6 +2033,12 @@ class MainActivity : Activity() {
 
         val folders = allGroups
         val visibleFolders = folders.take(folderListVisibleLimit)
+        listContainer.addView(TextView(this).apply {
+            text = "Đang hiển thị ${visibleFolders.size}/${folders.size} thư mục"
+            textSize = 11f
+            setTextColor(themeColor(0xFF667085.toInt()))
+            setPadding(dp(4), dp(2), dp(4), dp(5))
+        })
         if (folderSelectionMode) {
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             actions.addView(actionButton("Tất cả") {
@@ -2558,6 +2570,12 @@ class MainActivity : Activity() {
         }, weightParams())
         listContainer.addView(selectRow)
         val visibleTrash = trash.take(trashVisibleLimit)
+        listContainer.addView(TextView(this).apply {
+            text = "Đang hiển thị ${visibleTrash.size}/${trash.size} mục trong thùng rác"
+            textSize = 11f
+            setTextColor(themeColor(0xFF667085.toInt()))
+            setPadding(dp(4), dp(2), dp(4), dp(5))
+        })
         visibleTrash.forEach { item ->
             listContainer.addView(CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()));
                 text = item.value
