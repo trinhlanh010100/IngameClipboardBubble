@@ -3717,6 +3717,9 @@ class MainActivity : Activity() {
             hint = "Lọc nội dung hoặc thư mục..."
             setSingleLine(true)
             textSize = 14f
+            setTextColor(themeColor(0xFF182235.toInt()))
+            setHintTextColor(themeColor(0xFF667085.toInt()))
+            backgroundTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF98A2B3.toInt()))
         }
         box.addView(filterInput)
         var syncing = false
@@ -3925,6 +3928,8 @@ class MainActivity : Activity() {
             setSingleLine(true)
             textSize = 14f
             setTextColor(themeColor(0xFF182235.toInt()))
+            setHintTextColor(themeColor(0xFF667085.toInt()))
+            backgroundTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF98A2B3.toInt()))
         }
         box.addView(filterInput)
 
