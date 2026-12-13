@@ -925,9 +925,9 @@ class MainActivity : Activity() {
                 if (!selectionMode) selectedIds.clear()
                 refreshList()
             },
-            (if (favoriteOnly) "Bỏ lọc yêu thích" else "Lọc yêu thích") to { favoriteOnly = !favoriteOnly; refreshList() },
+            (if (favoriteOnly) "Bỏ lọc yêu thích" else "Lọc yêu thích") to { favoriteOnly = !favoriteOnly; mainVisibleLimit = 100; refreshList() },
             "Sắp xếp" to { showSortOptions() },
-            (if (pinnedOnly) "Bỏ lọc ghim" else "Lọc ghim") to { pinnedOnly = !pinnedOnly; refreshList() }
+            (if (pinnedOnly) "Bỏ lọc ghim" else "Lọc ghim") to { pinnedOnly = !pinnedOnly; mainVisibleLimit = 100; refreshList() }
         )
         val quickRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         quickOrder.chunked(2).forEach { chunk ->
@@ -952,6 +952,7 @@ class MainActivity : Activity() {
             quickRows.addView(actionButton("Bỏ lọc ghim / yêu thích") {
                 favoriteOnly = false
                 pinnedOnly = false
+                mainVisibleLimit = 100
                 refreshList()
             }, LinearLayout.LayoutParams(-1, dp(42)).apply {
                 topMargin = dp(4)
