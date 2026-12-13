@@ -1786,7 +1786,7 @@ class MainActivity : Activity() {
             val enabledQuick = (quickPrefs.getString("enabled", "0,1,2,3") ?: "0,1,2,3")
                 .split(",").mapNotNull { it.toIntOrNull() }.filter { it in 0..3 }.toSet()
             val quickOrder = (quickPrefs.getString("order", "0,1,2,3") ?: "0,1,2,3")
-                .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabledQuick }.distinct().distinct()
+                .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabledQuick }.distinct()
             val folderQuickActions = listOf<Pair<String, () -> Unit>>(
                 (if (folderEntrySelectionMode) "Thoát chọn" else "Chọn nhiều") to {
                     folderEntrySelectionMode = !folderEntrySelectionMode
