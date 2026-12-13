@@ -558,6 +558,13 @@ class MainActivity : Activity() {
     private fun showPage(page: String) {
         if (page == activePage) return
         discardSettingsDraftIfLeaving(page)
+        if (page != PAGE_GROUPS) {
+            // A folder is a transient sub-view, not the default destination of a later visit.
+            currentFolderParentId = null
+            folderPinnedOnly = false
+            folderFavoriteOnly = false
+            folderEntrySelectionMode = false
+        }
         if (page == PAGE_DASHBOARD) pageStack.clear() else pageStack.addLast(activePage)
         activePage = page
         backButton.isEnabled = page != PAGE_DASHBOARD
@@ -590,6 +597,14 @@ class MainActivity : Activity() {
         if (selectionMode) {
             selectionMode = false
             selectedIds.clear()
+            refreshList()
+            return
+        }
+        if (activePage == PAGE_GROUPS && currentFolderParentId != null) {
+            currentFolderParentId = null
+            folderEntrySelectionMode = false
+            selectedIds.clear()
+            searchBox.text?.clear()
             refreshList()
             return
         }
