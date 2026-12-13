@@ -4017,7 +4017,10 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(8), dp(14), dp(8))
         }
         val existingValues = Store.getEntries(this).map { it.value }.toSet()
-        val duplicateCount = preview.entries.count { it.value in existingValues }
+        val seenJsonValues = mutableSetOf<String>()
+        val duplicateCount = preview.entries.count {
+            it.value in existingValues || !seenJsonValues.add(it.value)
+        }
         val summary = TextView(this).apply {
             text = "Tệp có ${preview.groups.size} thư mục và ${preview.entries.size} nội dung • Trùng hiện có: $duplicateCount."
             textSize = 13f
