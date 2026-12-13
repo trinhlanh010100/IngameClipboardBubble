@@ -3717,120 +3717,187 @@ class MainActivity : Activity() {
         val raw = try {
             contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                 ?: throw IllegalStateException("Không đọc được tệp")
-        } catch (e: Exception) { toast("Không đọc được JSON: ${e.message}"); return }
+        } catch (e: Exception) {
+            toast("Không đọc được JSON: ${e.message}")
+            return
+        }
         val preview = Store.previewImport(raw)
         if (preview == null) {
             toast("Tệp JSON không hợp lệ hoặc không có dữ liệu thư viện. Dữ liệu hiện tại không bị thay đổi.")
             return
         }
+        showJsonImportPreview(raw, preview)
+    }
+
+    private fun showJsonImportPreview(raw: String, preview: IcbImportPreview) {
         val groupPaths = preview.groups.associate { group ->
             group.id to StorePath.groupPath(group, preview.groups)
         }
         val selectedGroups = preview.groups.map { it.id }.toMutableSet()
         val selectedEntries = preview.entries.map { it.id }.toMutableSet()
+        val entriesByGroup = preview.entries.groupBy { it.groupId }
+        val sortedGroups = preview.groups.sortedBy { groupPaths[it.id]?.count { ch -> ch == '/' } ?: 0 }
+        val previewRows = mutableListOf<Pair<IcbGroup?, IcbName?>>()
+        sortedGroups.forEach { group ->
+            previewRows.add(group to null)
+            entriesByGroup[group.id].orEmpty().forEach { entry -> previewRows.add(null to entry) }
+        }
+        preview.entries.filter {
+            it.groupId == Store.UNCATEGORIZED_ID || preview.groups.none { group -> group.id == it.groupId }
+        }.forEach { entry -> previewRows.add(null to entry) }
+
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(8), dp(14), dp(8))
         }
-        val duplicateCount = preview.entries.count { item -> Store.getEntries(this).any { it.value == item.value } }
-        box.addView(TextView(this).apply {
-            text = "Tệp có ${preview.groups.size} thư mục và ${preview.entries.size} nội dung. Trùng chính xác với dữ liệu hiện tại: $duplicateCount. Chọn phần muốn nhập."
+        val existingValues = Store.getEntries(this).map { it.value }.toSet()
+        val duplicateCount = preview.entries.count { it.value in existingValues }
+        val summary = TextView(this).apply {
+            text = "Tệp có ${preview.groups.size} thư mục và ${preview.entries.size} nội dung • Trùng hiện có: $duplicateCount."
             textSize = 13f
-            setTextColor(themeColor(0xFF667085.toInt()))
-        })
+            setTextColor(themeColor(0xFF182235.toInt()))
+        }
+        box.addView(summary)
+        val filterInput = EditText(this).apply {
+            hint = "Tìm thư mục hoặc nội dung..."
+            setSingleLine(true)
+            textSize = 14f
+            setTextColor(themeColor(0xFF182235.toInt()))
+        }
+        box.addView(filterInput)
+
         var syncing = false
         val allCheck = CheckBox(this).apply {
-            text = "Chọn tất cả thư mục và nội dung"
+            text = "Chọn tất cả kết quả"
             isChecked = true
             setTextColor(themeColor(0xFF182235.toInt()))
+            buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()))
         }
         box.addView(allCheck)
         val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val groupChecks = mutableMapOf<String, CheckBox>()
-        val entryChecks = mutableMapOf<String, CheckBox>()
-        val entriesByGroup = preview.entries.groupBy { it.groupId }
-        val sortedGroups = preview.groups.sortedBy { groupPaths[it.id]?.count { ch -> ch == '/' } ?: 0 }
-        sortedGroups.forEach { group ->
-            val folderCheck = CheckBox(this).apply {
-                text = "${if (group.logoUri.isNotBlank()) "▣" else group.icon.ifBlank { "📁" }} ${groupPaths[group.id] ?: group.name}  • ${entriesByGroup[group.id]?.size ?: 0} nội dung"
-                isChecked = true
-                setTextColor(themeColor(0xFF182235.toInt()))
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setOnCheckedChangeListener { _, checked ->
-                    if (!syncing) {
-                        if (checked) selectedGroups.add(group.id) else selectedGroups.remove(group.id)
-                        entriesByGroup[group.id].orEmpty().forEach { entry ->
-                            if (checked) selectedEntries.add(entry.id) else selectedEntries.remove(entry.id)
-                            entryChecks[entry.id]?.isChecked = checked
-                        }
-                        syncing = true
-                        allCheck.isChecked = selectedGroups.size == preview.groups.size && selectedEntries.size == preview.entries.size
-                        syncing = false
-                    }
+        val pageLabel = TextView(this).apply {
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(themeColor(0xFF667085.toInt()))
+        }
+        val previousButton = actionButton("‹ Trang trước") {}
+        val nextButton = actionButton("Trang sau ›") {}
+        val pageSize = 80
+        var currentPage = 0
+
+        fun filteredIndexes(): List<Int> {
+            val query = filterInput.text.toString().trim()
+            return previewRows.indices.filter { index ->
+                val (group, entry) = previewRows[index]
+                if (group != null) {
+                    query.isEmpty() || group.name.contains(query, true) ||
+                        (groupPaths[group.id] ?: "").contains(query, true)
+                } else {
+                    val item = entry ?: return@filter false
+                    query.isEmpty() || item.value.contains(query, true) ||
+                        item.nickname.contains(query, true) || item.note.contains(query, true)
                 }
             }
-            groupChecks[group.id] = folderCheck
-            rows.addView(folderCheck)
-            entriesByGroup[group.id].orEmpty().forEach { entry ->
-                val itemCheck = CheckBox(this).apply {
-                    text = entry.value
-                    isChecked = true
-                    setTextColor(themeColor(0xFF344054.toInt()))
-                    setPadding(dp(22), dp(2), 0, dp(2))
+        }
+
+        fun rowSelected(index: Int): Boolean {
+            val (group, entry) = previewRows[index]
+            return if (group != null) group.id in selectedGroups else entry?.id in selectedEntries
+        }
+
+        fun renderPage() {
+            val filtered = filteredIndexes()
+            val pageCount = maxOf(1, (filtered.size + pageSize - 1) / pageSize)
+            currentPage = currentPage.coerceIn(0, pageCount - 1)
+            val visible = filtered.drop(currentPage * pageSize).take(pageSize)
+            rows.removeAllViews()
+            visible.forEach { index ->
+                val (group, entry) = previewRows[index]
+                val check = CheckBox(this).apply {
+                    setTextColor(themeColor(0xFF182235.toInt()))
+                    buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()))
+                    if (group != null) {
+                        val iconLabel = if (group.logoUri.isNotBlank()) "▣" else group.icon.ifBlank { "📁" }
+                        text = "$iconLabel ${groupPaths[group.id] ?: group.name} • ${entriesByGroup[group.id]?.size ?: 0} nội dung"
+                        setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        setPadding(0, dp(5), 0, dp(5))
+                    } else {
+                        val item = entry ?: return@forEach
+                        text = item.value + if (item.nickname.isNotBlank()) " • ${item.nickname}" else ""
+                        setPadding(dp(22), dp(2), 0, dp(2))
+                        maxLines = 3
+                    }
+                    isChecked = rowSelected(index)
                     setOnCheckedChangeListener { _, checked ->
                         if (!syncing) {
-                            if (checked) selectedEntries.add(entry.id) else selectedEntries.remove(entry.id)
+                            if (group != null) {
+                                if (checked) {
+                                    selectedGroups.add(group.id)
+                                    entriesByGroup[group.id].orEmpty().forEach { selectedEntries.add(it.id) }
+                                } else {
+                                    selectedGroups.remove(group.id)
+                                    entriesByGroup[group.id].orEmpty().forEach { selectedEntries.remove(it.id) }
+                                }
+                            } else if (entry != null) {
+                                if (checked) selectedEntries.add(entry.id) else selectedEntries.remove(entry.id)
+                                if (!checked) entry.groupId.takeIf { it != Store.UNCATEGORIZED_ID }?.let { selectedGroups.remove(it) }
+                            }
                             syncing = true
-                            allCheck.isChecked = selectedGroups.size == preview.groups.size && selectedEntries.size == preview.entries.size
+                            allCheck.isChecked = filtered.isNotEmpty() && filtered.all { rowSelected(it) }
                             syncing = false
+                            summary.text = "Tệp có ${preview.groups.size} thư mục và ${preview.entries.size} nội dung • Trùng hiện có: $duplicateCount • Đã chọn ${selectedGroups.size} thư mục, ${selectedEntries.size} nội dung."
                         }
                     }
                 }
-                entryChecks[entry.id] = itemCheck
-                rows.addView(itemCheck)
+                rows.addView(check)
             }
+            syncing = true
+            allCheck.isChecked = filtered.isNotEmpty() && filtered.all { rowSelected(it) }
+            syncing = false
+            pageLabel.text = if (filtered.isEmpty()) "Không tìm thấy kết quả"
+                else "Trang ${currentPage + 1}/$pageCount • ${filtered.size} dòng • Đã chọn ${selectedGroups.size} thư mục, ${selectedEntries.size} nội dung"
+            previousButton.isEnabled = currentPage > 0
+            previousButton.alpha = if (previousButton.isEnabled) 1f else 0.45f
+            nextButton.isEnabled = currentPage < pageCount - 1
+            nextButton.alpha = if (nextButton.isEnabled) 1f else 0.45f
         }
-        val ungrouped = preview.entries.filter { it.groupId == Store.UNCATEGORIZED_ID || preview.groups.none { group -> group.id == it.groupId } }
-        if (ungrouped.isNotEmpty()) {
-            val header = TextView(this).apply {
-                text = "Chưa phân nhóm • ${ungrouped.size} nội dung"
-                textSize = 14f
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setTextColor(themeColor(0xFF182235.toInt()))
-                setPadding(0, dp(8), 0, dp(4))
-            }
-            rows.addView(header)
-            ungrouped.forEach { entry ->
-                val itemCheck = CheckBox(this).apply {
-                    text = entry.value
-                    isChecked = true
-                    setTextColor(themeColor(0xFF344054.toInt()))
-                    setOnCheckedChangeListener { _, checked ->
-                        if (checked) selectedEntries.add(entry.id) else selectedEntries.remove(entry.id)
-                        allCheck.isChecked = selectedGroups.size == preview.groups.size && selectedEntries.size == preview.entries.size
-                    }
-                }
-                entryChecks[entry.id] = itemCheck
-                rows.addView(itemCheck)
-            }
-        }
+
         allCheck.setOnCheckedChangeListener { _, checked ->
             if (!syncing) {
-                syncing = true
-                if (checked) {
-                    selectedGroups.addAll(preview.groups.map { it.id })
-                    selectedEntries.addAll(preview.entries.map { it.id })
-                } else {
-                    selectedGroups.clear()
-                    selectedEntries.clear()
+                filteredIndexes().forEach { index ->
+                    val (group, entry) = previewRows[index]
+                    if (group != null) {
+                        if (checked) {
+                            selectedGroups.add(group.id)
+                            entriesByGroup[group.id].orEmpty().forEach { selectedEntries.add(it.id) }
+                        } else {
+                            selectedGroups.remove(group.id)
+                            entriesByGroup[group.id].orEmpty().forEach { selectedEntries.remove(it.id) }
+                        }
+                    } else if (entry != null) {
+                        if (checked) selectedEntries.add(entry.id) else selectedEntries.remove(entry.id)
+                    }
                 }
-                groupChecks.values.forEach { it.isChecked = checked }
-                entryChecks.values.forEach { it.isChecked = checked }
-                syncing = false
+                renderPage()
             }
         }
+        previousButton.setOnClickListener { currentPage--; renderPage() }
+        nextButton.setOnClickListener { currentPage++; renderPage() }
+        filterInput.addTextChangedListener(SimpleTextWatcher {
+            currentPage = 0
+            renderPage()
+        })
         box.addView(ScrollView(this).apply { addView(rows) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(330)))
+        box.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(previousButton, LinearLayout.LayoutParams(0, dp(44), 1f))
+            addView(pageLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(nextButton, LinearLayout.LayoutParams(0, dp(44), 1f))
+        })
+        renderPage()
+
         val dialog = AlertDialog.Builder(this).setTitle("Xem trước dữ liệu JSON")
             .setView(box).setNegativeButton("Hủy", null)
             .setPositiveButton("Tiếp tục", null).create()
