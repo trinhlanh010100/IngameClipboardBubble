@@ -2134,48 +2134,80 @@ class MainActivity : Activity() {
                 when (which) {
                     0 -> {
                         val icons = arrayOf("📁", "⭐", "💬", "👥", "🎮", "📌", "🔗", "📝", "📷", "🎯", "💼", "🧩", "❤️", "⚙️", "📚", "🎵", "🎬", "🛒", "🏠", "🗂️")
-                        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(6), dp(10), dp(6)) }
-                        grid.addView(actionButton("⌨ Nhập emoji từ bàn phím") {
-                            val emojiInput = EditText(this).apply {
-                                hint = "Chạm biểu tượng emoji trên bàn phím"
-                                setSingleLine(true)
-                                textSize = 20f
-                            }
-                            AlertDialog.Builder(this).setTitle("Icon tùy chỉnh")
-                                .setMessage("Bạn có thể dùng emoji bất kỳ từ bàn phím, ví dụ 🎮 🐷 🌸")
-                                .setView(emojiInput).setNegativeButton("Hủy", null)
-                                .setPositiveButton("Dùng icon") { _, _ ->
-                                    val value = emojiInput.text.toString().trim()
-                                    if (value.isNotEmpty() && value.codePointCount(0, value.length) <= 8) {
-                                        Store.updateGroupAppearance(this, group.id, icon = value, logoUri = "")
-                                        refreshList()
-                                    } else toast("Hãy nhập icon hợp lệ, tối đa 8 ký tự.")
-                                }.show()
-                        }, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
-                        icons.toList().chunked(5).forEach { chunk ->
-                            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                            chunk.forEach { icon ->
-                                val button = TextView(this).apply {
-                                    text = icon
-                                    textSize = 20f
-                                    gravity = Gravity.CENTER
-                                    background = android.graphics.drawable.GradientDrawable().apply {
-                                        setColor(if (group.icon == icon && group.logoUri.isBlank()) themeColor(0xFFDCEAFF.toInt()) else themeColor(0xFFF3F6FB.toInt()))
-                                        cornerRadius = dp(9).toFloat()
-                                        if (group.icon == icon && group.logoUri.isBlank()) setStroke(dp(2), accentColor())
-                                    }
-                                    setOnClickListener {
-                                        Store.updateGroupAppearance(this@MainActivity, group.id, icon = icon, logoUri = "")
-                                        refreshList()
-                                    }
-                                }
-                                line.addView(button, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
-                            }
-                            repeat(5 - chunk.size) { line.addView(View(this), LinearLayout.LayoutParams(0, dp(44), 1f)) }
-                            grid.addView(line)
+                        val grid = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(10), dp(6), dp(10), dp(6))
                         }
-                        AlertDialog.Builder(this).setTitle("Chọn icon").setView(grid)
-                            .setNegativeButton("Đóng", null).show()
+                        var selectedIcon = group.icon.ifBlank { "📁" }
+                        var selectedLogo = group.logoUri.isNotBlank()
+                        lateinit var iconDialog: AlertDialog
+
+                        fun renderIconGrid() {
+                            grid.removeAllViews()
+                            grid.addView(actionButton("⌨ Nhập emoji từ bàn phím") {
+                                val emojiInput = EditText(this).apply {
+                                    hint = "Chạm biểu tượng emoji trên bàn phím"
+                                    setSingleLine(true)
+                                    textSize = 20f
+                                }
+                                AlertDialog.Builder(this).setTitle("Icon tùy chỉnh")
+                                    .setMessage("Có thể dùng emoji hoặc ký tự phù hợp với nhiều mục đích.")
+                                    .setView(emojiInput).setNegativeButton("Hủy", null)
+                                    .setPositiveButton("Dùng icon") { _, _ ->
+                                        val value = emojiInput.text.toString().trim()
+                                        if (value.isEmpty() || value.codePointCount(0, value.length) > 8) {
+                                            toast("Hãy nhập icon hợp lệ, tối đa 8 ký tự.")
+                                        } else if (Store.updateGroupAppearance(this, group.id, icon = value, logoUri = "")) {
+                                            selectedIcon = value
+                                            selectedLogo = false
+                                            refreshList()
+                                            renderIconGrid()
+                                            toast("Đã áp dụng icon.")
+                                        } else toast("Không thể lưu icon.")
+                                    }.show()
+                            }, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
+
+                            icons.toList().chunked(5).forEach { chunk ->
+                                val line = LinearLayout(this).apply {
+                                    orientation = LinearLayout.HORIZONTAL
+                                }
+                                chunk.forEach { icon ->
+                                    val isSelected = !selectedLogo && selectedIcon == icon
+                                    val button = TextView(this).apply {
+                                        text = if (isSelected) "$icon\n✓" else icon
+                                        textSize = if (isSelected) 17f else 20f
+                                        gravity = Gravity.CENTER
+                                        contentDescription = if (isSelected) "Đang chọn $icon" else "Chọn $icon"
+                                        background = android.graphics.drawable.GradientDrawable().apply {
+                                            setColor(if (isSelected) themeColor(0xFFDCEAFF.toInt()) else themeColor(0xFFF3F6FB.toInt()))
+                                            cornerRadius = dp(9).toFloat()
+                                            if (isSelected) setStroke(dp(2), accentColor())
+                                        }
+                                        setOnClickListener {
+                                            if (Store.updateGroupAppearance(this@MainActivity, group.id, icon = icon, logoUri = "")) {
+                                                selectedIcon = icon
+                                                selectedLogo = false
+                                                refreshList()
+                                                renderIconGrid()
+                                                toast("Đã áp dụng icon.")
+                                            } else toast("Không thể lưu icon.")
+                                        }
+                                    }
+                                    line.addView(button, LinearLayout.LayoutParams(0, dp(50), 1f).apply {
+                                        setMargins(dp(3), dp(3), dp(3), dp(3))
+                                    })
+                                }
+                                repeat(5 - chunk.size) {
+                                    line.addView(View(this), LinearLayout.LayoutParams(0, dp(50), 1f))
+                                }
+                                grid.addView(line)
+                            }
+                        }
+                        renderIconGrid()
+                        iconDialog = AlertDialog.Builder(this).setTitle("Chọn icon")
+                            .setView(ScrollView(this).apply { addView(grid) })
+                            .setNegativeButton("Đóng", null).create()
+                        iconDialog.show()
                     }                    1 -> {
                         val colors = arrayOf(
                             "Xanh dương" to "#356AE6", "Tím" to "#7657D6", "Xanh ngọc" to "#168C8C",
@@ -3669,7 +3701,7 @@ class MainActivity : Activity() {
         val sortedGroups = preview.groups.sortedBy { groupPaths[it.id]?.count { ch -> ch == '/' } ?: 0 }
         sortedGroups.forEach { group ->
             val folderCheck = CheckBox(this).apply {
-                text = "📁 ${groupPaths[group.id] ?: group.name}  • ${entriesByGroup[group.id]?.size ?: 0} nội dung"
+                text = "${if (group.logoUri.isNotBlank()) "▣" else group.icon.ifBlank { "📁" }} ${groupPaths[group.id] ?: group.name}  • ${entriesByGroup[group.id]?.size ?: 0} nội dung"
                 isChecked = true
                 setTextColor(themeColor(0xFF182235.toInt()))
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
