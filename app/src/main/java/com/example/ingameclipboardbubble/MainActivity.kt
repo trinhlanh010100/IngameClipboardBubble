@@ -58,6 +58,10 @@ class MainActivity : Activity() {
     private var historySelectionMode = false
     private var historyFilter = "all"
     private var selectedGroup = "all"
+    private var mainVisibleLimit = 100
+    private var folderVisibleLimit = 100
+    private var folderListVisibleLimit = 100
+    private var trashVisibleLimit = 100
     private var selectionMode = false
     private var favoriteOnly = false
     private var pinnedOnly = false
@@ -853,6 +857,7 @@ class MainActivity : Activity() {
                 (query.isEmpty() || entry.value.contains(query, ignoreCase = true) ||
                     entry.note.contains(query, ignoreCase = true) || entry.nickname.contains(query, ignoreCase = true))
         }
+        val visibleEntries = filtered.take(mainVisibleLimit)
         listContainer.addView(TextView(this).apply {
             text = "Đã lưu: " + all.size + " nội dung • Đang hiển thị: " + filtered.size
             textSize = 13f
@@ -976,7 +981,7 @@ class MainActivity : Activity() {
                 setPadding(0, dp(12), 0, dp(12))
             })
         }
-        filtered.forEachIndexed { visibleIndex, entry ->
+        visibleEntries.forEachIndexed { visibleIndex, entry ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -1091,9 +1096,15 @@ class MainActivity : Activity() {
                 setOnLongClickListener { row.performLongClick() }
             })
             listContainer.addView(row)
-            if (visibleIndex < filtered.lastIndex) listContainer.addView(View(this).apply {
+            if (visibleIndex < visibleEntries.lastIndex) listContainer.addView(View(this).apply {
                 setBackgroundColor(themeColor(0xFFE6EAF0.toInt()))
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
+            })
+        }
+        if (filtered.size > visibleEntries.size) {
+            listContainer.addView(actionButton("Tải thêm • ${visibleEntries.size}/${filtered.size}") {
+                mainVisibleLimit = (mainVisibleLimit + 100).coerceAtMost(filtered.size)
+                refreshList()
             })
         }
     }
@@ -1793,6 +1804,7 @@ class MainActivity : Activity() {
                     else -> filtered.sortedWith(compareByDescending<IcbName> { it.pinned }.thenByDescending { it.createdAt })
                 }
             }
+            val visibleFolderEntries = folderEntries.take(folderVisibleLimit)
             // Filters are shown once through the configurable action bar below.
             val quickPrefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
             val enabledQuick = (quickPrefs.getString("enabled", "0,1,2,3") ?: "0,1,2,3")
@@ -1898,7 +1910,7 @@ class MainActivity : Activity() {
                     setTextColor(themeColor(0xFF667085.toInt()))
                     setPadding(dp(8), dp(18), dp(8), dp(18))
                 })
-            } else folderEntries.forEachIndexed { visibleIndex, entry ->
+            } else visibleFolderEntries.forEachIndexed { visibleIndex, entry ->
                 val item = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -1968,6 +1980,12 @@ class MainActivity : Activity() {
                 item.setOnLongClickListener { showEntryActions(entry); true }
                 listContainer.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
             }
+            if (folderEntries.size > visibleFolderEntries.size) {
+                listContainer.addView(actionButton("Tải thêm • ${visibleFolderEntries.size}/${folderEntries.size}") {
+                    folderVisibleLimit = (folderVisibleLimit + 100).coerceAtMost(folderEntries.size)
+                    refreshList()
+                })
+            }
             return
         }
 
@@ -1982,6 +2000,7 @@ class MainActivity : Activity() {
         listContainer.addView(controls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
 
         val folders = allGroups
+        val visibleFolders = folders.take(folderListVisibleLimit)
         if (folderSelectionMode) {
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             actions.addView(actionButton("Tất cả") {
@@ -2021,7 +2040,7 @@ class MainActivity : Activity() {
             })
         }
 
-        folders.forEachIndexed { folderIndex, group ->
+        visibleFolders.forEachIndexed { folderIndex, group ->
             val count = entries.count { it.groupId == group.id }
             val folderColor = try { android.graphics.Color.parseColor(group.color) }
                 catch (_: Exception) { accentColor() }
@@ -2108,6 +2127,12 @@ class MainActivity : Activity() {
                 true
             }
             listContainer.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        }
+        if (folders.size > visibleFolders.size) {
+            listContainer.addView(actionButton("Tải thêm thư mục • ${visibleFolders.size}/${folders.size}") {
+                folderListVisibleLimit = (folderListVisibleLimit + 100).coerceAtMost(folders.size)
+                refreshList()
+            })
         }
     }
 
@@ -2500,7 +2525,8 @@ class MainActivity : Activity() {
             refreshList()
         }, weightParams())
         listContainer.addView(selectRow)
-        trash.forEach { item ->
+        val visibleTrash = trash.take(trashVisibleLimit)
+        visibleTrash.forEach { item ->
             listContainer.addView(CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()));
                 text = item.value
                 isChecked = item.id in selectedTrashIds
@@ -2508,6 +2534,12 @@ class MainActivity : Activity() {
                     if (checked) selectedTrashIds.add(item.id) else selectedTrashIds.remove(item.id)
                     selectedSummary.text = "Đã chọn: ${selectedTrashIds.size}/${trash.size} • Có thể khôi phục hoặc xóa vĩnh viễn."
                 }
+            })
+        }
+        if (trash.size > visibleTrash.size) {
+            listContainer.addView(actionButton("Tải thêm • ${visibleTrash.size}/${trash.size}") {
+                trashVisibleLimit = (trashVisibleLimit + 100).coerceAtMost(trash.size)
+                refreshList()
             })
         }
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
