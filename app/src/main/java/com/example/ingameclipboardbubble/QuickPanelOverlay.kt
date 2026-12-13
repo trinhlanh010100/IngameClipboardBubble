@@ -37,6 +37,7 @@ class QuickPanelOverlay(
     private var root: LinearLayout? = null
     private var params: WindowManager.LayoutParams? = null
     private var expanded = false
+    private var visibleLimit = 50
     private var filter = FILTER_NONE
     private var selectedGroupId: String? = null
     private val panelHandler = Handler(Looper.getMainLooper())
@@ -318,7 +319,13 @@ class QuickPanelOverlay(
         expandedContainer = expandedBody
         panel.addView(expandedBody)
 
-        val width = dp(292)
+        val screenWidth = context.resources.displayMetrics.widthPixels
+        val screenHeight = context.resources.displayMetrics.heightPixels
+        val width = dp(292).coerceAtMost((screenWidth - dp(16)).coerceAtLeast(dp(180)))
+        val savedX = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
+            .getInt(BubbleService.KEY_QUICK_PANEL_X, ((screenWidth - width) / 2).coerceAtLeast(0))
+        val savedY = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
+            .getInt(BubbleService.KEY_QUICK_PANEL_Y, dp(72))
         val lp = WindowManager.LayoutParams(
             width, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -328,10 +335,8 @@ class QuickPanelOverlay(
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
-                .getInt(BubbleService.KEY_QUICK_PANEL_X, ((context.resources.displayMetrics.widthPixels - width) / 2).coerceAtLeast(0))
-            y = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
-                .getInt(BubbleService.KEY_QUICK_PANEL_Y, dp(72))
+            x = savedX.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
+            y = savedY.coerceIn(dp(8), (screenHeight - dp(380)).coerceAtLeast(dp(8)))
         }
         params = lp
         try {
@@ -367,6 +372,7 @@ class QuickPanelOverlay(
     private fun setFilter(value: String, groupId: String?) {
         filter = value
         selectedGroupId = groupId
+        visibleLimit = 50
         updateFilterButtonStyles()
         refreshEntries()
         noteInteraction()
@@ -402,7 +408,8 @@ class QuickPanelOverlay(
                 setPadding(dp(8), dp(18), dp(8), dp(18))
             })
         } else {
-            filtered.take(80).forEach { entry ->
+            val visibleEntries = filtered.take(visibleLimit)
+            visibleEntries.forEach { entry ->
                 val row = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -430,8 +437,14 @@ class QuickPanelOverlay(
                 row.addView(actionText("Sao chép") { copyName(if (entry.nickname.isBlank()) entry.value else entry.value + " (" + entry.nickname + ")") })
                 target.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
             }
+            if (filtered.size > visibleEntries.size) {
+                target.addView(actionText("Tải thêm • ${visibleEntries.size}/${filtered.size}") {
+                    visibleLimit = (visibleLimit + 50).coerceAtMost(filtered.size)
+                    refreshEntries()
+                }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(4) })
+            }
         }
-        countLabel?.text = "${filtered.size} mục trong danh mục"
+        countLabel?.text = "${minOf(filtered.size, visibleLimit)}/${filtered.size} mục trong danh mục"
         listScroll?.post { listScroll?.scrollTo(0, previousY) }
     }
 
@@ -476,10 +489,25 @@ class QuickPanelOverlay(
         val lp = params
         val panel = root
         if (updateWindow && lp != null && panel != null && panel.parent != null) {
-            val width = if (value) (context.resources.displayMetrics.widthPixels - dp(28)).coerceAtMost(dp(420)) else dp(292)
+            val screenWidth = context.resources.displayMetrics.widthPixels
+            val screenHeight = context.resources.displayMetrics.heightPixels
+            val width = if (value) (screenWidth - dp(28)).coerceAtLeast(dp(180)).coerceAtMost(dp(420))
+                else dp(292).coerceAtMost((screenWidth - dp(16)).coerceAtLeast(dp(180)))
             lp.width = width
-            lp.height = if (value) dp(560).coerceAtMost((context.resources.displayMetrics.heightPixels - dp(100)).coerceAtLeast(dp(420))) else WindowManager.LayoutParams.WRAP_CONTENT
-            lp.x = lp.x.coerceIn(0, (context.resources.displayMetrics.widthPixels - width).coerceAtLeast(0))
+            if (value) {
+                lp.height = dp(560).coerceAtMost((screenHeight - dp(72)).coerceAtLeast(dp(300)))
+                val listParams = listScroll?.layoutParams as? LinearLayout.LayoutParams
+                if (listParams != null) {
+                    listParams.height = (lp.height - dp(360)).coerceAtLeast(dp(72))
+                    listScroll?.layoutParams = listParams
+                }
+            } else {
+                lp.height = WindowManager.LayoutParams.WRAP_CONTENT
+            }
+            lp.x = lp.x.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
+            val maxY = if (value) (screenHeight - lp.height).coerceAtLeast(dp(8))
+                else (screenHeight - dp(380)).coerceAtLeast(dp(8))
+            lp.y = lp.y.coerceIn(dp(8), maxY)
             try { windowManager.updateViewLayout(panel, lp) } catch (_: Exception) {}
         }
         noteInteraction()
