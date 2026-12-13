@@ -3419,6 +3419,65 @@ class MainActivity : Activity() {
             text = "Nhập / Xuất dữ liệu • TXT cho danh sách tên, Excel cho bảng quản lý, JSON cho sao lưu đầy đủ. Tự động giữ tối đa 10 điểm khôi phục."
             textSize = 15f; setPadding(0, dp(8), 0, dp(8))
         })
+        if (backupLabels.isNotEmpty()) {
+            val backupHeader = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(6), dp(8), dp(6), dp(8))
+            }
+            backupHeader.addView(TextView(this).apply {
+                text = "STT"
+                textSize = 11f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(themeColor(0xFF667085.toInt()))
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(dp(38), ViewGroup.LayoutParams.WRAP_CONTENT))
+            backupHeader.addView(TextView(this).apply {
+                text = "Bản sao lưu"
+                textSize = 12f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(themeColor(0xFF667085.toInt()))
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            backupHeader.addView(TextView(this).apply {
+                text = "Trạng thái"
+                textSize = 12f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(themeColor(0xFF667085.toInt()))
+                gravity = Gravity.END
+            }, LinearLayout.LayoutParams(dp(88), ViewGroup.LayoutParams.WRAP_CONTENT))
+            listContainer.addView(backupHeader)
+            backupLabels.forEachIndexed { index, label ->
+                val backupRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(6), dp(7), dp(6), dp(7))
+                }
+                backupRow.addView(TextView(this).apply {
+                    text = String.format("%02d", index + 1)
+                    textSize = 12f
+                    gravity = Gravity.CENTER
+                    setTextColor(themeColor(0xFF667085.toInt()))
+                }, LinearLayout.LayoutParams(dp(38), ViewGroup.LayoutParams.WRAP_CONTENT))
+                backupRow.addView(TextView(this).apply {
+                    text = label
+                    textSize = 12f
+                    setTextColor(themeColor(0xFF182235.toInt()))
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                backupRow.addView(TextView(this).apply {
+                    text = "Đã lưu"
+                    textSize = 11f
+                    gravity = Gravity.END
+                    setTextColor(themeColor(0xFF16804A.toInt()))
+                }, LinearLayout.LayoutParams(dp(88), ViewGroup.LayoutParams.WRAP_CONTENT))
+                listContainer.addView(backupRow)
+                listContainer.addView(View(this).apply {
+                    setBackgroundColor(themeColor(0xFFE6EAF0.toInt()))
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
+                })
+            }
+        }
         listContainer.addView(actionButton("Khôi phục bản sao tự động (${backupLabels.size})") {
             if (backupLabels.isEmpty()) { toast("Chưa có bản sao tự động."); return@actionButton }
             AlertDialog.Builder(this).setTitle("Chọn điểm khôi phục")
