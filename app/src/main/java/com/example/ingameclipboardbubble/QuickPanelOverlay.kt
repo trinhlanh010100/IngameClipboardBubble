@@ -511,7 +511,7 @@ class QuickPanelOverlay(
                 lp.height = dp(560).coerceAtMost((screenHeight - dp(72)).coerceAtLeast(dp(300)))
                 val listParams = listScroll?.layoutParams as? LinearLayout.LayoutParams
                 if (listParams != null) {
-                    listParams.height = (lp.height - dp(360)).coerceAtLeast(dp(72))
+                    listParams.height = (lp.height - dp(390)).coerceAtLeast(dp(72))
                     listScroll?.layoutParams = listParams
                 }
             } else {
