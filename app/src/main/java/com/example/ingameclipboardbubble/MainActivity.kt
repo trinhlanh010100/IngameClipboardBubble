@@ -3956,7 +3956,7 @@ class MainActivity : Activity() {
                 if (error != null) {
                     toast("Không thể đọc JSON: $error")
                 } else if (parsedRaw == null || parsedPreview == null) {
-                    toast("JSON không hợp lệ hoặc không có dữ liệu thư viện. Dữ liệu hiện tại không bị thay đổi.")
+                    toast("JSON không hợp lệ, rỗng hoặc vượt giới hạn 50.000 nội dung / 10.000 thư mục. Dữ liệu hiện tại không bị thay đổi.")
                 } else {
                     showJsonImportPreview(parsedRaw, parsedPreview)
                 }
