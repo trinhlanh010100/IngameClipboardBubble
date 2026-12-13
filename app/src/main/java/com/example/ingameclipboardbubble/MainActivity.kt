@@ -3469,7 +3469,7 @@ class MainActivity : Activity() {
 
         val filterInput = EditText(this).apply {
             hint = "Lọc nội dung hoặc thư mục..."
-            singleLine = true
+            setSingleLine(true)
             textSize = 14f
         }
         box.addView(filterInput)
