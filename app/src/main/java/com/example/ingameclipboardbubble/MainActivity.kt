@@ -3802,7 +3802,7 @@ class MainActivity : Activity() {
 
         fun rowSelected(index: Int): Boolean {
             val (group, entry) = previewRows[index]
-            return if (group != null) group.id in selectedGroups else entry?.id in selectedEntries
+            return if (group != null) group.id in selectedGroups else entry?.let { it.id in selectedEntries } ?: false
         }
 
         fun renderPage() {
