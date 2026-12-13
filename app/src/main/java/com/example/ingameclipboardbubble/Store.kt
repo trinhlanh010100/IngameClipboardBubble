@@ -29,6 +29,13 @@ data class IcbGroup(
 
 data class IcbImportPreview(val groups: List<IcbGroup>, val entries: List<IcbName>)
 
+data class IcbImportResult(
+    val selectedCount: Int,
+    val addedCount: Int,
+    val duplicateCount: Int,
+    val persisted: Boolean
+)
+
 data class IcbRecent(
     val value: String,
     val time: Long,
@@ -986,15 +993,18 @@ object Store {
         rows: List<IcbImportRow>,
         replace: Boolean,
         selectedIndexes: Set<Int>? = null
-    ): Boolean {
+    ): IcbImportResult {
         val chosen = rows.filterIndexed { index, row ->
             (selectedIndexes == null || index in selectedIndexes) && row.value.isNotEmpty()
         }
-        if (chosen.isEmpty()) return false
-        return mutate(context) { state ->
+        if (chosen.isEmpty()) return IcbImportResult(0, 0, 0, false)
+
+        var addedCount = 0
+        var duplicateCount = 0
+        val persisted = mutate(context) { state ->
             if (replace) state.names.clear()
             chosen.forEach { row ->
-                if (row.value.isNotEmpty() && state.names.none { it.value == row.value }) {
+                if (state.names.none { it.value == row.value }) {
                     var parentId: String? = null
                     var targetGroup: IcbGroup? = null
                     val pathParts = row.groupName.split("/").map { it.trim() }.filter { it.isNotEmpty() }
@@ -1015,11 +1025,15 @@ object Store {
                         row.pinned, row.nickname, row.value
                     ))
                     state.recent.add(IcbRecent(row.value, System.currentTimeMillis(), "imported"))
+                    addedCount++
+                } else {
+                    duplicateCount++
                 }
             }
             while (state.recent.size > RECENT_LIMIT) state.recent.removeAt(0)
-            true
+            addedCount > 0
         }
+        return IcbImportResult(chosen.size, addedCount, duplicateCount, persisted)
     }
 
 }
