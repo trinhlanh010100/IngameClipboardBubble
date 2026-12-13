@@ -336,7 +336,7 @@ class QuickPanelOverlay(
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = savedX.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
-            y = savedY.coerceIn(dp(8), (screenHeight - dp(380)).coerceAtLeast(dp(8)))
+            y = savedY.coerceIn(dp(8), (screenHeight - dp(420)).coerceAtLeast(dp(8)))
         }
         params = lp
         try {
