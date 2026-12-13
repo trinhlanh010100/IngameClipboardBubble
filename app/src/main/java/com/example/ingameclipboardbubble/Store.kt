@@ -107,6 +107,7 @@ object Store {
         state.recent.clear()
         state.trash.clear()
         val names = root.optJSONArray("names") ?: root.optJSONArray("names_json") ?: legacyArray ?: try { val legacyText = root.optString("names_json", ""); if (legacyText.isNotEmpty()) JSONArray(legacyText) else JSONArray() } catch (_: Exception) { JSONArray() }
+        if (names.length() > 50_000) throw IllegalArgumentException("JSON vượt quá giới hạn 50.000 nội dung.")
         for (i in 0 until names.length()) {
             val o = names.optJSONObject(i)
             if (o != null) {
@@ -129,6 +130,7 @@ object Store {
             }
         }
         val groups = root.optJSONArray("groups") ?: JSONArray()
+        if (groups.length() > 10_000) throw IllegalArgumentException("JSON vượt quá giới hạn 10.000 thư mục.")
         for (i in 0 until groups.length()) {
             val o = groups.optJSONObject(i) ?: continue
             val id = o.optString("id")
