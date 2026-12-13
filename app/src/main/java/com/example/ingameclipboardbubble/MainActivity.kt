@@ -2576,15 +2576,37 @@ class MainActivity : Activity() {
             setTextColor(themeColor(0xFF667085.toInt()))
             setPadding(dp(4), dp(2), dp(4), dp(5))
         })
-        visibleTrash.forEach { item ->
-            listContainer.addView(CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()));
+        visibleTrash.forEachIndexed { index, item ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(4), dp(3), dp(4), dp(3))
+            }
+            row.addView(TextView(this).apply {
+                text = String.format("%03d", index + 1)
+                textSize = 10f
+                gravity = Gravity.CENTER
+                setTextColor(themeColor(0xFF667085.toInt()))
+            }, LinearLayout.LayoutParams(dp(30), ViewGroup.LayoutParams.WRAP_CONTENT))
+            row.addView(CheckBox(this).apply {
+                setTextColor(themeColor(0xFF182235.toInt()))
+                buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()))
                 text = item.value
                 isChecked = item.id in selectedTrashIds
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 setOnCheckedChangeListener { _, checked ->
                     if (checked) selectedTrashIds.add(item.id) else selectedTrashIds.remove(item.id)
                     selectedSummary.text = "Đã chọn: ${selectedTrashIds.size}/${trash.size} • Có thể khôi phục hoặc xóa vĩnh viễn."
                 }
             })
+            row.addView(TextView(this).apply {
+                text = "${item.value.codePointCount(0, item.value.length)}"
+                textSize = 10f
+                gravity = Gravity.CENTER
+                setTextColor(themeColor(0xFF667085.toInt()))
+                minWidth = dp(30)
+            })
+            listContainer.addView(row)
         }
         if (trash.size > visibleTrash.size) {
             listContainer.addView(actionButton("Tải thêm • ${visibleTrash.size}/${trash.size}") {
