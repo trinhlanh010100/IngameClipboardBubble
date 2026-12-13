@@ -857,7 +857,7 @@ class MainActivity : Activity() {
                 setTextColor(themeColor(0xFF475467.toInt()))
             })
             latestCard.setOnClickListener { showEntryActions(latestEntry) }
-            listContainer.addView(latestCard)
+            listContainer.addView(latestCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         }
         val addAndNicknameRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         addAndNicknameRow.addView(actionButton("＋ Thêm nhiều nội dung") { promptBulkAdd() },
@@ -868,7 +868,10 @@ class MainActivity : Activity() {
             getSharedPreferences("icb_nickname_preferences", MODE_PRIVATE).edit().putBoolean("recognize_parentheses", next).apply()
             refreshList()
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(5) })
-        listContainer.addView(addAndNicknameRow, LinearLayout.LayoutParams(-1, -2))
+        listContainer.addView(addAndNicknameRow, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(4)
+            bottomMargin = dp(6)
+        })
         val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         filterRow.addView(actionButton(
@@ -887,21 +890,11 @@ class MainActivity : Activity() {
                 .setItems(labels.toTypedArray()) { _, which ->
                     selectedGroup = ids[which]; refreshList()
                 }.show()
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
+            topMargin = dp(3)
+            bottomMargin = dp(5)
+        })
         controls.addView(filterRow)
-        val stateFilters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        stateFilters.addView(actionButton(if (!favoriteOnly && !pinnedOnly) "• Tất cả" else "Tất cả") {
-            favoriteOnly = false; pinnedOnly = false; refreshList()
-        }, weightParams())
-        stateFilters.addView(actionButton(if (pinnedOnly) "✓ 📌 Đã ghim" else "📌 Đã ghim") {
-            pinnedOnly = !pinnedOnly
-            refreshList()
-        }, weightParams())
-        stateFilters.addView(actionButton(if (favoriteOnly) "✓ ⭐ Yêu thích" else "⭐ Yêu thích") {
-            favoriteOnly = !favoriteOnly
-            refreshList()
-        }, weightParams())
-        controls.addView(stateFilters)
         // Quick actions are shortcuts only. Selection-dependent actions stay in the
         // contextual selection bar and are deliberately not configurable here.
         val quickPrefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
@@ -910,7 +903,11 @@ class MainActivity : Activity() {
         val quickOrder = (quickPrefs.getString("order", "0,1,2,3") ?: "0,1,2,3")
             .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabledQuick }.distinct()
         val quickActions = listOf< Pair<String, () -> Unit> >(
-            "Chọn nhiều" to { selectionMode = true; refreshList() },
+            (if (selectionMode) "Thoát chọn" else "Chọn nhiều") to {
+                selectionMode = !selectionMode
+                if (!selectionMode) selectedIds.clear()
+                refreshList()
+            },
             (if (favoriteOnly) "Bỏ lọc yêu thích" else "Lọc yêu thích") to { favoriteOnly = !favoriteOnly; refreshList() },
             "Sắp xếp" to { showSortOptions() },
             (if (pinnedOnly) "Bỏ lọc ghim" else "Lọc ghim") to { pinnedOnly = !pinnedOnly; refreshList() }
@@ -926,16 +923,31 @@ class MainActivity : Activity() {
                     actionRow.addView(actionButton(action.first, action.second),
                         LinearLayout.LayoutParams(0, dp(48), 1f).apply {
                             if (position == 0) marginEnd = dp(4) else marginStart = dp(4)
+                            topMargin = dp(4)
+                            bottomMargin = dp(4)
                         })
                 }
             }
             if (chunk.size == 1) actionRow.addView(View(this), LinearLayout.LayoutParams(0, dp(48), 1f))
             quickRows.addView(actionRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) })
         }
-        if (quickOrder.isEmpty()) quickRows.visibility = View.GONE
+        if (favoriteOnly || pinnedOnly) {
+            quickRows.addView(actionButton("Bỏ lọc ghim / yêu thích") {
+                favoriteOnly = false
+                pinnedOnly = false
+                refreshList()
+            }, LinearLayout.LayoutParams(-1, dp(42)).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(4)
+            })
+        }
+        if (quickOrder.isEmpty() && !favoriteOnly && !pinnedOnly) quickRows.visibility = View.GONE
         val customizeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         customizeRow.addView(actionButton("⚙ Tùy chỉnh thao tác nhanh") { customizeQuickActions() },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(4)
+            })
         controls.addView(quickRows)
         controls.addView(customizeRow)
         listContainer.addView(controls)
@@ -1339,7 +1351,7 @@ class MainActivity : Activity() {
             Pair("03 • Thư mục và nơi lưu mặc định", "Vào ☰ > Thư mục của tôi để tạo thư mục. Chạm một lần để mở; nhấn giữ thư mục để quản lý: đổi tên, chỉnh icon/emoji, logo/ảnh và màu, đặt làm nơi lưu mặc định, xuất hoặc xóa. Hệ thống dùng thư mục đơn cấp, không tạo thư mục con. Trong thư mục, tìm kiếm chỉ lọc nội dung của thư mục đang mở; các thao tác Ghim, Yêu thích, Sắp xếp và Chọn nhiều được quản lý trong một thanh tùy chỉnh, không lặp bộ lọc ở nhiều hàng. Quick Panel chuyển sang ứng dụng chính để chọn nơi lưu mặc định an toàn; dịch vụ bong bóng vẫn tiếp tục chạy. Lựa chọn này áp dụng cho các lần thu thập clipboard tiếp theo, không tự chuyển mục đã lưu. Khi xóa thư mục, nội dung bên trong được chuyển về Chưa phân nhóm, không bị xóa."),
             Pair("04 • Xem và thao tác với nội dung", "Chạm vào một dòng nội dung để mở các thao tác: Sao chép nội dung, Chuyển thư mục, Thêm/sửa ghi chú, Yêu thích, Chọn hàng loạt hoặc chuyển vào thùng rác. Chạm dòng không tự sao chép nữa, nhờ vậy bạn không vô tình thay clipboard khi đang quản lý."),
             Pair("05 • Chọn nhiều nội dung", "Bấm Chọn nhiều hoặc nhấn giữ một mục để bật chế độ chọn; mục nhấn giữ sẽ tự được tích. Dùng tìm kiếm và bộ lọc trước khi Chọn tất cả để chỉ chọn nhóm kết quả cần thao tác. Thanh Thao tác nằm ngoài vùng cuộn, chỉ xuất hiện khi có mục được chọn và dùng chung ở danh sách chính lẫn bên trong thư mục. Chọn Bỏ chọn để thoát; các thao tác hàng loạt nằm trong nút Thao tác."),
-            Pair("06 • Tìm kiếm và sắp xếp", "Gõ một phần tên, biệt danh hoặc ghi chú vào ô tìm kiếm; khi mở thư mục, ô tìm kiếm đổi thành Tìm trong thư mục này và chỉ lọc nội dung thuộc thư mục đang mở. Dùng các nút thao tác tùy chỉnh để lọc Ghim/Yêu thích hoặc sắp xếp. Danh sách chính có A–Z, mới thêm trước và cũ thêm trước; trong từng thư mục có Ghim trước + mới thêm. Có thể giữ tay vào một dòng ở danh sách chính rồi thả lên dòng khác để đổi thứ tự thủ công. Ghim là trạng thái ưu tiên hiển thị, không đồng nghĩa với thứ tự thủ công. Hãy lọc trước khi chọn hàng loạt."),
+            Pair("06 • Tìm kiếm và sắp xếp", "Gõ một phần tên, biệt danh hoặc ghi chú vào ô tìm kiếm; khi mở thư mục, ô tìm kiếm chỉ lọc nội dung trong thư mục đó. Bộ chọn thư mục luôn nằm riêng; các nút Chọn nhiều, Lọc yêu thích, Sắp xếp và Lọc ghim có thể bật/tắt và đổi thứ tự trong Tùy chỉnh thao tác nhanh. Khi đang lọc ghim/yêu thích, nút Bỏ lọc xuất hiện để xóa nhanh hai bộ lọc trạng thái. Không còn hàng Tất cả/Ghim/Yêu thích cố định trùng với nút thao tác nhanh. Danh sách chính có A–Z, mới thêm trước và cũ thêm trước; trong thư mục có Ghim trước + mới thêm. Giữ tay vào một dòng ở danh sách chính rồi thả lên dòng khác để đổi thứ tự thủ công. Hãy lọc trước khi chọn hàng loạt."),
             Pair("07 • Lịch sử, thùng rác, hoàn tác", "Lịch sử có thể tìm kiếm, chọn nhiều bản ghi, sao chép tên, mở tên trong danh sách hoặc khôi phục nếu tên đang ở thùng rác. Xóa nhật ký không xóa danh sách chính. Thùng rác có Chọn tất cả, Bỏ chọn, khôi phục và xóa vĩnh viễn. Hoàn tác/Làm lại nằm trong menu ☰ và hỗ trợ nhiều bước."),
             Pair("08 • Nhập và xuất TXT, Excel, JSON", "Vào ☰ > Nhập / Xuất dữ liệu. TXT phù hợp danh sách nội dung mỗi dòng; Excel lưu bảng Nội dung, Thư mục, Ghi chú, Yêu thích; JSON sao lưu đầy đủ cấu trúc ứng dụng. Khi nhập TXT/Excel, ICB xem trước, cho chọn từng mục hoặc chọn tất cả, phát hiện nội dung trùng và cho phép Gộp hoặc Thay thế. Tệp lỗi hoặc thao tác Hủy không được làm thay đổi dữ liệu hiện tại."),
             Pair("09 • Sao lưu và khôi phục", "ICB tự tạo điểm sao lưu trước thay đổi dữ liệu quan trọng và giữ tối đa 10 điểm gần nhất. Bạn cũng có thể xuất JSON thủ công. Khi khôi phục, hãy đọc kỹ cảnh báo vì dữ liệu hiện tại sẽ được thay bằng bản sao đã chọn; trạng thái hiện tại được sao lưu trước khi khôi phục."),
@@ -1421,12 +1433,16 @@ class MainActivity : Activity() {
         val enabled = saved.split(",").mapNotNull { it.toIntOrNull() }.filter { it in labels.indices }.toMutableSet()
         val checked = BooleanArray(labels.size) { it in enabled }
         AlertDialog.Builder(this).setTitle("Tùy chỉnh thao tác nhanh")
+            .setMessage("Chọn các nút sẽ xuất hiện trong danh sách và thư mục. Bạn có thể ẩn nút không dùng và sắp xếp thứ tự; bộ chọn thư mục và nút thêm nội dung vẫn luôn có.")
             .setMultiChoiceItems(labels, checked) { _, which, value ->
                 if (value) enabled.add(which) else enabled.remove(which)
             }
             .setNeutralButton("Sắp xếp thứ tự") { _, _ ->
-                // Do not persist checkbox edits until the user confirms the order dialog.
-                showQuickActionOrder(enabled.sorted())
+                if (enabled.isEmpty()) {
+                    toast("Hãy bật ít nhất một nút trước khi sắp xếp.")
+                } else {
+                    showQuickActionOrder(enabled.sorted())
+                }
             }
             .setNegativeButton("Mặc định") { _, _ ->
                 prefs.edit().putString("enabled", "0,1,2,3").putString("order", "0,1,2,3").apply()
@@ -1558,7 +1574,7 @@ class MainActivity : Activity() {
                 setPadding(0, dp(5), 0, 0)
             })
         }
-        AlertDialog.Builder(this).setTitle("Thêm nhiều nội dung")
+        val addDialog = AlertDialog.Builder(this).setTitle("Thêm nhiều nội dung")
             .setView(container).setNegativeButton("Hủy", null)
             .setPositiveButton("Tiếp tục") { _, _ ->
                 val lines = input.text.toString().split(Regex("\\r?\\n")).filter { it.isNotBlank() }
@@ -1651,7 +1667,18 @@ class MainActivity : Activity() {
                         .create()
                     previewDialog.show()
                 }
-            }.show()
+            }.create()
+        addDialog.setOnShowListener {
+            val continueButton = addDialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            fun updateContinueState() {
+                val hasContent = input.text.toString().lineSequence().any { it.isNotBlank() }
+                continueButton.isEnabled = hasContent
+                continueButton.alpha = if (hasContent) 1f else 0.45f
+            }
+            input.addTextChangedListener(SimpleTextWatcher { updateContinueState() })
+            updateContinueState()
+        }
+        addDialog.show()
     }
 
     private fun moveSelected() {
@@ -1759,7 +1786,7 @@ class MainActivity : Activity() {
             val enabledQuick = (quickPrefs.getString("enabled", "0,1,2,3") ?: "0,1,2,3")
                 .split(",").mapNotNull { it.toIntOrNull() }.filter { it in 0..3 }.toSet()
             val quickOrder = (quickPrefs.getString("order", "0,1,2,3") ?: "0,1,2,3")
-                .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabledQuick }.distinct()
+                .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabledQuick }.distinct().distinct()
             val folderQuickActions = listOf<Pair<String, () -> Unit>>(
                 (if (folderEntrySelectionMode) "Thoát chọn" else "Chọn nhiều") to {
                     folderEntrySelectionMode = !folderEntrySelectionMode
@@ -1799,24 +1826,35 @@ class MainActivity : Activity() {
                     actionRow.addView(actionButton(action.first, action.second),
                         LinearLayout.LayoutParams(0, dp(48), 1f).apply {
                             if (index == 0) marginEnd = dp(4) else marginStart = dp(4)
+                            topMargin = dp(4)
+                            bottomMargin = dp(4)
                         })
                 }
                 if (chunk.size == 1) actionRow.addView(View(this), LinearLayout.LayoutParams(0, dp(48), 1f))
-                controls.addView(actionRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) })
+                controls.addView(actionRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(3) })
             }
             if (folderPinnedOnly || folderFavoriteOnly) {
                 controls.addView(actionButton("Bỏ tất cả bộ lọc") {
                     folderPinnedOnly = false
                     folderFavoriteOnly = false
                     refreshList()
-                }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(3) })
+                }, LinearLayout.LayoutParams(-1, dp(42)).apply {
+                    topMargin = dp(4)
+                    bottomMargin = dp(4)
+                })
             }
             controls.addView(actionButton("⚙ Tùy chỉnh thao tác nhanh") { customizeQuickActions() },
-                LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(2) })
+                LinearLayout.LayoutParams(-1, dp(46)).apply {
+                    topMargin = dp(4)
+                    bottomMargin = dp(4)
+                })
             if (folderEntrySelectionMode) controls.addView(actionButton("Chọn tất cả nội dung") {
                 folderEntries.forEach { selectedIds.add(it.id) }
                 refreshList()
-            }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(2) })
+            }, LinearLayout.LayoutParams(-1, dp(46)).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(4)
+            })
             listContainer.addView(controls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
             if (folderEntrySelectionMode) {
                 selectionActionContainer.removeAllViews()
