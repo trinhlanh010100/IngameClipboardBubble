@@ -3460,67 +3460,160 @@ class MainActivity : Activity() {
         val existing = Store.getEntries(this).map { it.value }.toSet()
         val seenInFile = mutableSetOf<String>()
         val duplicateCount = rows.count { it.value in existing || !seenInFile.add(it.value) }
-        box.addView(TextView(this).apply {
+        val summary = TextView(this).apply {
             text = "Tệp có ${rows.size} dòng • $duplicateCount tên đã tồn tại.\nBỏ chọn mục không muốn nhập."
             textSize = 14f
-        })
+            setTextColor(themeColor(0xFF182235.toInt()))
+        }
+        box.addView(summary)
+
+        val filterInput = EditText(this).apply {
+            hint = "Lọc nội dung hoặc thư mục..."
+            singleLine = true
+            textSize = 14f
+        }
+        box.addView(filterInput)
         var syncing = false
-        val selectAll = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt())); text = "Chọn tất cả"; isChecked = true }
+        val selectAll = CheckBox(this).apply {
+            setTextColor(themeColor(0xFF182235.toInt()))
+            buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()))
+            text = "Chọn tất cả mục trong kết quả"
+            isChecked = true
+        }
         box.addView(selectAll)
+
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val checks = mutableListOf<CheckBox>()
-        rows.forEachIndexed { index, item ->
-            val check = CheckBox(this).apply { setTextColor(themeColor(0xFF182235.toInt())); buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()));
-                text = if (item.groupName == "Chưa phân nhóm") item.value else "${item.value}  •  ${item.groupName}"
-                isChecked = true
-                setOnCheckedChangeListener { _, checked ->
-                    if (!syncing) {
-                        if (checked) selected.add(index) else selected.remove(index)
-                        syncing = true
-                        selectAll.isChecked = selected.size == rows.size
-                        syncing = false
+        val pageLabel = TextView(this).apply {
+            textSize = 12f
+            setTextColor(themeColor(0xFF667085.toInt()))
+            gravity = Gravity.CENTER
+        }
+        val previousButton = actionButton("‹ Trang trước") {}
+        val nextButton = actionButton("Trang sau ›") {}
+        val pageSize = 80
+        var currentPage = 0
+
+        fun filteredIndices(): List<Int> {
+            val query = filterInput.text.toString().trim()
+            return rows.indices.filter { index ->
+                val item = rows[index]
+                query.isEmpty() || item.value.contains(query, true) ||
+                    item.groupName.contains(query, true) || item.nickname.contains(query, true)
+            }
+        }
+
+        fun renderPage() {
+            val filtered = filteredIndices()
+            val pageCount = maxOf(1, (filtered.size + pageSize - 1) / pageSize)
+            currentPage = currentPage.coerceIn(0, pageCount - 1)
+            val visible = filtered.drop(currentPage * pageSize).take(pageSize)
+            list.removeAllViews()
+            visible.forEach { index ->
+                val item = rows[index]
+                val check = CheckBox(this).apply {
+                    setTextColor(themeColor(0xFF182235.toInt()))
+                    buttonTintList = android.content.res.ColorStateList.valueOf(themeColor(0xFF356AE6.toInt()))
+                    text = if (item.groupName == "Chưa phân nhóm") item.value
+                        else "${item.value}  •  ${item.groupName}"
+                    maxLines = 3
+                    isChecked = index in selected
+                    setOnCheckedChangeListener { _, checked ->
+                        if (!syncing) {
+                            if (checked) selected.add(index) else selected.remove(index)
+                            syncing = true
+                            selectAll.isChecked = filtered.isNotEmpty() && filtered.all { it in selected }
+                            syncing = false
+                            summary.text = "Tệp có ${rows.size} dòng • $duplicateCount tên đã tồn tại • Đã chọn ${selected.size}."
+                        }
                     }
                 }
+                list.addView(check)
             }
-            checks.add(check)
-            list.addView(check)
+            syncing = true
+            selectAll.isChecked = filtered.isNotEmpty() && filtered.all { it in selected }
+            syncing = false
+            pageLabel.text = if (filtered.isEmpty()) "Không tìm thấy nội dung phù hợp"
+                else "Trang ${currentPage + 1}/$pageCount • ${filtered.size} kết quả • Đã chọn ${selected.size}"
+            previousButton.isEnabled = currentPage > 0
+            previousButton.alpha = if (previousButton.isEnabled) 1f else 0.45f
+            nextButton.isEnabled = currentPage < pageCount - 1
+            nextButton.alpha = if (nextButton.isEnabled) 1f else 0.45f
         }
+
         selectAll.setOnCheckedChangeListener { _, checked ->
             if (!syncing) {
-                syncing = true
-                checks.forEachIndexed { index, check ->
-                    check.isChecked = checked
-                    if (checked) selected.add(index) else selected.remove(index)
-                }
-                syncing = false
+                val filtered = filteredIndices()
+                if (checked) selected.addAll(filtered) else selected.removeAll(filtered.toSet())
+                renderPage()
             }
         }
-        box.addView(ScrollView(this).apply { addView(list) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(300)))
+        previousButton.setOnClickListener { currentPage--; renderPage() }
+        nextButton.setOnClickListener { currentPage++; renderPage() }
+        filterInput.addTextChangedListener(SimpleTextWatcher {
+            currentPage = 0
+            renderPage()
+        })
+        box.addView(ScrollView(this).apply {
+            isFillViewport = false
+            addView(list)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(300)))
+        val pageControls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(previousButton, LinearLayout.LayoutParams(0, dp(44), 1f))
+            addView(pageLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(nextButton, LinearLayout.LayoutParams(0, dp(44), 1f))
+        }
+        box.addView(pageControls)
+        renderPage()
+
         val dialog = AlertDialog.Builder(this).setTitle("Xem trước dữ liệu")
             .setView(box).setNegativeButton("Hủy", null)
             .setNeutralButton("Gộp", null).setPositiveButton("Thay thế", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                 if (selected.isEmpty()) { toast("Hãy chọn ít nhất một mục nội dung."); return@setOnClickListener }
-                val ok = Store.importRows(this, rows, false, selected.toSet())
-                toast(if (ok) "Đã nhập gộp dữ liệu." else "Không thể nhập tệp.")
+                val result = Store.importRows(this, rows, false, selected.toSet())
                 dialog.dismiss()
-                refreshList()
+                finishExternalImport(result, false)
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 if (selected.isEmpty()) { toast("Hãy chọn ít nhất một mục nội dung."); return@setOnClickListener }
                 AlertDialog.Builder(this).setMessage("Thay thế danh sách tên hiện tại bằng dữ liệu đã chọn?")
                     .setNegativeButton("Hủy", null)
                     .setPositiveButton("Thay thế") { _, _ ->
-                        val ok = Store.importRows(this, rows, true, selected.toSet())
-                        toast(if (ok) "Đã thay thế danh sách." else "Không thể nhập tệp.")
+                        val result = Store.importRows(this, rows, true, selected.toSet())
                         dialog.dismiss()
-                        refreshList()
+                        finishExternalImport(result, true)
                     }.show()
             }
         }
         dialog.show()
+    }
+
+    private fun finishExternalImport(result: IcbImportResult, replace: Boolean) {
+        when {
+            result.addedCount > 0 && result.persisted -> {
+                val action = if (replace) "Đã thay thế danh sách" else "Đã nhập"
+                val duplicateText = if (result.duplicateCount > 0) " • Bỏ qua ${result.duplicateCount} mục trùng." else "."
+                toast("$action: ${result.addedCount} nội dung mới$duplicateText")
+                // Imported items must be visible even if the user was viewing a folder,
+                // favorites, pinned items, or a search result before starting the import.
+                selectedGroup = "all"
+                favoriteOnly = false
+                pinnedOnly = false
+                currentFolderParentId = null
+                folderEntrySelectionMode = false
+                selectedIds.clear()
+                searchBox.text?.clear()
+                activePage = PAGE_LIST
+                refreshList()
+            }
+            result.addedCount > 0 -> toast("Không thể lưu dữ liệu nhập. Dữ liệu hiện tại được giữ nguyên.")
+            result.selectedCount > 0 && result.duplicateCount > 0 ->
+                toast("Không có nội dung mới được thêm. ${result.duplicateCount} mục đã tồn tại; dữ liệu hiện tại được giữ nguyên.")
+            else -> toast("Không có nội dung hợp lệ để nhập. Dữ liệu hiện tại không bị thay đổi.")
+        }
     }
 
     private fun exportTo(uri: Uri) {
