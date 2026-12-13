@@ -1292,13 +1292,13 @@ class MainActivity : Activity() {
             setOnClickListener { action() }
         }
     private fun showEntryActions(entry: IcbName) {
-        val options = arrayOf("Sao chép tên ingame", "Sao chép tên + biệt danh", "Chuyển thư mục",
+        val options = arrayOf("Sao chép nội dung", "Sao chép nội dung + biệt danh", "Chuyển thư mục",
             "Thêm / sửa ghi chú", if (entry.favorite) "Bỏ yêu thích" else "Đánh dấu yêu thích",
             if (entry.pinned) "Bỏ ghim" else "Ghim lên đầu", "Sửa biệt danh",
             "Chọn để thao tác hàng loạt", "Chuyển vào thùng rác")
         AlertDialog.Builder(this).setTitle(entry.value).setItems(options) { _, which ->
             when (which) {
-                0 -> copyText(entry.value, "Đã sao chép tên ingame.")
+                0 -> copyText(entry.value, "Đã sao chép nội dung.")
                 1 -> copyText(if (entry.nickname.isBlank()) entry.value else "${entry.value} (${entry.nickname})", "Đã sao chép tên và biệt danh.")
                 2 -> {
                     val groups = Store.getGroups(this)
@@ -1330,7 +1330,7 @@ class MainActivity : Activity() {
     private fun promptNickname(id: String, current: String) {
         val input = EditText(this).apply { setText(current); hint = "Biệt danh"; setSingleLine(true) }
         AlertDialog.Builder(this).setTitle("Biệt danh riêng")
-            .setMessage("Biệt danh không làm thay đổi tên ingame.")
+            .setMessage("Biệt danh không làm thay đổi nội dung gốc.")
             .setView(input).setNegativeButton("Hủy", null)
             .setNeutralButton("Xóa biệt danh") { _, _ -> Store.updateNickname(this, id, ""); refreshList() }
             .setPositiveButton("Lưu") { _, _ ->
@@ -1598,7 +1598,7 @@ class MainActivity : Activity() {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
         }
         val recognize = CheckBox(this).apply {
-            text = "Nhận diện tên ingame + biệt danh ở ngoặc cuối"
+            text = "Nhận diện nội dung + biệt danh ở ngoặc cuối"
             isChecked = prefs.getBoolean("recognize_parentheses", false)
             setTextColor(themeColor(0xFF182235.toInt()))
         }
@@ -1608,7 +1608,7 @@ class MainActivity : Activity() {
             addView(input)
             addView(recognize)
             addView(TextView(this@MainActivity).apply {
-                text = "Ví dụ: zsmao11 (ánh) → Tên ingame: zsmao11 • Biệt danh: ánh. Ngoặc không nằm cuối hoặc không cân bằng sẽ được giữ nguyên để bạn tự sửa."
+                text = "Ví dụ: zsmao11 (ánh) → Nội dung gốc: zsmao11 • Biệt danh: ánh. Ngoặc không nằm cuối hoặc không cân bằng sẽ được giữ nguyên để bạn tự sửa."
                 textSize = 11f
                 setTextColor(themeColor(0xFF667085.toInt()))
                 setPadding(0, dp(5), 0, 0)
@@ -1643,7 +1643,7 @@ class MainActivity : Activity() {
                         })
                         val fields = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                         val nameField = EditText(this).apply {
-                            hint = "Tên ingame"
+                            hint = "Tên / nội dung gốc"
                             setSingleLine(true)
                             textSize = 13f
                             setText(initialName)
@@ -1669,7 +1669,7 @@ class MainActivity : Activity() {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(12), dp(6), dp(12), dp(4))
                         addView(TextView(this@MainActivity).apply {
-                            text = "Kiểm tra từng tên ingame và biệt danh. Nút Lưu luôn nằm bên dưới, không cuộn cùng danh sách."
+                            text = "Kiểm tra từng nội dung và biệt danh. Nút Lưu luôn nằm bên dưới, không cuộn cùng danh sách."
                             textSize = 12f
                             setTextColor(themeColor(0xFF667085.toInt()))
                             setPadding(0, 0, 0, dp(8))
@@ -1992,7 +1992,7 @@ class MainActivity : Activity() {
                     if (folderEntrySelectionMode) {
                         if (entry.id in selectedIds) selectedIds.remove(entry.id) else selectedIds.add(entry.id)
                         refreshList()
-                    } else copyText(entry.value, "Đã sao chép tên ingame.")
+                    } else copyText(entry.value, "Đã sao chép nội dung.")
                 }
                 item.setOnLongClickListener { showEntryActions(entry); true }
                 listContainer.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
@@ -2936,7 +2936,7 @@ class MainActivity : Activity() {
             sendSettingsChanged()
             toast("Đã yêu cầu hiện lại bóng nổi.")
         })
-        section("TAY NẮM GỌI LẠI KHI ĐANG CHƠI GAME")
+        section("TAY NẮM GỌI LẠI KHI ĐANG DÙNG ỨNG DỤNG KHÁC")
         info("Khi ICB tự ẩn, một tay nắm nhỏ không lấy focus sẽ nằm sát cạnh màn hình. Chạm tay nắm để gọi bubble trở lại mà không cần thoát ứng dụng đang dùng. Kéo bubble xuống X vẫn là lệnh tắt hẳn dịch vụ.")
         val handleOpacity = settings.getInt(BubbleService.KEY_EDGE_HANDLE_OPACITY, 45).coerceIn(10, 100)
         val handleOpacityLabel = TextView(this).apply {
