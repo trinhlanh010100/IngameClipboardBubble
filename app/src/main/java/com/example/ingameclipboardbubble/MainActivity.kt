@@ -751,12 +751,6 @@ class MainActivity : Activity() {
             }
         }
         recent.take(5).forEach { item ->
-            row.addView(TextView(this).apply {
-                text = String.format("%03d", historyIndex + 1)
-                textSize = 10f
-                gravity = Gravity.CENTER
-                setTextColor(themeColor(0xFF667085.toInt()))
-            }, LinearLayout.LayoutParams(dp(30), ViewGroup.LayoutParams.WRAP_CONTENT))
             val label = when (item.result) {
                 "saved" -> "Đã lưu nội dung"
                 "duplicate" -> "Nội dung đã tồn tại"
@@ -2400,6 +2394,12 @@ class MainActivity : Activity() {
                     }
                 })
             }
+            row.addView(TextView(this).apply {
+                text = String.format("%03d", historyIndex + 1)
+                textSize = 10f
+                gravity = Gravity.CENTER
+                setTextColor(themeColor(0xFF667085.toInt()))
+            }, LinearLayout.LayoutParams(dp(30), ViewGroup.LayoutParams.WRAP_CONTENT))
             val label = when (item.result) {
                 "saved" -> "Đã lưu nội dung"
                 "duplicate" -> "Nội dung trùng"
