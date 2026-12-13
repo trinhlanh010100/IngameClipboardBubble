@@ -3739,7 +3739,7 @@ class MainActivity : Activity() {
         val seenInFile = mutableSetOf<String>()
         val duplicateCount = rows.count { it.value in existing || !seenInFile.add(it.value) }
         val summary = TextView(this).apply {
-            text = "Tệp có ${rows.size} dòng • $duplicateCount tên đã tồn tại.\nBỏ chọn mục không muốn nhập."
+            text = "Tệp có ${rows.size} dòng • $duplicateCount nội dung đã tồn tại.\nBỏ chọn mục không muốn nhập."
             textSize = 14f
             setTextColor(themeColor(0xFF182235.toInt()))
         }
