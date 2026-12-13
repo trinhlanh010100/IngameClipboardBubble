@@ -760,7 +760,7 @@ class MainActivity : Activity() {
             card.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(TextView(this@MainActivity).apply {
-                    text = item.value
+                    text = item.value.ifBlank { "Không có nội dung văn bản" }
                     textSize = 14f
                     setTextColor(themeColor(0xFF182235.toInt()))
                 })
@@ -1330,7 +1330,7 @@ class MainActivity : Activity() {
             Pair("04 • Xem và thao tác với nội dung", "Chạm vào một dòng nội dung để mở các thao tác: Sao chép nội dung, Chuyển thư mục, Thêm/sửa ghi chú, Yêu thích, Chọn hàng loạt hoặc chuyển vào thùng rác. Chạm dòng không tự sao chép nữa, nhờ vậy bạn không vô tình thay clipboard khi đang quản lý."),
             Pair("05 • Chọn nhiều nội dung", "Bấm Chọn nhiều hoặc nhấn giữ một mục để bật chế độ chọn; mục nhấn giữ sẽ tự được tích. Dùng tìm kiếm và bộ lọc trước khi Chọn tất cả để chỉ chọn nhóm kết quả cần thao tác. Thanh Thao tác nằm ngoài vùng cuộn, chỉ xuất hiện khi có mục được chọn và dùng chung ở danh sách chính lẫn bên trong thư mục. Chọn Bỏ chọn để thoát; các thao tác hàng loạt nằm trong nút Thao tác."),
             Pair("06 • Tìm kiếm và sắp xếp", "Gõ một phần tên, biệt danh hoặc ghi chú vào ô tìm kiếm; khi mở thư mục, ô tìm kiếm chỉ lọc nội dung trong thư mục đó. Bộ chọn thư mục luôn nằm riêng; các nút Chọn nhiều, Lọc yêu thích, Sắp xếp và Lọc ghim có thể bật/tắt và đổi thứ tự trong Tùy chỉnh thao tác nhanh. Khi đang lọc ghim/yêu thích, nút Bỏ lọc xuất hiện để xóa nhanh hai bộ lọc trạng thái. Không còn hàng Tất cả/Ghim/Yêu thích cố định trùng với nút thao tác nhanh. Danh sách chính có A–Z, mới thêm trước và cũ thêm trước; trong thư mục có Ghim trước + mới thêm. Giữ tay vào một dòng ở danh sách chính rồi thả lên dòng khác để đổi thứ tự thủ công. Hãy lọc trước khi chọn hàng loạt."),
-            Pair("07 • Lịch sử, thùng rác, hoàn tác", "Lịch sử có thể tìm kiếm, chọn nhiều bản ghi, sao chép tên, mở tên trong danh sách hoặc khôi phục nếu tên đang ở thùng rác. Xóa nhật ký không xóa danh sách chính. Thùng rác có Chọn tất cả, Bỏ chọn, khôi phục và xóa vĩnh viễn. Hoàn tác/Làm lại nằm trong menu ☰ và hỗ trợ nhiều bước."),
+            Pair("07 • Lịch sử, thùng rác, hoàn tác", "Lịch sử có thể tìm kiếm cả tên, loại hoạt động và chi tiết lỗi; chọn nhiều bản ghi, sao chép tên, mở tên trong danh sách hoặc khôi phục nếu tên đang ở thùng rác. Các hoạt động thất bại hiển thị nguyên nhân khi hệ thống ghi nhận được. Xóa nhật ký không xóa danh sách chính. Thùng rác có Chọn tất cả, Bỏ chọn, khôi phục và xóa vĩnh viễn. Hoàn tác/Làm lại nằm trong menu ☰ và hỗ trợ nhiều bước."),
             Pair("08 • Nhập và xuất TXT, Excel, JSON", "Vào ☰ > Nhập / Xuất dữ liệu. TXT phù hợp danh sách nội dung mỗi dòng; Excel lưu bảng Nội dung, Thư mục, Ghi chú, Yêu thích; JSON sao lưu đầy đủ cấu trúc ứng dụng. Khi nhập TXT/Excel, ICB xem trước, cho chọn từng mục hoặc chọn tất cả, phát hiện nội dung trùng và cho phép Gộp hoặc Thay thế. Tệp lỗi hoặc thao tác Hủy không được làm thay đổi dữ liệu hiện tại."),
             Pair("09 • Sao lưu và khôi phục", "ICB tự tạo điểm sao lưu trước thay đổi dữ liệu quan trọng và giữ tối đa 10 điểm gần nhất. Bạn cũng có thể xuất JSON thủ công. Khi khôi phục, hãy đọc kỹ cảnh báo vì dữ liệu hiện tại sẽ được thay bằng bản sao đã chọn; trạng thái hiện tại được sao lưu trước khi khôi phục."),
             Pair("10 • Cài đặt bóng và xử lý lỗi", "Trong Cài đặt, điều chỉnh kích thước, độ trong suốt, khóa vị trí và nơi lưu nội dung mới. Nếu không thấy bóng, kiểm tra quyền Hiển thị trên ứng dụng khác và bật dịch vụ. Nếu nội dung không xuất hiện, kiểm tra bộ lọc thư mục, ô tìm kiếm, thẻ Mới lưu và lịch sử. Android 10 trở lên có thể hạn chế đọc clipboard; ICB không thể đọc toàn bộ lịch sử clipboard của bàn phím."),
@@ -2210,7 +2210,7 @@ class MainActivity : Activity() {
         val allRecent = Store.getRecent(this).asReversed()
         val query = searchBox.text.toString()
         val typeFiltered = if (historyFilter == "all") allRecent else allRecent.filter { it.result == historyFilter }
-        val recent = typeFiltered.filter { query.isEmpty() || it.value.contains(query, true) || it.result.contains(query, true) }
+        val recent = typeFiltered.filter { query.isEmpty() || it.value.contains(query, true) || it.result.contains(query, true) || it.detail.contains(query, true) }
         val entries = Store.getEntries(this)
         listContainer.addView(TextView(this).apply {
             text = "Lịch sử gần đây • ${allRecent.size}/100 bản ghi"
@@ -2295,8 +2295,12 @@ class MainActivity : Activity() {
                 else -> item.result
             }
             row.addView(TextView(this).apply {
-                text = "${item.value}\n$label • ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.time))}"
+                text = (item.value.ifBlank { "Không có nội dung văn bản" }) +
+                    "\n$label • ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.time))}" +
+                    (if (item.detail.isNotBlank()) "\n${item.detail}" else "")
                 textSize = 14f
+                maxLines = 5
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 setPadding(dp(6), dp(6), dp(6), dp(6))
                 setOnClickListener {
                     if (historySelectionMode) {
