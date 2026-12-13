@@ -1086,6 +1086,9 @@ class MainActivity : Activity() {
                     toast(if (entry.pinned) "Đã bỏ ghim." else "Đã ghim nội dung.")
                     refreshList()
                 }
+            }.apply {
+                isEnabled = !selectionMode
+                alpha = if (selectionMode) 0.4f else 1f
             })
             row.addView(TextView(this).apply {
                 text = if (entry.favorite) "★" else "☆"
@@ -1983,10 +1986,16 @@ class MainActivity : Activity() {
                 item.addView(compactEntryToggle(if (entry.pinned) "📌" else "⚐", entry.pinned, "Ghim") {
                     Store.togglePinned(this@MainActivity, entry.id)
                     refreshList()
+                }.apply {
+                    isEnabled = !folderEntrySelectionMode
+                    alpha = if (folderEntrySelectionMode) 0.4f else 1f
                 })
                 item.addView(compactEntryToggle(if (entry.favorite) "★" else "☆", entry.favorite, "Yêu thích") {
                     Store.toggleFavorite(this@MainActivity, entry.id)
                     refreshList()
+                }.apply {
+                    isEnabled = !folderEntrySelectionMode
+                    alpha = if (folderEntrySelectionMode) 0.4f else 1f
                 })
                 item.setOnClickListener {
                     if (folderEntrySelectionMode) {
