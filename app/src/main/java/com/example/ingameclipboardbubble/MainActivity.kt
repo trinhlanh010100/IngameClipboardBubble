@@ -624,7 +624,7 @@ class MainActivity : Activity() {
             return
         }
         if (!pageStack.isEmpty()) {
-            val destination = pageStack.peekLast()
+            val destination = pageStack.peekLast() ?: PAGE_DASHBOARD
             discardSettingsDraftIfLeaving(destination)
             activePage = pageStack.removeLast()
             backButton.isEnabled = activePage != PAGE_DASHBOARD
