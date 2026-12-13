@@ -1075,6 +1075,12 @@ class MainActivity : Activity() {
                 setTextColor(themeColor(0xFF667085.toInt()))
                 minWidth = dp(42)
             })
+            row.addView(compactEntryToggle(if (entry.pinned) "📌" else "⚐", entry.pinned, "Ghim") {
+                if (Store.togglePinned(this@MainActivity, entry.id)) {
+                    toast(if (entry.pinned) "Đã bỏ ghim." else "Đã ghim nội dung.")
+                    refreshList()
+                }
+            })
             row.addView(TextView(this).apply {
                 text = if (entry.favorite) "★" else "☆"
                 textSize = 21f
