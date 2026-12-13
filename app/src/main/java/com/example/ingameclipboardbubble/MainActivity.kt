@@ -3927,8 +3927,8 @@ class MainActivity : Activity() {
         fun next(index: Int) {
             if (index >= selected.size) {
                 val ok = Store.importJsonSelective(this, raw, selectedGroups, selectedEntries, mappings, renamed)
-                toast(if (ok) "Đã nhập dữ liệu đã chọn. Nội dung trùng được giữ an toàn." else "Không thể nhập dữ liệu; dữ liệu hiện tại không bị thay đổi.")
-                refreshList()
+                finishJsonImport(ok, "Đã nhập dữ liệu đã chọn. Nội dung trùng được giữ an toàn.",
+                    "Không có dữ liệu mới được nhập hoặc không thể lưu. Dữ liệu hiện tại được giữ nguyên.")
                 return
             }
             val source = selected[index]
@@ -3982,17 +3982,36 @@ class MainActivity : Activity() {
                                     val newGroup = Store.getGroups(this).lastOrNull { it.name.equals(name, true) && it.parentId == null }
                                     if (newGroup != null) sourceGroupIds.forEach { mappings[it] = newGroup.id }
                                     val ok = Store.importJsonSelective(this, raw, selectedGroups, selectedEntries, mappings)
-                                    toast(if (ok) "Đã nhập nội dung vào thư mục mới." else "Không thể nhập dữ liệu.")
-                                    refreshList()
+                                    finishJsonImport(ok, "Đã nhập nội dung vào thư mục mới.",
+                                        "Không có dữ liệu mới được nhập hoặc không thể lưu. Dữ liệu hiện tại được giữ nguyên.")
                                 }.show()
                             return@setItems
                         }
                     }
                     val ok = Store.importJsonSelective(this, raw, selectedGroups, selectedEntries, mappings)
-                    toast(if (ok) "Đã nhập nội dung vào vị trí đã chọn." else "Không thể nhập dữ liệu.")
-                    refreshList()
+                    finishJsonImport(ok, "Đã nhập nội dung vào vị trí đã chọn.",
+                        "Không có dữ liệu mới được nhập hoặc không thể lưu. Dữ liệu hiện tại được giữ nguyên.")
                 }.setNegativeButton("Hủy", null).show()
         } else next(0)
+    }
+
+    private fun finishJsonImport(success: Boolean, successMessage: String, failureMessage: String) {
+        if (success) {
+            toast(successMessage)
+            selectedGroup = "all"
+            favoriteOnly = false
+            pinnedOnly = false
+            currentFolderParentId = null
+            folderPinnedOnly = false
+            folderFavoriteOnly = false
+            folderEntrySelectionMode = false
+            selectedIds.clear()
+            searchBox.text?.clear()
+            activePage = PAGE_LIST
+        } else {
+            toast(failureMessage)
+        }
+        refreshList()
     }
 
     private object StorePath {
