@@ -139,7 +139,7 @@ object DataTransfer {
             return parts.asReversed().joinToString("/")
         }
         val rows = mutableListOf<List<String>>()
-        rows.add(listOf("Tên ingame", "Thư mục", "Ghi chú", "Yêu thích", "Biệt danh", "Ghim"))
+        rows.add(listOf("Nội dung", "Thư mục", "Ghi chú", "Yêu thích", "Biệt danh", "Ghim"))
         entries.forEach { item ->
             rows.add(listOf(
                 item.value,
@@ -184,10 +184,28 @@ object DataTransfer {
 
     fun importXlsx(bytes: ByteArray): List<IcbImportRow> {
         val files = linkedMapOf<String, ByteArray>()
+        var totalExpandedBytes = 0
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                if (!entry.isDirectory) files[entry.name] = zip.readBytes()
+                val requiredXml = entry.name == "xl/sharedStrings.xml" ||
+                    (entry.name.startsWith("xl/worksheets/") && entry.name.endsWith(".xml"))
+                if (!entry.isDirectory && requiredXml) {
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    var entryBytes = 0
+                    while (true) {
+                        val count = zip.read(buffer)
+                        if (count < 0) break
+                        entryBytes += count
+                        totalExpandedBytes += count
+                        if (entryBytes > 20 * 1024 * 1024 || totalExpandedBytes > 50 * 1024 * 1024) {
+                            throw IllegalArgumentException("Nội dung Excel sau giải nén vượt quá giới hạn an toàn.")
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                    files[entry.name] = output.toByteArray()
+                }
                 zip.closeEntry()
             }
         }
@@ -228,7 +246,7 @@ object DataTransfer {
                     "row" -> {
                         if (row.isNotEmpty()) {
                             val name = row[0] ?: ""
-                            if (!name.equals("Tên ingame", true) && !name.equals("Nội dung", true) && name.isNotEmpty()) rows.add(IcbImportRow(
+                            if (!name.equals("Tên ingame", true) && !name.equals("Nội dung", true) && !name.equals("Content", true) && name.isNotEmpty()) rows.add(IcbImportRow(
                                 name,
                                 row[1]?.ifEmpty { "Chưa phân nhóm" } ?: "Chưa phân nhóm",
                                 row[2] ?: "",
