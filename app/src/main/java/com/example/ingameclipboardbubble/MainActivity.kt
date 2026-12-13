@@ -68,6 +68,7 @@ class MainActivity : Activity() {
     private var requestedBubbleRunning: Boolean? = null
     private var pendingLogoGroupId: String? = null
     private var pendingJsonExport: String? = null
+    private var importProgressDialog: AlertDialog? = null
     private var pendingExportEntries: List<IcbName>? = null
     private var pendingExportGroups: List<IcbGroup>? = null
     private var folderFilter = "all"
@@ -323,6 +324,11 @@ class MainActivity : Activity() {
             captureReceiverRegistered = false
         }
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        dismissImportProgress()
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -3680,25 +3686,31 @@ class MainActivity : Activity() {
     }
 
     private fun importExternalFrom(uri: Uri, requestCode: Int) {
-        val bytes = try {
-            contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: throw IllegalStateException("Không đọc được tệp")
-        } catch (e: Exception) {
-            toast("Không đọc được tệp: ${e.message}")
-            return
-        }
-        val rows = try {
-            if (requestCode == REQUEST_IMPORT_TXT) DataTransfer.importTxt(bytes)
-            else DataTransfer.importXlsx(bytes)
-        } catch (e: Exception) {
-            toast("Tệp không hợp lệ: ${e.message}")
-            return
-        }
-        if (rows.isEmpty()) {
-            toast("Tệp không có tên hợp lệ. Dữ liệu hiện tại không bị thay đổi.")
-            return
-        }
-        showExternalImportPreview(rows)
+        if (!showImportProgress("Đang đọc và phân tích nội dung tệp...")) return
+        Thread({
+            var rows: List<IcbImportRow>? = null
+            var error: String? = null
+            try {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("Không đọc được tệp")
+                rows = if (requestCode == REQUEST_IMPORT_TXT) DataTransfer.importTxt(bytes)
+                    else DataTransfer.importXlsx(bytes)
+            } catch (e: Exception) {
+                error = e.message ?: "Định dạng hoặc nội dung tệp không hợp lệ."
+            }
+            runOnUiThread {
+                dismissImportProgress()
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val parsedRows = rows
+                if (error != null) {
+                    toast("Không thể nhập tệp: $error")
+                } else if (parsedRows.isNullOrEmpty()) {
+                    toast("Tệp không có nội dung hợp lệ. Dữ liệu hiện tại không bị thay đổi.")
+                } else {
+                    showExternalImportPreview(parsedRows)
+                }
+            }
+        }, "icb-text-import").start()
     }
 
     private fun showExternalImportPreview(rows: List<IcbImportRow>) {
@@ -3883,19 +3895,63 @@ class MainActivity : Activity() {
     }
 
     private fun importFrom(uri: Uri) {
-        val raw = try {
-            contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                ?: throw IllegalStateException("Không đọc được tệp")
-        } catch (e: Exception) {
-            toast("Không đọc được JSON: ${e.message}")
-            return
+        if (!showImportProgress("Đang đọc và kiểm tra cấu trúc JSON...")) return
+        Thread({
+            var raw: String? = null
+            var preview: IcbImportPreview? = null
+            var error: String? = null
+            try {
+                raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: throw IllegalStateException("Không đọc được tệp")
+                preview = Store.previewImport(raw!!)
+            } catch (e: Exception) {
+                error = e.message ?: "Không đọc được JSON."
+            }
+            runOnUiThread {
+                dismissImportProgress()
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val parsedRaw = raw
+                val parsedPreview = preview
+                if (error != null) {
+                    toast("Không thể đọc JSON: $error")
+                } else if (parsedRaw == null || parsedPreview == null) {
+                    toast("JSON không hợp lệ hoặc không có dữ liệu thư viện. Dữ liệu hiện tại không bị thay đổi.")
+                } else {
+                    showJsonImportPreview(parsedRaw, parsedPreview)
+                }
+            }
+        }, "icb-json-import").start()
+    }
+
+    private fun showImportProgress(message: String): Boolean {
+        if (importProgressDialog?.isShowing == true) {
+            toast("Một tệp đang được xử lý. Hãy đợi hoàn tất.")
+            return false
         }
-        val preview = Store.previewImport(raw)
-        if (preview == null) {
-            toast("Tệp JSON không hợp lệ hoặc không có dữ liệu thư viện. Dữ liệu hiện tại không bị thay đổi.")
-            return
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+            addView(android.widget.ProgressBar(this@MainActivity), LinearLayout.LayoutParams(dp(32), dp(32)))
+            addView(TextView(this@MainActivity).apply {
+                text = message
+                textSize = 13f
+                setTextColor(themeColor(0xFF182235.toInt()))
+                setPadding(dp(12), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
-        showJsonImportPreview(raw, preview)
+        importProgressDialog = AlertDialog.Builder(this)
+            .setTitle("Đang xử lý tệp")
+            .setView(content)
+            .setCancelable(false)
+            .create()
+        importProgressDialog?.show()
+        return true
+    }
+
+    private fun dismissImportProgress() {
+        try { importProgressDialog?.dismiss() } catch (_: Exception) {}
+        importProgressDialog = null
     }
 
     private fun showJsonImportPreview(raw: String, preview: IcbImportPreview) {
