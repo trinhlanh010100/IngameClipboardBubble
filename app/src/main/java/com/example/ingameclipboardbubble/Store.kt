@@ -191,10 +191,19 @@ object Store {
         state.groups.clear()
         state.recent.clear()
         state.trash.clear()
-        val names = root.optJSONArray("names") ?: root.optJSONArray("names_json") ?: legacyArray ?: run {
-            val legacyText = root.optString("names_json", "")
-            if (legacyText.isNotEmpty()) JSONArray(legacyText) else JSONArray()
+        fun arrayField(key: String): JSONArray? {
+            if (!root.has(key) || root.isNull(key)) return null
+            val value = root.opt(key)
+            if (value is JSONArray) return value
+            // Older backups stored names_json as a JSON-encoded string.
+            if (key == "names_json" && value is String) {
+                return try { JSONArray(value) } catch (_: Exception) {
+                    throw IllegalArgumentException("Trường names_json không chứa mảng JSON hợp lệ.")
+                }
+            }
+            throw IllegalArgumentException("Trường $key không đúng định dạng mảng.")
         }
+        val names = arrayField("names") ?: arrayField("names_json") ?: legacyArray ?: JSONArray()
         if (names.length() > 50_000) throw IllegalArgumentException("JSON vượt quá giới hạn 50.000 nội dung.")
         for (i in 0 until names.length()) {
             val o = names.optJSONObject(i)
@@ -212,15 +221,20 @@ object Store {
                 ))
             } else {
                 val legacyValue = names.opt(i)
-                if (legacyValue is String) state.names.add(IcbName(
-                    UUID.randomUUID().toString(), legacyValue, UNCATEGORIZED, System.currentTimeMillis() + i
-                ))
+                if (legacyValue is String) {
+                    state.names.add(IcbName(
+                        UUID.randomUUID().toString(), legacyValue, UNCATEGORIZED, System.currentTimeMillis() + i
+                    ))
+                } else {
+                    throw IllegalArgumentException("Mục names[$i] không phải chuỗi hoặc đối tượng hợp lệ.")
+                }
             }
         }
-        val groups = root.optJSONArray("groups") ?: JSONArray()
+        val groups = arrayField("groups") ?: JSONArray()
         if (groups.length() > 10_000) throw IllegalArgumentException("JSON vượt quá giới hạn 10.000 thư mục.")
         for (i in 0 until groups.length()) {
-            val o = groups.optJSONObject(i) ?: continue
+            val o = groups.optJSONObject(i)
+                ?: throw IllegalArgumentException("Mục groups[$i] không phải đối tượng JSON hợp lệ.")
             val id = o.optString("id")
             if (id.isBlank() || id == UNCATEGORIZED) continue
             val legacySystemGroup = o.optBoolean("isDefault", false) ||
@@ -264,10 +278,11 @@ object Store {
             if (item.groupId == UNCATEGORIZED || item.groupId !in validGroupIds)
                 item.copy(groupId = UNCATEGORIZED) else item
         }
-        val recent = root.optJSONArray("recent") ?: JSONArray()
+        val recent = arrayField("recent") ?: JSONArray()
         if (recent.length() > 1_000) throw IllegalArgumentException("JSON có quá nhiều bản ghi lịch sử.")
         for (i in 0 until recent.length()) {
-            val o = recent.optJSONObject(i) ?: continue
+            val o = recent.optJSONObject(i)
+                ?: throw IllegalArgumentException("Mục recent[$i] không phải đối tượng JSON hợp lệ.")
             val recentValue = o.optString("value")
             val recentTime = o.optLong("time")
             val recentResult = o.optString("result")
@@ -281,10 +296,11 @@ object Store {
                 recentValue, recentTime, recentResult, recentId, o.optString("detail", "")
             ))
         }
-        val trash = root.optJSONArray("trash") ?: JSONArray()
+        val trash = arrayField("trash") ?: JSONArray()
         if (trash.length() > 50_000) throw IllegalArgumentException("JSON có quá nhiều mục trong thùng rác.")
         for (i in 0 until trash.length()) {
-            val o = trash.optJSONObject(i) ?: continue
+            val o = trash.optJSONObject(i)
+                ?: throw IllegalArgumentException("Mục trash[$i] không phải đối tượng JSON hợp lệ.")
             state.trash.add(IcbName(
                 o.optString("id", UUID.randomUUID().toString()),
                 o.optString("value", ""), o.optString("groupId", UNCATEGORIZED),
