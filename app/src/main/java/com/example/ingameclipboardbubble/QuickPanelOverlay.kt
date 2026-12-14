@@ -336,6 +336,10 @@ class QuickPanelOverlay(
             isFillViewport = true
             isVerticalScrollBarEnabled = true
             clipToPadding = true
+            setOnTouchListener { _, event ->
+                if (event.action == MotionEvent.ACTION_DOWN) noteInteraction()
+                false
+            }
             addView(expandedBody)
             visibility = View.GONE
         }
