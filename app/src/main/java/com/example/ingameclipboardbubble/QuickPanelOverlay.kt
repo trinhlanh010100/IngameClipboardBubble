@@ -91,6 +91,8 @@ class QuickPanelOverlay(
         listContainer = null
         listScroll = null
         countLabel = null
+        destinationChooser = null
+        destinationButtons.clear()
         filterButtons.clear()
         onDismiss()
     }
