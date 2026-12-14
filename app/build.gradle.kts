@@ -56,5 +56,7 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     testImplementation("junit:junit:4.13.2")
+    // Use a real JSON implementation in JVM tests instead of Android android.jar stubs.
+    testImplementation("org.json:json:20240303")
     testImplementation("net.sf.kxml:kxml2:2.3.0")
 }
