@@ -934,7 +934,6 @@ class MainActivity : Activity() {
         val quickConfig = QuickActionConfig.parse(
             quickPrefs.getString("enabled", null), quickPrefs.getString("order", null)
         )
-        val enabledQuick = quickConfig.enabled
         val quickOrder = quickConfig.order
         val quickActions = listOf< Pair<String, () -> Unit> >(
             (if (selectionMode) "Thoát chọn" else "Chọn nhiều") to {
@@ -1856,7 +1855,6 @@ class MainActivity : Activity() {
             val quickConfig = QuickActionConfig.parse(
                 quickPrefs.getString("enabled", null), quickPrefs.getString("order", null)
             )
-            val enabledQuick = quickConfig.enabled
             val quickOrder = quickConfig.order
             val folderQuickActions = listOf<Pair<String, () -> Unit>>(
                 (if (folderEntrySelectionMode) "Thoát chọn" else "Chọn nhiều") to {
