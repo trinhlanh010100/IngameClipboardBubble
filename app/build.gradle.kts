@@ -11,16 +11,16 @@ android {
         applicationId = "com.example.ingameclipboardbubble"
         minSdk = 26
         targetSdk = 35
-        versionCode = 36
-        versionName = "3.6.19"
+        versionCode = 37
+        versionName = "3.6.20"
     }
 
-    // Debug APKs are Preview builds so they can be installed alongside the
-    // stable app without replacing its package or touching its private data.
+    // The migration APK uses a distinct package so the tested legacy app and
+    // its private data remain untouched while JSON backup data is imported.
     buildTypes {
         debug {
-            applicationIdSuffix = ".preview"
-            versionNameSuffix = "-preview"
+            applicationIdSuffix = ".migration"
+            versionNameSuffix = "-migration"
         }
     }
 
