@@ -1,7 +1,7 @@
 package com.example.ingameclipboardbubble
 
-import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.StringReader
@@ -220,7 +220,7 @@ object DataTransfer {
                 .values.firstOrNull()
             ?: throw IllegalArgumentException("Không tìm thấy trang tính trong tệp Excel.")
         val shared = files["xl/sharedStrings.xml"]?.let { parseSharedStrings(it.toString(Charsets.UTF_8)) } ?: emptyList()
-        val parser = Xml.newPullParser()
+        val parser = XmlPullParserFactory.newInstance().newPullParser()
         parser.setInput(StringReader(sheetBytes.toString(Charsets.UTF_8)))
         val rows = mutableListOf<IcbImportRow>()
         var row = mutableMapOf<Int, String>()
@@ -274,7 +274,7 @@ object DataTransfer {
     }
 
     private fun parseSharedStrings(xmlText: String): List<String> {
-        val parser = Xml.newPullParser()
+        val parser = XmlPullParserFactory.newInstance().newPullParser()
         parser.setInput(StringReader(xmlText))
         val values = mutableListOf<String>()
         var inItem = false
