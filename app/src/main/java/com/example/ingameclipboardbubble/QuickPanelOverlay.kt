@@ -286,18 +286,11 @@ class QuickPanelOverlay(
         expandedBody.addView(filterScroll)
         buildFilterButtons()
 
-        val scroll = ScrollView(context).apply {
-            isVerticalScrollBarEnabled = true
-            setOnTouchListener { _, event ->
-                if (event.action == MotionEvent.ACTION_DOWN) noteInteraction()
-                false
-            }
-        }
         val entries = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         listContainer = entries
-        listScroll = scroll
-        scroll.addView(entries)
-        expandedBody.addView(scroll, LinearLayout.LayoutParams(-1, dp(190)))
+        // The whole expanded panel uses one vertical scroll viewport. Avoid a
+        // nested ScrollView here so gestures cannot fight over the same axis.
+        expandedBody.addView(entries, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         countLabel = TextView(context).apply {
             textSize = 11f
@@ -347,6 +340,7 @@ class QuickPanelOverlay(
             visibility = View.GONE
         }
         expandedContainer = expandedScroll
+        listScroll = expandedScroll
         panel.addView(expandedScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
