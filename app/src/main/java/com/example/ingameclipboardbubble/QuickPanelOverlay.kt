@@ -43,7 +43,7 @@ class QuickPanelOverlay(
     private val panelHandler = Handler(Looper.getMainLooper())
     private val autoHideRunnable = Runnable { dismiss() }
 
-    private var menuContainer: LinearLayout? = null
+    private var menuContainer: View? = null
     private var expandedContainer: View? = null
     private var filterStrip: LinearLayout? = null
     private var listContainer: LinearLayout? = null
@@ -243,14 +243,19 @@ class QuickPanelOverlay(
             if (chunk.size == 1) row.addView(View(context), LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginStart = dp(5) })
             categoryGrid.addView(row, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(3) })
         }
-        val categoryScroll = ScrollView(context).apply {
-            isVerticalScrollBarEnabled = false
-            addView(categoryGrid)
-        }
-        menu.addView(categoryScroll, LinearLayout.LayoutParams(-1, dp(176)))
+        menu.addView(categoryGrid, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         menu.addView(actionText("Mở ứng dụng chính") { openMainActivity() }, LinearLayout.LayoutParams(-1, dp(42)))
-        menuContainer = menu
-        panel.addView(menu)
+        val compactMenuScroll = ScrollView(context).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            addView(menu)
+        }
+        // Compact mode also gets one bounded scroll area. This prevents the
+        // folder grid and fixed actions from pushing the panel off short screens.
+        val compactMenuHeightDp = (context.resources.configuration.screenHeightDp - 100)
+            .coerceIn(160, 320)
+        menuContainer = compactMenuScroll
+        panel.addView(compactMenuScroll, LinearLayout.LayoutParams(-1, dp(compactMenuHeightDp)))
 
         val expandedBody = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         expandedBody.addView(TextView(context).apply {
