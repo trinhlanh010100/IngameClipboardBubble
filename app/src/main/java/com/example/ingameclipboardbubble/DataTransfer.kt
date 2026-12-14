@@ -15,7 +15,8 @@ data class IcbImportRow(
     val note: String = "",
     val favorite: Boolean = false,
     val nickname: String = "",
-    val pinned: Boolean = false
+    val pinned: Boolean = false,
+    val originalText: String = value
 )
 
 object DataTransfer {
@@ -95,13 +96,14 @@ object DataTransfer {
         var value = ""
         var nickname = ""
         var pinned = false
+        var originalText: String? = null
         val rows = mutableListOf<IcbImportRow>()
         fun flush() {
             if (value.isNotEmpty()) {
                 if (rows.size >= 50_000) throw IllegalArgumentException("TXT vượt quá giới hạn 50.000 nội dung.")
-                rows.add(IcbImportRow(value, groupPath.ifBlank { "Chưa phân nhóm" }, nickname = nickname, pinned = pinned))
+                rows.add(IcbImportRow(value, groupPath.ifBlank { "Chưa phân nhóm" }, nickname = nickname, pinned = pinned, originalText = originalText ?: value))
             }
-            value = ""; nickname = ""; pinned = false
+            value = ""; nickname = ""; pinned = false; originalText = null
         }
         lines.drop(headerIndex + 1).forEach { line ->
             when {
@@ -109,6 +111,7 @@ object DataTransfer {
                 line.startsWith("=") -> { flush(); value = unescape(line.drop(1)) }
                 line.startsWith("^") -> nickname = unescape(line.drop(1))
                 line.startsWith("!") -> pinned = line.drop(1) == "1"
+                line.startsWith("~") -> originalText = unescape(line.drop(1))
             }
         }
         flush()
@@ -144,7 +147,7 @@ object DataTransfer {
             return parts.asReversed().joinToString("/")
         }
         val rows = mutableListOf<List<String>>()
-        rows.add(listOf("Nội dung", "Thư mục", "Ghi chú", "Yêu thích", "Biệt danh", "Ghim"))
+        rows.add(listOf("Nội dung", "Thư mục", "Ghi chú", "Yêu thích", "Biệt danh", "Ghim", "Nội dung gốc"))
         entries.forEach { item ->
             rows.add(listOf(
                 item.value,
@@ -152,7 +155,8 @@ object DataTransfer {
                 item.note,
                 if (item.favorite) "Có" else "Không",
                 item.nickname,
-                if (item.pinned) "Có" else "Không"
+                if (item.pinned) "Có" else "Không",
+                item.originalText
             ))
         }
         val sheet = buildString {
