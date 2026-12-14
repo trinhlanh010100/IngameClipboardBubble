@@ -1,7 +1,7 @@
 name: Validate and package ICB 3.6.20 Migration
 
 concurrency:
-  group: icb-validation-${{ github.head_ref || github.ref }}
+  group: icb-validation-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 on:
