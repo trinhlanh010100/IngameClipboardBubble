@@ -38,7 +38,7 @@ object DataTransfer {
         fun escape(value: String) = value.replace("\\", "\\\\")
             .replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t")
         val body = entries.joinToString("\n") { item ->
-            "@${escape(path(item.groupId))}\n=${escape(item.value)}\n^${escape(item.nickname)}\n!${if (item.pinned) "1" else "0"}"
+            "@${escape(path(item.groupId))}\n=${escape(item.value)}\n^${escape(item.nickname)}\n!${if (item.pinned) "1" else "0"}\n~${escape(item.originalText)}"
         }
         return ("#ICB-TXT/3\n" + body).toByteArray(Charsets.UTF_8)
     }
