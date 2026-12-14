@@ -25,6 +25,13 @@ class StoreImportSelectionTest {
     }
 
     @Test
+    fun nullArraysAndNameObjectsWithoutTextAreRejected() {
+        assertEquals(null, Store.previewImport("""{"names":null}"""))
+        assertEquals(null, Store.previewImport("""{"names":[{"id":"empty"}]}"""))
+        assertEquals(null, Store.previewImport("""{"names":[{"value":""}]}"""))
+    }
+
+    @Test
     fun legacyNamesJsonStringRemainsImportable() {
         val preview = Store.previewImport("""{"names_json":"[\"Legacy A\",\"Legacy B\"]"}""")
         assertEquals(listOf("Legacy A", "Legacy B"), preview?.entries?.map { it.value })
