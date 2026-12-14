@@ -11,16 +11,16 @@ android {
         applicationId = "com.example.ingameclipboardbubble"
         minSdk = 26
         targetSdk = 35
-        versionCode = 27
-        versionName = "3.6.10"
+        versionCode = 38
+        versionName = "3.6.21"
     }
 
-    // Debug APKs are Preview builds so they can be installed alongside the
-    // stable app without replacing its package or touching its private data.
+    // Audit APK must install beside the existing .preview baseline.
+    // Never replace the user's installed stable or preview application.
     buildTypes {
         debug {
-            applicationIdSuffix = ".preview"
-            versionNameSuffix = "-preview"
+            applicationIdSuffix = ".migration"
+            versionNameSuffix = "-device-test"
         }
     }
 
