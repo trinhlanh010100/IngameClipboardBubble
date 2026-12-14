@@ -665,9 +665,13 @@ class BubbleService : Service() {
     private fun openManager() {
         try {
             startActivity(
-                Intent(this, MainActivity::class.java).addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                )
+                Intent(this, MainActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    )
+                    putExtra(EXTRA_OPEN_MANAGER_LIST, true)
+                }
             )
         } catch (e: Exception) {
             android.util.Log.w("ICBBubbleService", "Unable to open the manager screen.", e)
@@ -750,6 +754,7 @@ class BubbleService : Service() {
     companion object {
         const val CHANNEL_ID = "ingame_clipboard_bubble"
         const val NOTIFICATION_ID = 4102
+        const val EXTRA_OPEN_MANAGER_LIST = "open_manager_list"
         const val ACTION_CAPTURE_RESULT = "com.example.ingameclipboardbubble.CAPTURE_RESULT"
         const val ACTION_SETTINGS_CHANGED = "com.example.ingameclipboardbubble.SETTINGS_CHANGED"
         const val ACTION_SERVICE_STATE_CHANGED = "com.example.ingameclipboardbubble.SERVICE_STATE_CHANGED"
