@@ -28,18 +28,18 @@
 ## B. Previously agreed core requirements (12)
 | # | Requirement | Initial status |
 |---|---|---|
-| 1 | Quick action visibility checkboxes: independently enable/disable each action | NOT_REVIEWED |
-| 2 | Folder icon state always matches the selected folder | NOT_REVIEWED |
-| 3 | Folder navigation must not open a stale/previous folder | NOT_REVIEWED |
-| 4 | Quick pin action in Common/All list | NOT_REVIEWED |
-| 5 | Separate sequence number and character count columns | NOT_REVIEWED |
-| 6 | Backup table separates sequence, backup name, and backup status | NOT_REVIEWED |
-| 7 | Neutral/general-purpose wording; do not assume all content is game-related | NOT_REVIEWED |
+| 1 | Quick action visibility checkboxes: independently enable/disable each action | NEEDS_FIX — source has 4 toggles, but user's device test says customization is still insufficient |
+| 2 | Folder icon state always matches the selected folder | IMPLEMENTED_UNVERIFIED — live icon selection code ported; device check pending |
+| 3 | Folder navigation must not open a stale/previous folder | IMPLEMENTED_UNVERIFIED — navigation reset/back fixes ported; device check pending |
+| 4 | Quick pin action in Common/All list | IMPLEMENTED_UNVERIFIED — one-tap pin action and multi-select guard ported |
+| 5 | Separate sequence number and character count columns | IMPLEMENTED_UNVERIFIED — separate Unicode count columns ported |
+| 6 | Backup table separates sequence, backup name, and backup status | IMPLEMENTED_UNVERIFIED — three-column backup table ported |
+| 7 | Neutral/general-purpose wording; do not assume all content is game-related | IMPLEMENTED_UNVERIFIED — neutral labels and import preview wording ported |
 | 8 | Audit every layout for overlapping/overdrawn UI blocks | NEEDS_FIX |
-| 9 | JSON export/import preserves folder icons and appearance | NOT_REVIEWED |
-| 10 | Imported content preview is readable and reviewable | NOT_REVIEWED |
-| 11 | Import flow/performance optimized, with truthful result counts | NOT_REVIEWED |
-| 12 | Large lists support collapse, search, and lazy/on-demand loading | NOT_REVIEWED |
+| 9 | JSON export/import preserves folder icons and appearance | IMPLEMENTED_UNVERIFIED — folder icon/color/logo merge and preview fixes ported |
+| 10 | Imported content preview is readable and reviewable | IMPLEMENTED_UNVERIFIED — paginated preview and partial folder selection logic ported |
+| 11 | Import flow/performance optimized, with truthful result counts | IMPLEMENTED_UNVERIFIED — parser limits, background work, persistence counts and tests ported |
+| 12 | Large lists support collapse, search, and lazy/on-demand loading | IMPLEMENTED_UNVERIFIED — progressive loading/search reset fixes ported; device performance pending |
 
 ## C. Import/export and data integrity
 - TXT import must decode supported UTF encodings, preserve exact text and Unicode, and visibly import rows (not merely say success).
@@ -63,7 +63,7 @@ Initial status: NOT_REVIEWED. Audit each format separately with tests and actual
 - Minimize flicker, foreground changes, automatic hiding, and overlay dismissal.
 - Validate on Android 15 and in-game foreground conditions; CI cannot prove these behaviors.
 
-Initial status: NEEDS_FIX for single-tap report; other gesture/focus behaviors NOT_REVIEWED on device.
+Initial status: NEEDS_FIX for single-tap report. The 3.6.20 service reads ClipboardManager without launching an Activity, but Android may deny clipboard access when the game is foreground and ICB is non-focusable. This is a platform restriction, not something CI can verify or bypass safely. The app must report unavailable truthfully; device validation is mandatory. Other gesture/focus behaviors remain NOT_REVIEWED on device.
 
 ## E. Quick Panel and destination chooser
 - Compact and expanded states must both expose appropriate controls without overlap.
@@ -73,7 +73,7 @@ Initial status: NEEDS_FIX for single-tap report; other gesture/focus behaviors N
 - Ensure scroll gestures do not trigger unintended auto-hide/collapse.
 - Verify portrait layouts and small screen heights.
 
-Initial status: NEEDS_FIX based on supplied screenshots.
+Initial status: NEEDS_FIX based on supplied screenshots. Current rebuild keeps the responsive one-scroll layout and hides secondary auto-hide/duplicate settings under a collapsed “Tùy chọn khác” section. The destination label now shows the selected folder. Device confirmation remains pending.
 
 ## F. Quick actions and settings
 - Each quick action can be individually shown/hidden.
