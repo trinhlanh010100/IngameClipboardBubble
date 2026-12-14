@@ -49,6 +49,21 @@ class StoreImportSelectionTest {
     }
 
     @Test
+    fun stationaryLongPressOpensManager() {
+        assertEquals(true, BubbleGestureClassifier.shouldOpenManager(600L, false, 500))
+    }
+
+    @Test
+    fun movingBubbleNeverCountsAsStationaryLongPress() {
+        assertEquals(false, BubbleGestureClassifier.shouldOpenManager(900L, true, 500))
+    }
+
+    @Test
+    fun shortStationaryTapDoesNotOpenManager() {
+        assertEquals(false, BubbleGestureClassifier.shouldOpenManager(180L, false, 500))
+    }
+
+    @Test
     fun quickActionConfigAppendsEnabledActionsMissingFromSavedOrder() {
         val config = QuickActionConfig.parse("0,1,2,3", "2,0")
         assertEquals(setOf(0, 1, 2, 3), config.enabled)
