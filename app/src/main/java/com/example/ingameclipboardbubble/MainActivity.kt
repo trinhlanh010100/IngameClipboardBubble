@@ -1643,9 +1643,9 @@ class MainActivity : Activity() {
                     }
                     val editors = mutableListOf<Triple<EditText, EditText, String>>()
                     lines.forEachIndexed { index, line ->
-                        val match = Regex("^(.*\\S)\\s*\\(([^()]*)\\)$").matchEntire(line)
-                        val initialName = if (match != null && match.groupValues[2].isNotBlank()) match.groupValues[1] else line
-                        val initialNickname = if (match != null) match.groupValues[2].trim() else ""
+                        val parsedNickname = NicknameParser.parse(line)
+                        val initialName = parsedNickname?.name ?: line
+                        val initialNickname = parsedNickname?.nickname ?: ""
                         val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(5), 0, dp(5)) }
                         row.addView(TextView(this).apply {
                             text = "Dòng ${index + 1}: $line"
