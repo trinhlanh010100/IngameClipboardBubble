@@ -3622,21 +3622,60 @@ class MainActivity : Activity() {
                         }.show()
                 }.show()
         })
-        val exportRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        exportRow1.addView(actionButton("Xuất JSON") { launchExport("application/json", "ICB-backup.json", REQUEST_EXPORT) }, weightParams())
-        exportRow1.addView(actionButton("Xuất TXT") { launchExport("text/plain", "ICB-names.txt", REQUEST_EXPORT_TXT) }, weightParams())
-        listContainer.addView(exportRow1)
-        val exportRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        exportRow2.addView(actionButton("Xuất Excel") { launchExport("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "ICB-names.xlsx", REQUEST_EXPORT_XLSX) }, weightParams())
-        exportRow2.addView(actionButton("Nhập JSON") { launchImport(REQUEST_IMPORT) }, weightParams())
-        listContainer.addView(exportRow2)
-        val importRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        importRow.addView(actionButton("Nhập TXT") { launchImport(REQUEST_IMPORT_TXT) }, weightParams())
-        importRow.addView(actionButton("Nhập Excel") { launchImport(REQUEST_IMPORT_XLSX) }, weightParams())
-        listContainer.addView(importRow)
+        fun addTransferSection(title: String, description: String, exportLabel: String, exportAction: () -> Unit,
+                                importLabel: String, importAction: () -> Unit) {
+            val section = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(9), dp(10), dp(10))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(themeColor(0xFFF3F6FB.toInt()))
+                    cornerRadius = dp(12).toFloat()
+                    setStroke(dp(1), themeColor(0xFFDCE4EF.toInt()))
+                }
+            }
+            section.addView(TextView(this).apply {
+                text = title
+                textSize = 14f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(themeColor(0xFF182235.toInt()))
+            })
+            section.addView(TextView(this).apply {
+                text = description
+                textSize = 12f
+                setTextColor(themeColor(0xFF667085.toInt()))
+                setPadding(0, dp(3), 0, dp(8))
+            })
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            actions.addView(actionButton(exportLabel, exportAction), weightParams())
+            actions.addView(actionButton(importLabel, importAction), weightParams())
+            section.addView(actions)
+            listContainer.addView(section, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(7)
+            })
+        }
+        addTransferSection(
+            "SAO LƯU ĐẦY ĐỦ • JSON",
+            "Lưu hoặc khôi phục nội dung, thư mục và cấu trúc quản lý.",
+            "Xuất JSON", { launchExport("application/json", "ICB-backup.json", REQUEST_EXPORT) },
+            "Nhập JSON", { launchImport(REQUEST_IMPORT) }
+        )
+        addTransferSection(
+            "DANH SÁCH VĂN BẢN • TXT",
+            "Mỗi dòng là một nội dung; phù hợp sao lưu hoặc chuyển danh sách tên.",
+            "Xuất TXT", { launchExport("text/plain", "ICB-names.txt", REQUEST_EXPORT_TXT) },
+            "Nhập TXT", { launchImport(REQUEST_IMPORT_TXT) }
+        )
+        addTransferSection(
+            "BẢNG QUẢN LÝ • EXCEL",
+            "Dùng bảng tính để xem và quản lý nội dung theo cột.",
+            "Xuất Excel", { launchExport("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "ICB-names.xlsx", REQUEST_EXPORT_XLSX) },
+            "Nhập Excel", { launchImport(REQUEST_IMPORT_XLSX) }
+        )
         listContainer.addView(TextView(this).apply {
-            text = "Khi nhập, ICB sẽ kiểm tra định dạng trước. Bạn được xem trước số lượng tên và chọn gộp hoặc thay thế."
-            textSize = 13f; setPadding(0, dp(8), 0, dp(8))
+            text = "Mọi thao tác nhập đều có bước kiểm tra và xem trước. Bạn có thể chọn mục cần nhập, phát hiện trùng và xác nhận gộp hoặc thay thế trước khi dữ liệu được lưu."
+            textSize = 12f
+            setTextColor(themeColor(0xFF667085.toInt()))
+            setPadding(dp(2), dp(9), dp(2), dp(8))
         })
     }
 
