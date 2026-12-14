@@ -135,6 +135,33 @@ class DataTransferTest {
     }
 
     @Test
+    fun importsExternalXlsxUsingSharedStrings() {
+        val sharedStrings = """<?xml version="1.0" encoding="UTF-8"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="6" uniqueCount="6"><si><t>ŠﾐE•Heo 🌸</t></si><si><t>Nhóm A</t></si><si><t>Ghi chú</t></si><si><t>Có</t></si><si><t>D5</t></si><si><t>Không</t></si></sst>"""
+        val worksheet = """<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c><c r="D1" t="s"><v>3</v></c><c r="E1" t="s"><v>4</v></c><c r="F1" t="s"><v>5</v></c></row></sheetData></worksheet>"""
+        val output = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(output).use { zip ->
+            listOf(
+                "xl/sharedStrings.xml" to sharedStrings,
+                "xl/worksheets/sheet1.xml" to worksheet
+            ).forEach { (name, xml) ->
+                zip.putNextEntry(java.util.zip.ZipEntry(name))
+                zip.write(xml.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+        }
+
+        val imported = DataTransfer.importXlsx(output.toByteArray())
+
+        assertEquals(1, imported.size)
+        assertEquals("ŠﾐE•Heo 🌸", imported.single().value)
+        assertEquals("Nhóm A", imported.single().groupName)
+        assertEquals("Ghi chú", imported.single().note)
+        assertEquals(true, imported.single().favorite)
+        assertEquals("D5", imported.single().nickname)
+        assertEquals(false, imported.single().pinned)
+    }
+
+    @Test
     fun xlsxImportRejectsEmptyOrNonWorkbookZip() {
         val output = java.io.ByteArrayOutputStream()
         java.util.zip.ZipOutputStream(output).use { zip ->
