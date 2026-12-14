@@ -15,12 +15,27 @@ android {
         versionName = "3.6.20"
     }
 
+    val migrationStorePath = System.getenv("ICB_KEYSTORE_PATH")
+    signingConfigs {
+        create("migration") {
+            if (!migrationStorePath.isNullOrBlank()) {
+                storeFile = file(migrationStorePath)
+                storePassword = System.getenv("ICB_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ICB_KEY_ALIAS")
+                keyPassword = System.getenv("ICB_KEY_PASSWORD")
+            }
+        }
+    }
+
     // The migration APK uses a distinct package so the tested legacy app and
     // its private data remain untouched while JSON backup data is imported.
     buildTypes {
         debug {
             applicationIdSuffix = ".migration"
             versionNameSuffix = "-migration"
+            signingConfig = if (migrationStorePath.isNullOrBlank())
+                signingConfigs.getByName("debug")
+            else signingConfigs.getByName("migration")
         }
     }
 
