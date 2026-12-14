@@ -109,6 +109,13 @@ class MainActivity : Activity() {
     private val density by lazy { resources.displayMetrics.density }
     private fun dp(value: Int) = (value * density).toInt()
 
+    // Keep import-preview lists usable on short/landscape screens without
+    // allowing the preview dialog's content to exceed the available height.
+    private fun importPreviewViewportHeight(maxDp: Int = 300): Int {
+        val available = resources.configuration.screenHeightDp - 300
+        return dp(available.coerceIn(72, maxDp))
+    }
+
     private fun isDarkTheme(): Boolean {
         val prefs = getSharedPreferences(BubbleService.VISUAL_PREFS, MODE_PRIVATE)
         return when (prefs.getString(BubbleService.KEY_APP_THEME, BubbleService.THEME_LIGHT)) {
@@ -3842,7 +3849,7 @@ class MainActivity : Activity() {
         box.addView(ScrollView(this).apply {
             isFillViewport = false
             addView(list)
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(300)))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, importPreviewViewportHeight(300)))
         val pageControls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -4158,7 +4165,7 @@ class MainActivity : Activity() {
             renderPage()
         })
         box.addView(ScrollView(this).apply { addView(rows) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(330)))
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, importPreviewViewportHeight(300)))
         box.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
