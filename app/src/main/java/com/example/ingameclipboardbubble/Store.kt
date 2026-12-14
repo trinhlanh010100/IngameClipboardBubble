@@ -1022,7 +1022,14 @@ object Store {
                         else {
                             val safeId = if (groupIds.add(sourceGroup.id)) sourceGroup.id else UUID.randomUUID().toString()
                             groupIds.add(safeId)
-                            val created = sourceGroup.copy(id = safeId, parentId = mappedParent)
+                            val safeLogoUri = sourceGroup.logoUri.takeIf { rawUri ->
+                                if (rawUri.isBlank()) false else try {
+                                    context.contentResolver.openInputStream(android.net.Uri.parse(rawUri))?.use { }
+                                        ?: return@takeIf false
+                                    true
+                                } catch (_: Exception) { false }
+                            } ?: ""
+                            val created = sourceGroup.copy(id = safeId, parentId = mappedParent, logoUri = safeLogoUri)
                             current.groups.add(created)
                             groupsById[safeId] = created
                             groupsByParentAndName[groupKey(mappedParent, created.name)] = created
@@ -1037,7 +1044,14 @@ object Store {
                     val existing = groupsByParentAndName[groupKey(null, sourceGroup.name)]
                     val safeId = existing?.id ?: if (groupIds.add(sourceGroup.id)) sourceGroup.id else UUID.randomUUID().toString()
                     if (existing == null) {
-                        val created = sourceGroup.copy(id = safeId, parentId = null)
+                        val safeLogoUri = sourceGroup.logoUri.takeIf { rawUri ->
+                            if (rawUri.isBlank()) false else try {
+                                context.contentResolver.openInputStream(android.net.Uri.parse(rawUri))?.use { }
+                                    ?: return@takeIf false
+                                true
+                            } catch (_: Exception) { false }
+                        } ?: ""
+                        val created = sourceGroup.copy(id = safeId, parentId = null, logoUri = safeLogoUri)
                         current.groups.add(created)
                         groupsById[safeId] = created
                         groupsByParentAndName[groupKey(null, created.name)] = created
