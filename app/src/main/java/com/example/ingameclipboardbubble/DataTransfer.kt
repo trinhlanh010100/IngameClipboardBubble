@@ -264,7 +264,8 @@ object DataTransfer {
                                 row[2] ?: "",
                                 (row[3] ?: "").equals("Có", true) || (row[3] ?: "") == "1",
                                 row[4] ?: "",
-                                (row[5] ?: "").equals("Có", true) || (row[5] ?: "") == "1"
+                                (row[5] ?: "").equals("Có", true) || (row[5] ?: "") == "1",
+                                row[6] ?: name
                                 ))
                             }
                         }
