@@ -1405,7 +1405,7 @@ class MainActivity : Activity() {
             Pair("05 • Chọn nhiều nội dung", "Bấm Chọn nhiều hoặc nhấn giữ một mục để bật chế độ chọn; mục nhấn giữ sẽ tự được tích. Dùng tìm kiếm và bộ lọc trước khi Chọn tất cả để chỉ chọn nhóm kết quả cần thao tác. Thanh Thao tác nằm ngoài vùng cuộn, chỉ xuất hiện khi có mục được chọn và dùng chung ở danh sách chính lẫn bên trong thư mục. Chọn Bỏ chọn để thoát; các thao tác hàng loạt nằm trong nút Thao tác."),
             Pair("06 • Tìm kiếm và sắp xếp", "Gõ một phần tên, biệt danh hoặc ghi chú vào ô tìm kiếm; khi mở thư mục, ô tìm kiếm chỉ lọc nội dung trong thư mục đó. Bộ chọn thư mục luôn nằm riêng; có thể ghim/bỏ ghim hoặc thêm/bỏ yêu thích ngay trên từng dòng nội dung. Các nút Chọn nhiều, Lọc yêu thích, Sắp xếp và Lọc ghim có thể bật/tắt và đổi thứ tự trong Tùy chỉnh thao tác nhanh. Khi đang lọc ghim/yêu thích, nút Bỏ lọc xuất hiện để xóa nhanh hai bộ lọc trạng thái. Không còn hàng Tất cả/Ghim/Yêu thích cố định trùng với nút thao tác nhanh. Danh sách chính có A–Z, mới thêm trước và cũ thêm trước; trong thư mục có Ghim trước + mới thêm. STT và số ký tự Unicode được trình bày riêng ở danh sách nội dung, thư mục và lịch sử. Danh sách lớn tải theo từng đợt; dùng Tải thêm để xem tiếp thay vì dựng hàng nghìn dòng cùng lúc. Giữ tay vào một dòng ở danh sách chính rồi thả lên dòng khác để đổi thứ tự thủ công. Hãy lọc trước khi chọn hàng loạt."),
             Pair("07 • Lịch sử, thùng rác, hoàn tác", "Lịch sử có thể tìm kiếm cả nội dung, loại hoạt động và chi tiết lỗi; STT được tách riêng để đối chiếu. Thùng rác cũng có STT và số ký tự riêng; chọn nhiều bản ghi, sao chép nội dung, mở nội dung trong danh sách hoặc khôi phục nếu mục đang ở thùng rác. Các hoạt động thất bại hiển thị nguyên nhân khi hệ thống ghi nhận được. Xóa nhật ký không xóa danh sách chính. Thùng rác có Chọn tất cả, Bỏ chọn, khôi phục và xóa vĩnh viễn. Hoàn tác/Làm lại nằm trong menu ☰ và hỗ trợ nhiều bước."),
-            Pair("08 • Nhập và xuất TXT, Excel, JSON", "Vào ☰ > Nhập / Xuất dữ liệu. TXT phù hợp danh sách văn bản theo từng dòng hoặc tệp TXT có cấu trúc do ICB xuất; Excel phù hợp bảng dữ liệu; JSON dùng để sao lưu và khôi phục đầy đủ cấu trúc ứng dụng. Khi nhập TXT/Excel, bạn có thể tìm kiếm, xem trước theo từng trang, chọn từng mục hoặc chọn tất cả kết quả, kiểm tra mục trùng rồi Gộp hoặc Thay thế. ICB hỗ trợ TXT UTF-8 và các dạng UTF-16 phổ biến. Tệp được đọc/phân tích nền để giao diện không bị khóa, có thông báo tiến trình, giới hạn tệp 25 MB và giới hạn số dòng/nội dung để bảo vệ bộ nhớ. Nếu không có nội dung hợp lệ hoặc không lưu được, ứng dụng thông báo rõ và không báo thành công giả. Sau khi nhập, danh sách chung được mở để bạn nhìn thấy nội dung mới; dữ liệu trùng được báo số lượng và không tạo bản sao."),
+            Pair("08 • Nhập và xuất TXT, Excel, JSON", "Vào ☰ > Nhập / Xuất dữ liệu. TXT phù hợp danh sách văn bản theo từng dòng hoặc tệp TXT có cấu trúc do ICB xuất; Excel phù hợp bảng dữ liệu; JSON dùng để sao lưu và khôi phục đầy đủ cấu trúc ứng dụng. Khi nhập TXT/Excel, bạn có thể tìm kiếm, xem trước theo từng trang, chọn từng mục hoặc chọn tất cả kết quả, kiểm tra mục trùng rồi Gộp hoặc Thay thế. Với JSON, chọn thư mục sẽ chọn cả thư mục con; bạn vẫn có thể bỏ chọn riêng từng nội dung trong thư mục đó. ICB hỗ trợ TXT UTF-8 và các dạng UTF-16 phổ biến. Tệp được đọc/phân tích nền để giao diện không bị khóa, có thông báo tiến trình, giới hạn tệp 25 MB và giới hạn số dòng/nội dung để bảo vệ bộ nhớ. Nếu không có nội dung hợp lệ hoặc không lưu được, ứng dụng thông báo rõ và không báo thành công giả. Sau khi nhập, danh sách chung được mở để bạn nhìn thấy nội dung mới; dữ liệu trùng được báo số lượng và không tạo bản sao."),
             Pair("09 • Sao lưu và khôi phục", "ICB tự tạo điểm sao lưu trước thay đổi dữ liệu quan trọng và giữ tối đa 10 điểm gần nhất. Danh sách bản sao tách riêng STT, tên bản sao và trạng thái đã lưu để dễ đối chiếu. Bạn cũng có thể xuất JSON thủ công. Khi khôi phục, hãy đọc kỹ cảnh báo vì dữ liệu hiện tại sẽ được thay bằng bản sao đã chọn; trạng thái hiện tại được sao lưu trước khi khôi phục."),
             Pair("10 • Cài đặt bóng và xử lý lỗi", "Trong Cài đặt, điều chỉnh kích thước, độ trong suốt, khóa vị trí và nơi lưu nội dung mới. Nếu không thấy bóng, kiểm tra quyền Hiển thị trên ứng dụng khác và bật dịch vụ. Nếu nội dung không xuất hiện, kiểm tra bộ chọn thư mục, bộ lọc ghim/yêu thích, ô tìm kiếm và lịch sử hoạt động để xem cả chi tiết lỗi. Android 10 trở lên có thể hạn chế đọc clipboard; ICB không thể đọc toàn bộ lịch sử clipboard của bàn phím."),
             Pair("11 • Bảo toàn nội dung", "ICB giữ nguyên văn bản được sao chép, gồm chữ hoa/thường, Unicode, ký hiệu, số, URL và khoảng trắng ở đầu/cuối. Không tự ý chuẩn hóa hoặc sửa nội dung. Khi cập nhật APK, không gỡ ứng dụng và không xóa dữ liệu."),
@@ -4076,6 +4076,18 @@ class MainActivity : Activity() {
             return if (group != null) group.id in selectedGroups else entry?.let { it.id in selectedEntries } ?: false
         }
 
+        fun updateGroupSelection(groupId: String, checked: Boolean) {
+            val subtree = Store.groupSubtreeIds(preview.groups, groupId)
+            val subtreeEntries = subtree.flatMap { entriesByGroup[it].orEmpty() }.map { it.id }
+            if (checked) {
+                selectedGroups.addAll(subtree)
+                selectedEntries.addAll(subtreeEntries)
+            } else {
+                selectedGroups.removeAll(subtree)
+                selectedEntries.removeAll(subtreeEntries.toSet())
+            }
+        }
+
         fun renderPage() {
             val filtered = filteredIndexes()
             val pageCount = maxOf(1, (filtered.size + pageSize - 1) / pageSize)
@@ -4102,16 +4114,9 @@ class MainActivity : Activity() {
                     setOnCheckedChangeListener { _, checked ->
                         if (!syncing) {
                             if (group != null) {
-                                if (checked) {
-                                    selectedGroups.add(group.id)
-                                    entriesByGroup[group.id].orEmpty().forEach { selectedEntries.add(it.id) }
-                                } else {
-                                    selectedGroups.remove(group.id)
-                                    entriesByGroup[group.id].orEmpty().forEach { selectedEntries.remove(it.id) }
-                                }
+                                updateGroupSelection(group.id, checked)
                             } else if (entry != null) {
                                 if (checked) selectedEntries.add(entry.id) else selectedEntries.remove(entry.id)
-                                if (!checked) entry.groupId.takeIf { it != Store.UNCATEGORIZED_ID }?.let { selectedGroups.remove(it) }
                             }
                             syncing = true
                             allCheck.isChecked = filtered.isNotEmpty() && filtered.all { rowSelected(it) }
@@ -4138,13 +4143,7 @@ class MainActivity : Activity() {
                 filteredIndexes().forEach { index ->
                     val (group, entry) = previewRows[index]
                     if (group != null) {
-                        if (checked) {
-                            selectedGroups.add(group.id)
-                            entriesByGroup[group.id].orEmpty().forEach { selectedEntries.add(it.id) }
-                        } else {
-                            selectedGroups.remove(group.id)
-                            entriesByGroup[group.id].orEmpty().forEach { selectedEntries.remove(it.id) }
-                        }
+                        updateGroupSelection(group.id, checked)
                     } else if (entry != null) {
                         if (checked) selectedEntries.add(entry.id) else selectedEntries.remove(entry.id)
                     }
@@ -4191,7 +4190,9 @@ class MainActivity : Activity() {
         selectedGroups: Set<String>,
         selectedEntries: Set<String>
     ) {
-        val selected = preview.groups.filter { it.id in selectedGroups }
+        // Ask for a destination once per selected root folder; descendants inherit
+        // the root mapping while keeping their relative folder structure.
+        val selected = preview.groups.filter { it.id in selectedGroups && it.parentId !in selectedGroups }
             .sortedBy { StorePath.groupPath(it, preview.groups).count { ch -> ch == '/' } }
         val mappings = mutableMapOf<String, String?>()
         val renamed = mutableMapOf<String, String>()
