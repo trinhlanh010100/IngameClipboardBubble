@@ -252,8 +252,11 @@ class QuickPanelOverlay(
         }
         // Compact mode also gets one bounded scroll area. This prevents the
         // folder grid and fixed actions from pushing the panel off short screens.
-        val compactMenuHeightDp = (context.resources.configuration.screenHeightDp - 100)
-            .coerceIn(160, 320)
+        // Account for the fixed header and panel padding before sizing the
+        // compact viewport. A 160dp minimum made the complete panel taller
+        // than short landscape screens even though the menu itself could scroll.
+        val compactMenuHeightDp = (context.resources.configuration.screenHeightDp - 88)
+            .coerceIn(80, 320)
         menuContainer = compactMenuScroll
         panel.addView(compactMenuScroll, LinearLayout.LayoutParams(-1, dp(compactMenuHeightDp)))
 
@@ -565,7 +568,7 @@ class QuickPanelOverlay(
             if (value) {
                 // Reserve room for the fixed header and screen insets; the
                 // expanded body itself is scrollable and never exceeds this.
-                lp.height = (screenHeight - dp(32)).coerceAtLeast(dp(260))
+                lp.height = (screenHeight - dp(32)).coerceAtLeast(dp(120))
                     .coerceAtMost(dp(620))
             } else {
                 lp.height = WindowManager.LayoutParams.WRAP_CONTENT
