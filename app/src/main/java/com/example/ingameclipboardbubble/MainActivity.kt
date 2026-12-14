@@ -319,8 +319,9 @@ class MainActivity : Activity() {
                 addAction(BubbleService.ACTION_CAPTURE_RESULT)
                 addAction(BubbleService.ACTION_SERVICE_STATE_CHANGED)
             }
-            if (Build.VERSION.SDK_INT >= 33) registerReceiver(captureResultReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-            else @Suppress("DEPRECATION") registerReceiver(captureResultReceiver, filter)
+            ContextCompat.registerReceiver(
+                this, captureResultReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED
+            )
             captureReceiverRegistered = true
         }
     }
