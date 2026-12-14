@@ -1020,8 +1020,30 @@ object Store {
                         if (sourceParent != null && sourceParent !in groupIdMap) continue
                         val mappedParent = sourceParent?.let { groupIdMap[it] }
                         val existing = groupsByParentAndName[groupKey(mappedParent, sourceGroup.name)]
-                        if (existing != null) groupIdMap[sourceGroup.id] = existing.id
-                        else {
+                        if (existing != null) {
+                            groupIdMap[sourceGroup.id] = existing.id
+                            if (!existing.isDefault) {
+                                val accessibleLogo = sourceGroup.logoUri.takeIf { rawUri ->
+                                    if (rawUri.isBlank()) false else try {
+                                        context.contentResolver.openInputStream(android.net.Uri.parse(rawUri))?.use { }
+                                            ?: return@takeIf false
+                                        true
+                                    } catch (_: Exception) { false }
+                                } ?: existing.logoUri
+                                val updated = existing.copy(
+                                    icon = sourceGroup.icon.ifBlank { existing.icon },
+                                    color = sourceGroup.color.ifBlank { existing.color },
+                                    logoUri = accessibleLogo
+                                )
+                                if (updated != existing) {
+                                    val existingIndex = current.groups.indexOfFirst { it.id == existing.id }
+                                    if (existingIndex >= 0) current.groups[existingIndex] = updated
+                                    groupsById[updated.id] = updated
+                                    groupsByParentAndName[groupKey(updated.parentId, updated.name)] = updated
+                                    changed = true
+                                }
+                            }
+                        } else {
                             val safeId = if (groupIds.add(sourceGroup.id)) sourceGroup.id else UUID.randomUUID().toString()
                             groupIds.add(safeId)
                             val safeLogoUri = sourceGroup.logoUri.takeIf { rawUri ->
