@@ -4128,7 +4128,7 @@ class MainActivity : Activity() {
                             syncing = true
                             allCheck.isChecked = filtered.isNotEmpty() && filtered.all { rowSelected(it) }
                             syncing = false
-                            summary.text = "Tệp có ${preview.groups.size} thư mục và ${preview.entries.size} nội dung • Trùng hiện có: $duplicateCount • Đã chọn ${selectedGroups.size} thư mục, ${selectedEntries.size} nội dung."
+                            summary.text = "Tệp có ${preview.groups.size} thư mục, ${preview.entries.size} nội dung, ${preview.recent.size} lịch sử và ${preview.trash.size} mục thùng rác • Trùng nội dung: $duplicateCount • Đã chọn ${selectedGroups.size} thư mục, ${selectedEntries.size} nội dung."
                         }
                     }
                 }
