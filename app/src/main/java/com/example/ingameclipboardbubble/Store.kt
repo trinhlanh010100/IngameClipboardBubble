@@ -62,6 +62,10 @@ object Store {
     const val UNCATEGORIZED_ID = "uncategorized"
     private const val UNCATEGORIZED = UNCATEGORIZED_ID
 
+    internal fun gameNameDuplicateIndex(
+        entries: List<IcbName>, exactValue: String, allowDuplicate: Boolean
+    ): Int = if (allowDuplicate) -1 else entries.indexOfFirst { it.value == exactValue }
+
     internal fun groupSubtreeIds(groups: List<IcbGroup>, rootId: String): Set<String> {
         val childrenByParent = groups.groupBy { it.parentId }
         val result = linkedSetOf<String>()
@@ -711,8 +715,7 @@ object Store {
         val safeGroupId = state.groups.firstOrNull { it.id == targetGroupId }?.id ?: UNCATEGORIZED
         // Duplicate detection must use the exact stored text. Trimming here would
         // silently collapse distinct clipboard strings that differ by whitespace.
-        val existingIndex = if (allowDuplicate) -1 else
-            state.names.indexOfFirst { it.value == cleanName }
+        val existingIndex = gameNameDuplicateIndex(state.names, cleanName, allowDuplicate)
         if (existingIndex >= 0) {
             val existing = state.names[existingIndex]
             if (existing.groupId == safeGroupId && (existing.nickname.isNotBlank() || cleanNickname.isBlank())) {
