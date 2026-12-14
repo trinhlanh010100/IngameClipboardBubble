@@ -1,7 +1,7 @@
 package com.example.ingameclipboardbubble
 
-import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.StringReader
@@ -15,7 +15,8 @@ data class IcbImportRow(
     val note: String = "",
     val favorite: Boolean = false,
     val nickname: String = "",
-    val pinned: Boolean = false
+    val pinned: Boolean = false,
+    val originalText: String = value
 )
 
 object DataTransfer {
@@ -37,17 +38,48 @@ object DataTransfer {
         fun escape(value: String) = value.replace("\\", "\\\\")
             .replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t")
         val body = entries.joinToString("\n") { item ->
-            "@${escape(path(item.groupId))}\n=${escape(item.value)}\n^${escape(item.nickname)}\n!${if (item.pinned) "1" else "0"}"
+            "@${escape(path(item.groupId))}\n=${escape(item.value)}\n^${escape(item.nickname)}\n!${if (item.pinned) "1" else "0"}\n~${escape(item.originalText)}"
         }
         return ("#ICB-TXT/3\n" + body).toByteArray(Charsets.UTF_8)
     }
 
-    fun importTxt(bytes: ByteArray): List<IcbImportRow> {
-        val text = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
-        if (!text.startsWith("#ICB-TXT/2") && !text.startsWith("#ICB-TXT/3")) {
-            return text.split("\n").map { it.removeSuffix("\r") }
-                .filter { it.isNotEmpty() }.map { IcbImportRow(it) }
+    private fun decodeText(bytes: ByteArray): String {
+        if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) {
+            return bytes.copyOfRange(3, bytes.size).toString(Charsets.UTF_8)
         }
+        if (bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) {
+            return bytes.copyOfRange(2, bytes.size).toString(Charsets.UTF_16LE)
+        }
+        if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
+            return bytes.copyOfRange(2, bytes.size).toString(Charsets.UTF_16BE)
+        }
+        // Some Windows text editors save UTF-16 without a BOM.
+        if (bytes.size >= 4 && bytes[1] == 0.toByte() && bytes[3] == 0.toByte()) {
+            return bytes.toString(Charsets.UTF_16LE)
+        }
+        if (bytes.size >= 4 && bytes[0] == 0.toByte() && bytes[2] == 0.toByte()) {
+            return bytes.toString(Charsets.UTF_16BE)
+        }
+        return bytes.toString(Charsets.UTF_8)
+    }
+
+    fun importTxt(bytes: ByteArray): List<IcbImportRow> {
+        if (bytes.isEmpty()) return emptyList()
+        val text = decodeText(bytes).removePrefix("\uFEFF")
+            .replace("\r\n", "\n").replace('\r', '\n')
+        val lines = text.split('\n')
+        val headerIndex = lines.indexOfFirst { it.isNotBlank() }
+        val header = lines.getOrNull(headerIndex)?.trim().orEmpty()
+        val structured = header == "#ICB-TXT/2" || header == "#ICB-TXT/3"
+        if (!structured) {
+            if (header.startsWith("#ICB-TXT/")) {
+                throw IllegalArgumentException("Phiên bản TXT này chưa được hỗ trợ.")
+            }
+            val plainRows = lines.filter { it.isNotEmpty() }
+            if (plainRows.size > 50_000) throw IllegalArgumentException("TXT vượt quá giới hạn 50.000 dòng.")
+            return plainRows.map { IcbImportRow(it) }
+        }
+
         fun unescape(value: String): String {
             val out = StringBuilder()
             var i = 0
@@ -64,17 +96,22 @@ object DataTransfer {
         var value = ""
         var nickname = ""
         var pinned = false
+        var originalText: String? = null
         val rows = mutableListOf<IcbImportRow>()
         fun flush() {
-            if (value.isNotEmpty()) rows.add(IcbImportRow(value, groupPath.ifBlank { "Chưa phân nhóm" }, nickname = nickname, pinned = pinned))
-            value = ""; nickname = ""; pinned = false
+            if (value.isNotEmpty()) {
+                if (rows.size >= 50_000) throw IllegalArgumentException("TXT vượt quá giới hạn 50.000 nội dung.")
+                rows.add(IcbImportRow(value, groupPath.ifBlank { "Chưa phân nhóm" }, nickname = nickname, pinned = pinned, originalText = originalText ?: value))
+            }
+            value = ""; nickname = ""; pinned = false; originalText = null
         }
-        text.lineSequence().drop(1).forEach { line ->
+        lines.drop(headerIndex + 1).forEach { line ->
             when {
                 line.startsWith("@") -> { flush(); groupPath = unescape(line.drop(1)) }
                 line.startsWith("=") -> { flush(); value = unescape(line.drop(1)) }
                 line.startsWith("^") -> nickname = unescape(line.drop(1))
                 line.startsWith("!") -> pinned = line.drop(1) == "1"
+                line.startsWith("~") -> originalText = unescape(line.drop(1))
             }
         }
         flush()
@@ -110,7 +147,7 @@ object DataTransfer {
             return parts.asReversed().joinToString("/")
         }
         val rows = mutableListOf<List<String>>()
-        rows.add(listOf("Tên ingame", "Thư mục", "Ghi chú", "Yêu thích", "Biệt danh", "Ghim"))
+        rows.add(listOf("Nội dung", "Thư mục", "Ghi chú", "Yêu thích", "Biệt danh", "Ghim", "Nội dung gốc"))
         entries.forEach { item ->
             rows.add(listOf(
                 item.value,
@@ -118,7 +155,8 @@ object DataTransfer {
                 item.note,
                 if (item.favorite) "Có" else "Không",
                 item.nickname,
-                if (item.pinned) "Có" else "Không"
+                if (item.pinned) "Có" else "Không",
+                item.originalText
             ))
         }
         val sheet = buildString {
@@ -155,10 +193,29 @@ object DataTransfer {
 
     fun importXlsx(bytes: ByteArray): List<IcbImportRow> {
         val files = linkedMapOf<String, ByteArray>()
+        var totalExpandedBytes = 0
+        var zipEntryCount = 0
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                if (!entry.isDirectory) files[entry.name] = zip.readBytes()
+                zipEntryCount++
+                if (zipEntryCount > 2000) throw IllegalArgumentException("Tệp Excel có quá nhiều thành phần.")
+                val requiredXml = entry.name == "xl/sharedStrings.xml" ||
+                    (entry.name.startsWith("xl/worksheets/") && entry.name.endsWith(".xml"))
+                val output = if (!entry.isDirectory && requiredXml) ByteArrayOutputStream() else null
+                val buffer = ByteArray(8192)
+                var entryBytes = 0
+                while (true) {
+                    val count = zip.read(buffer)
+                    if (count < 0) break
+                    entryBytes += count
+                    totalExpandedBytes += count
+                    if ((requiredXml && entryBytes > 20 * 1024 * 1024) || totalExpandedBytes > 50 * 1024 * 1024) {
+                        throw IllegalArgumentException("Nội dung Excel sau giải nén vượt quá giới hạn an toàn.")
+                    }
+                    output?.write(buffer, 0, count)
+                }
+                if (output != null) files[entry.name] = output.toByteArray()
                 zip.closeEntry()
             }
         }
@@ -167,7 +224,7 @@ object DataTransfer {
                 .values.firstOrNull()
             ?: throw IllegalArgumentException("Không tìm thấy trang tính trong tệp Excel.")
         val shared = files["xl/sharedStrings.xml"]?.let { parseSharedStrings(it.toString(Charsets.UTF_8)) } ?: emptyList()
-        val parser = Xml.newPullParser()
+        val parser = XmlPullParserFactory.newInstance().newPullParser()
         parser.setInput(StringReader(sheetBytes.toString(Charsets.UTF_8)))
         val rows = mutableListOf<IcbImportRow>()
         var row = mutableMapOf<Int, String>()
@@ -199,14 +256,18 @@ object DataTransfer {
                     "row" -> {
                         if (row.isNotEmpty()) {
                             val name = row[0] ?: ""
-                            if (!name.equals("Tên ingame", true) && !name.equals("Nội dung", true) && name.isNotEmpty()) rows.add(IcbImportRow(
+                            if (!name.equals("Tên ingame", true) && !name.equals("Nội dung", true) && !name.equals("Content", true) && name.isNotEmpty()) {
+                                if (rows.size >= 50_000) throw IllegalArgumentException("Excel vượt quá giới hạn 50.000 nội dung.")
+                                rows.add(IcbImportRow(
                                 name,
                                 row[1]?.ifEmpty { "Chưa phân nhóm" } ?: "Chưa phân nhóm",
                                 row[2] ?: "",
                                 (row[3] ?: "").equals("Có", true) || (row[3] ?: "") == "1",
                                 row[4] ?: "",
-                                (row[5] ?: "").equals("Có", true) || (row[5] ?: "") == "1"
-                            ))
+                                (row[5] ?: "").equals("Có", true) || (row[5] ?: "") == "1",
+                                row[6] ?: name
+                                ))
+                            }
                         }
                     }
                 }
@@ -218,7 +279,7 @@ object DataTransfer {
     }
 
     private fun parseSharedStrings(xmlText: String): List<String> {
-        val parser = Xml.newPullParser()
+        val parser = XmlPullParserFactory.newInstance().newPullParser()
         parser.setInput(StringReader(xmlText))
         val values = mutableListOf<String>()
         var inItem = false

@@ -37,21 +37,25 @@ class QuickPanelOverlay(
     private var root: LinearLayout? = null
     private var params: WindowManager.LayoutParams? = null
     private var expanded = false
+    private var visibleLimit = 50
     private var filter = FILTER_NONE
     private var selectedGroupId: String? = null
     private val panelHandler = Handler(Looper.getMainLooper())
     private val autoHideRunnable = Runnable { dismiss() }
 
-    private var menuContainer: LinearLayout? = null
-    private var expandedContainer: LinearLayout? = null
+    private var menuContainer: View? = null
+    private var expandedContainer: View? = null
     private var filterStrip: LinearLayout? = null
     private var listContainer: LinearLayout? = null
     private var listScroll: ScrollView? = null
     private var countLabel: TextView? = null
     private var expandButton: TextView? = null
     private var duplicateButton: TextView? = null
+    private var advancedOptionsButton: TextView? = null
     private var nicknameMenuButton: TextView? = null
     private var nicknameExpandedButton: TextView? = null
+    private var destinationChooser: LinearLayout? = null
+    private val destinationButtons = mutableListOf<TextView>()
     private var autoHideButton: TextView? = null
     private var autoHideTimeButton: TextView? = null
     private val filterButtons = mutableListOf<Triple<TextView, String, String?>>()
@@ -88,6 +92,8 @@ class QuickPanelOverlay(
         listContainer = null
         listScroll = null
         countLabel = null
+        destinationChooser = null
+        destinationButtons.clear()
         filterButtons.clear()
         onDismiss()
     }
@@ -176,8 +182,11 @@ class QuickPanelOverlay(
                 MotionEvent.ACTION_MOVE -> {
                     lp.x = (dragStartX + event.rawX - dragRawX).toInt()
                         .coerceIn(0, (context.resources.displayMetrics.widthPixels - lp.width).coerceAtLeast(0))
+                    val measuredPanelHeight = root?.height?.takeIf { it > 0 }
+                        ?: lp.height.takeIf { it > 0 }
+                        ?: dp(420)
                     lp.y = (dragStartY + event.rawY - dragRawY).toInt()
-                        .coerceIn(0, (context.resources.displayMetrics.heightPixels - lp.height).coerceAtLeast(0))
+                        .coerceIn(0, (context.resources.displayMetrics.heightPixels - measuredPanelHeight).coerceAtLeast(0))
                     try { root?.let { windowManager.updateViewLayout(it, lp) } } catch (_: Exception) {}
                     true
                 }
@@ -203,8 +212,10 @@ class QuickPanelOverlay(
             setPadding(0, 0, 0, dp(8))
         })
         val destinationButton = actionText("Nơi lưu thu thập: " + Store.getDefaultCaptureGroupName(context)) {
-            openCaptureDestinationChooser()
+            setExpanded(true)
+            showDestinationChooser()
         }
+        destinationButtons += destinationButton
         menu.addView(destinationButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
         nicknameMenuButton = actionText("") { toggleNicknameRecognition() }
         menu.addView(nicknameMenuButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
@@ -233,14 +244,22 @@ class QuickPanelOverlay(
             if (chunk.size == 1) row.addView(View(context), LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginStart = dp(5) })
             categoryGrid.addView(row, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(3) })
         }
-        val categoryScroll = ScrollView(context).apply {
-            isVerticalScrollBarEnabled = false
-            addView(categoryGrid)
-        }
-        menu.addView(categoryScroll, LinearLayout.LayoutParams(-1, dp(176)))
+        menu.addView(categoryGrid, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         menu.addView(actionText("Mở ứng dụng chính") { openMainActivity() }, LinearLayout.LayoutParams(-1, dp(42)))
-        menuContainer = menu
-        panel.addView(menu)
+        val compactMenuScroll = ScrollView(context).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            addView(menu)
+        }
+        // Compact mode also gets one bounded scroll area. This prevents the
+        // folder grid and fixed actions from pushing the panel off short screens.
+        // Account for the fixed header and panel padding before sizing the
+        // compact viewport. A 160dp minimum made the complete panel taller
+        // than short landscape screens even though the menu itself could scroll.
+        val compactMenuHeightDp = (context.resources.configuration.screenHeightDp - 88)
+            .coerceIn(80, 320)
+        menuContainer = compactMenuScroll
+        panel.addView(compactMenuScroll, LinearLayout.LayoutParams(-1, dp(compactMenuHeightDp)))
 
         val expandedBody = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         expandedBody.addView(TextView(context).apply {
@@ -253,9 +272,21 @@ class QuickPanelOverlay(
             LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
         nicknameExpandedButton = actionText("") { toggleNicknameRecognition() }
         expandedBody.addView(nicknameExpandedButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
-        expandedBody.addView(actionText("Chọn nơi lưu thu thập") {
-            openCaptureDestinationChooser()
-        }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
+        val expandedDestinationButton = actionText("Nơi lưu: " + Store.getDefaultCaptureGroupName(context)) {
+            val chooser = destinationChooser
+            if (chooser?.visibility == View.VISIBLE) chooser.visibility = View.GONE
+            else showDestinationChooser()
+        }
+        destinationButtons += expandedDestinationButton
+        expandedBody.addView(expandedDestinationButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
+        destinationChooser = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(7), dp(7), dp(7), dp(7))
+            background = rounded(secondarySurface, dp(12))
+            visibility = View.GONE
+        }
+        expandedBody.addView(destinationChooser, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { bottomMargin = dp(7) })
 
         val filterScroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
         val filters = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
@@ -264,18 +295,11 @@ class QuickPanelOverlay(
         expandedBody.addView(filterScroll)
         buildFilterButtons()
 
-        val scroll = ScrollView(context).apply {
-            isVerticalScrollBarEnabled = true
-            setOnTouchListener { _, event ->
-                if (event.action == MotionEvent.ACTION_DOWN) noteInteraction()
-                false
-            }
-        }
         val entries = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         listContainer = entries
-        listScroll = scroll
-        scroll.addView(entries)
-        expandedBody.addView(scroll, LinearLayout.LayoutParams(-1, dp(190)))
+        // The whole expanded panel uses one vertical scroll viewport. Avoid a
+        // nested ScrollView here so gestures cannot fight over the same axis.
+        expandedBody.addView(entries, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         countLabel = TextView(context).apply {
             textSize = 11f
@@ -303,22 +327,57 @@ class QuickPanelOverlay(
             actionFeedback(if (next == 0) "Quick Panel sẽ không tự ẩn." else "Đã đổi thời gian tự ẩn thành ${next} giây.")
             noteInteraction()
         }
-        settingsRow.addView(autoHideButton, LinearLayout.LayoutParams(0, dp(38), 1f))
-        settingsRow.addView(autoHideTimeButton, LinearLayout.LayoutParams(0, dp(38), 1f))
-        expandedBody.addView(settingsRow)
+        settingsRow.addView(autoHideButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
+        settingsRow.addView(autoHideTimeButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
         duplicateButton = actionText("") {
             val enabled = settings.getBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, false)
             settings.edit().putBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, !enabled).apply()
             refreshSettingsLabels()
-            actionFeedback(if (enabled) "Đã tắt lưu tên trùng." else "Đã bật lưu tên trùng.")
+            actionFeedback(if (enabled) "Đã tắt lưu nội dung trùng." else "Đã bật lưu nội dung trùng.")
             noteInteraction()
         }
-        expandedBody.addView(duplicateButton, LinearLayout.LayoutParams(-1, dp(38)))
-        expandedBody.visibility = View.GONE
-        expandedContainer = expandedBody
-        panel.addView(expandedBody)
+        val advancedSettings = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, dp(4), 0, 0)
+        }
+        advancedSettings.addView(settingsRow, LinearLayout.LayoutParams(-1, dp(38)))
+        advancedSettings.addView(duplicateButton, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(5) })
+        advancedOptionsButton = actionText("Tùy chọn khác  ▾") {
+            val show = advancedSettings.visibility != View.VISIBLE
+            advancedSettings.visibility = if (show) View.VISIBLE else View.GONE
+            advancedOptionsButton?.text = if (show) "Ẩn tùy chọn  ▴" else "Tùy chọn khác  ▾"
+            noteInteraction()
+        }
+        expandedBody.addView(advancedOptionsButton, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(5) })
+        expandedBody.addView(advancedSettings, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        expandedBody.visibility = View.VISIBLE
+        // Keep the expanded controls inside a single bounded viewport. On short
+        // screens the controls can scroll instead of drawing over one another.
+        val expandedScroll = ScrollView(context).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            clipToPadding = true
+            setOnTouchListener { _, event ->
+                if (event.action == MotionEvent.ACTION_DOWN) noteInteraction()
+                false
+            }
+            addView(expandedBody)
+            visibility = View.GONE
+        }
+        expandedContainer = expandedScroll
+        listScroll = expandedScroll
+        panel.addView(expandedScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
 
-        val width = dp(292)
+        val screenWidth = context.resources.displayMetrics.widthPixels
+        val screenHeight = context.resources.displayMetrics.heightPixels
+        val width = dp(292).coerceAtMost((screenWidth - dp(16)).coerceAtLeast(dp(180)))
+        val savedX = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
+            .getInt(BubbleService.KEY_QUICK_PANEL_X, ((screenWidth - width) / 2).coerceAtLeast(0))
+        val savedY = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
+            .getInt(BubbleService.KEY_QUICK_PANEL_Y, dp(72))
         val lp = WindowManager.LayoutParams(
             width, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -328,10 +387,8 @@ class QuickPanelOverlay(
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
-                .getInt(BubbleService.KEY_QUICK_PANEL_X, ((context.resources.displayMetrics.widthPixels - width) / 2).coerceAtLeast(0))
-            y = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
-                .getInt(BubbleService.KEY_QUICK_PANEL_Y, dp(72))
+            x = savedX.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
+            y = savedY.coerceIn(dp(8), (screenHeight - dp(420)).coerceAtLeast(dp(8)))
         }
         params = lp
         try {
@@ -367,6 +424,7 @@ class QuickPanelOverlay(
     private fun setFilter(value: String, groupId: String?) {
         filter = value
         selectedGroupId = groupId
+        visibleLimit = 50
         updateFilterButtonStyles()
         refreshEntries()
         noteInteraction()
@@ -402,13 +460,20 @@ class QuickPanelOverlay(
                 setPadding(dp(8), dp(18), dp(8), dp(18))
             })
         } else {
-            filtered.take(80).forEach { entry ->
+            val visibleEntries = filtered.take(visibleLimit)
+            visibleEntries.forEachIndexed { visibleIndex, entry ->
                 val row = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(8), dp(5), dp(4), dp(5))
                     background = rounded(secondarySurface, dp(10))
                 }
+                row.addView(TextView(context).apply {
+                    text = String.format("%02d", visibleIndex + 1)
+                    textSize = 10f
+                    gravity = Gravity.CENTER
+                    setTextColor(secondary)
+                }, LinearLayout.LayoutParams(dp(24), ViewGroup.LayoutParams.WRAP_CONTENT))
                 val nameColumn = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
                 nameColumn.addView(TextView(context).apply {
                     text = (if (entry.pinned) "📌 " else "") + entry.value + if (entry.nickname.isBlank()) "" else "  (" + entry.nickname + ")"
@@ -423,6 +488,13 @@ class QuickPanelOverlay(
                     maxLines = 1
                 })
                 row.addView(nameColumn, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(TextView(context).apply {
+                    text = "${entry.value.codePointCount(0, entry.value.length)}"
+                    textSize = 10f
+                    gravity = Gravity.CENTER
+                    setTextColor(secondary)
+                    minWidth = dp(28)
+                })
                 row.addView(actionText(if (entry.favorite) "★" else "☆") {
                     Store.toggleFavorite(context, entry.id)
                     refreshEntries()
@@ -430,20 +502,46 @@ class QuickPanelOverlay(
                 row.addView(actionText("Sao chép") { copyName(if (entry.nickname.isBlank()) entry.value else entry.value + " (" + entry.nickname + ")") })
                 target.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
             }
+            if (filtered.size > visibleEntries.size) {
+                target.addView(actionText("Tải thêm • ${visibleEntries.size}/${filtered.size}") {
+                    visibleLimit = (visibleLimit + 50).coerceAtMost(filtered.size)
+                    refreshEntries()
+                }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(4) })
+            }
         }
-        countLabel?.text = "${filtered.size} mục trong danh mục"
+        countLabel?.text = "${minOf(filtered.size, visibleLimit)}/${filtered.size} mục trong danh mục"
         listScroll?.post { listScroll?.scrollTo(0, previousY) }
     }
 
-    private fun openCaptureDestinationChooser() {
-        dismiss()
-        try {
-            context.startActivity(Intent(context, MainActivity::class.java)
-                .putExtra(MainActivity.EXTRA_CHOOSE_CAPTURE_GROUP, true)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-        } catch (_: Exception) {
-            Toast.makeText(context, "Không mở được màn hình chọn nơi lưu. ICB vẫn đang chạy.", Toast.LENGTH_LONG).show()
+    private fun showDestinationChooser() {
+        val chooser = destinationChooser ?: return
+        chooser.removeAllViews()
+        chooser.visibility = View.VISIBLE
+        chooser.addView(TextView(context).apply {
+            text = "Nơi lưu mặc định cho các lần thu thập tiếp theo"
+            textSize = 12f
+            setTextColor(secondary)
+            setPadding(dp(4), dp(2), dp(4), dp(7))
+        })
+        val currentId = Store.getDefaultCaptureGroupId(context)
+        val options = mutableListOf(Triple("Chưa phân nhóm", Store.UNCATEGORIZED_ID, "📂"))
+        Store.getGroups(context).forEach { group ->
+            options += Triple(group.name, group.id, if (group.logoUri.isNotBlank()) "▣" else group.icon)
         }
+        options.forEach { (name, id, icon) ->
+            val selected = id == currentId
+            chooser.addView(actionText((if (selected) "✓  " else "") + icon + "  " + name) {
+                if (Store.setDefaultCaptureGroupId(context, id)) {
+                    val label = "Nơi lưu: " + Store.getDefaultCaptureGroupName(context)
+                    destinationButtons.forEach { it.text = label }
+                    chooser.visibility = View.GONE
+                    actionFeedback("Đã đặt nơi lưu thu thập: ${Store.getDefaultCaptureGroupName(context)}")
+                } else {
+                    actionFeedback("Không thể đổi nơi lưu. Thiết lập hiện tại được giữ nguyên.")
+                }
+            }, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(4) })
+        }
+        noteInteraction()
     }
 
     private fun toggleNicknameRecognition() {
@@ -476,10 +574,23 @@ class QuickPanelOverlay(
         val lp = params
         val panel = root
         if (updateWindow && lp != null && panel != null && panel.parent != null) {
-            val width = if (value) (context.resources.displayMetrics.widthPixels - dp(28)).coerceAtMost(dp(420)) else dp(292)
+            val screenWidth = context.resources.displayMetrics.widthPixels
+            val screenHeight = context.resources.displayMetrics.heightPixels
+            val width = if (value) (screenWidth - dp(28)).coerceAtLeast(dp(180)).coerceAtMost(dp(420))
+                else dp(292).coerceAtMost((screenWidth - dp(16)).coerceAtLeast(dp(180)))
             lp.width = width
-            lp.height = if (value) dp(560).coerceAtMost((context.resources.displayMetrics.heightPixels - dp(100)).coerceAtLeast(dp(420))) else WindowManager.LayoutParams.WRAP_CONTENT
-            lp.x = lp.x.coerceIn(0, (context.resources.displayMetrics.widthPixels - width).coerceAtLeast(0))
+            if (value) {
+                // Reserve room for the fixed header and screen insets; the
+                // expanded body itself is scrollable and never exceeds this.
+                lp.height = (screenHeight - dp(32)).coerceAtLeast(dp(120))
+                    .coerceAtMost(dp(620))
+            } else {
+                lp.height = WindowManager.LayoutParams.WRAP_CONTENT
+            }
+            lp.x = lp.x.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
+            val maxY = if (value) (screenHeight - lp.height).coerceAtLeast(dp(8))
+                else (screenHeight - dp(420)).coerceAtLeast(dp(8))
+            lp.y = lp.y.coerceIn(dp(8), maxY)
             try { windowManager.updateViewLayout(panel, lp) } catch (_: Exception) {}
         }
         noteInteraction()
