@@ -34,4 +34,4 @@ jobs:
           gradle-version: '8.9'
 
       - name: Run unit tests only (no APK artifact before acceptance)
-        run: gradle testDebugUnitTest --no-daemon
+        run: gradle testDebugUnitTest lintDebug --no-daemon
