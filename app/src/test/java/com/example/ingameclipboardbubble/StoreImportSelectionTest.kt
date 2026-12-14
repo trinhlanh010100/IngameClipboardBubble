@@ -21,6 +21,24 @@ class StoreImportSelectionTest {
     }
 
     @Test
+    fun folderCheckboxReflectsPartiallyDeselectedDescendantEntries() {
+        val entries = listOf(
+            IcbName("one", "A", "child", 1L),
+            IcbName("two", "B", "grandchild", 2L)
+        )
+        val allGroups = setOf("root", "child", "grandchild", "sibling")
+        assertEquals(true, Store.isGroupSelectionComplete(
+            groups, entries, allGroups, setOf("one", "two"), "root"
+        ))
+        assertEquals(false, Store.isGroupSelectionComplete(
+            groups, entries, allGroups, setOf("one"), "root"
+        ))
+        assertEquals(false, Store.isGroupSelectionComplete(
+            groups, entries, allGroups - "sibling", setOf("one", "two"), "root"
+        ))
+    }
+
+    @Test
     fun selectedFolderIncludesAncestorsButNotUnselectedDescendants() {
         assertEquals(setOf("root", "child"),
             Store.selectedGroupsWithAncestors(groups, setOf("child")))
