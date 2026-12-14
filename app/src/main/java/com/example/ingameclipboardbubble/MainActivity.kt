@@ -277,6 +277,7 @@ class MainActivity : Activity() {
                     showCaptureDestinationChooser()
                 }
                 intent.getBooleanExtra(BubbleService.EXTRA_OPEN_QUICK_PANEL, false) -> showQuickActionsDialog()
+                intent.getBooleanExtra(BubbleService.EXTRA_OPEN_MANAGER_LIST, false) -> showPage(PAGE_LIST)
             }
         }
     }
@@ -308,6 +309,7 @@ class MainActivity : Activity() {
                 root.post { showCaptureDestinationChooser() }
             }
             intent.getBooleanExtra(BubbleService.EXTRA_OPEN_QUICK_PANEL, false) -> root.post { showQuickActionsDialog() }
+            intent.getBooleanExtra(BubbleService.EXTRA_OPEN_MANAGER_LIST, false) -> root.post { showPage(PAGE_LIST) }
         }
     }
 
