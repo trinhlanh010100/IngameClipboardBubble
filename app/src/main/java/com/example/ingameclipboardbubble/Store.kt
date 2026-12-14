@@ -1096,7 +1096,7 @@ object Store {
                     state.names.add(IcbName(
                         UUID.randomUUID().toString(), row.value, targetGroup?.id ?: UNCATEGORIZED,
                         System.currentTimeMillis(), row.favorite, row.note,
-                        row.pinned, row.nickname, row.value
+                        row.pinned, row.nickname, row.originalText
                     ))
                     state.recent.add(IcbRecent(row.value, System.currentTimeMillis(), "imported"))
                     addedCount++
