@@ -375,7 +375,7 @@ class MainActivity : Activity() {
         })
         root.addView(header)
         root.addView(TextView(this).apply {
-            text = "Chạm 1 lần: lưu clipboard • Chạm 2 lần: tác vụ nhanh • Giữ + kéo: di chuyển"
+            text = "Chạm 1 lần: lưu clipboard • Chạm 2 lần: tác vụ nhanh • Giữ yên: mở quản lý • Giữ + kéo: di chuyển"
             textSize = 12f
             setTextColor(themeColor(0xFF667085.toInt()))
             setPadding(0, dp(2), 0, dp(6))
@@ -1294,7 +1294,7 @@ class MainActivity : Activity() {
         prefs.edit().putBoolean("first_run_seen", true).apply()
         AlertDialog.Builder(this)
             .setTitle("Chào mừng đến với ICB")
-            .setMessage("Bắt đầu rất đơn giản:\n1. Bật bong bóng và cấp quyền hiển thị nổi.\n2. Sao chép bất kỳ nội dung nào trên điện thoại.\n3. Chạm ICB 1 lần để thử lưu clipboard; nếu clipboard thực sự trống, ICB báo đèn chờ; nếu Android chặn truy cập, ICB báo không thể truy cập.\n4. Chạm nhanh 2 lần để mở bảng tác vụ; nhấn giữ và kéo để di chuyển bong bóng.\n\nMuốn mở ứng dụng chính, dùng nút riêng trong bảng tác vụ.")
+            .setMessage("Bắt đầu rất đơn giản:\n1. Bật bong bóng và cấp quyền hiển thị nổi.\n2. Sao chép bất kỳ nội dung nào trên điện thoại.\n3. Chạm ICB 1 lần để thử lưu clipboard; nếu clipboard thực sự trống, ICB báo đèn chờ; nếu Android chặn truy cập, ICB báo không thể truy cập.\n4. Chạm nhanh 2 lần để mở bảng tác vụ; nhấn giữ đứng yên để mở danh sách quản lý; giữ và kéo để di chuyển bong bóng.")
             .setNegativeButton("Để sau", null)
             .setPositiveButton("Xem hướng dẫn") { _, _ -> showPage(PAGE_GUIDE) }
             .show()
@@ -1407,7 +1407,7 @@ class MainActivity : Activity() {
 
     private fun renderGuide() {
         val lessons = listOf(
-            Pair("01 • Làm quen với bóng ICB", "CHẠM MỘT LẦN: ICB lưu nội dung clipboard hiện tại (văn bản, số điện thoại, địa chỉ, liên kết, mã hoặc thông tin khác). Clipboard trống thì chỉ báo đèn.\nCHẠM HAI LẦN: mở bảng tác vụ nhanh.\nNHẤN GIỮ + KÉO: di chuyển bong bóng. Nhấn giữ đứng yên không mở ứng dụng. Muốn vào ứng dụng chính, nhấn nút Mở ứng dụng chính trong bảng tác vụ."),
+            Pair("01 • Làm quen với bóng ICB", "CHẠM MỘT LẦN: ICB lưu nội dung clipboard hiện tại (văn bản, số điện thoại, địa chỉ, liên kết, mã hoặc thông tin khác). Clipboard trống thì chỉ báo đèn.\nCHẠM HAI LẦN: mở bảng tác vụ nhanh.\nNHẤN GIỮ ĐỨNG YÊN: mở ứng dụng chính và danh sách quản lý. NHẤN GIỮ + KÉO: di chuyển bong bóng; thao tác kéo bắt đầu ngay khi vượt ngưỡng cảm ứng."),
             Pair("02 • Lưu nội dung từ mọi ứng dụng", "1. Mở bất kỳ ứng dụng nào có nội dung cần lưu.\n2. Sao chép văn bản, số điện thoại, địa chỉ, mã, đường dẫn hoặc thông tin khác.\n3. Chạm bóng ICB một lần.\n4. Quan sát phản hồi trạng thái.\n5. Mở ICB để xem nội dung vừa lưu và nơi lưu đã chọn.\nNếu Android hạn chế quyền đọc clipboard trong ngữ cảnh hiện tại, ICB chỉ báo không thể truy cập; không mở màn hình nhập, không gọi bàn phím và không giả vờ đã lưu."),
             Pair("03 • Thư mục và nơi lưu mặc định", "Vào ☰ > Thư mục của tôi để tạo thư mục. Chạm một lần để mở; nhấn giữ thư mục để quản lý: đổi tên, chỉnh icon/emoji, logo/ảnh và màu, đặt làm nơi lưu mặc định, xuất hoặc xóa. Hệ thống dùng thư mục đơn cấp, không tạo thư mục con. Trong thư mục, tìm kiếm chỉ lọc nội dung của thư mục đang mở; các thao tác Ghim, Yêu thích, Sắp xếp và Chọn nhiều được quản lý trong một thanh tùy chỉnh, không lặp bộ lọc ở nhiều hàng. Quick Panel mở danh sách chọn nơi lưu ngay trong bảng nổi; chọn thư mục không đóng Quick Panel và không cần chuyển sang ứng dụng chính. Lựa chọn này áp dụng cho các lần thu thập clipboard tiếp theo, không tự chuyển mục đã lưu. Khi xóa thư mục, nội dung bên trong được chuyển về Chưa phân nhóm, không bị xóa."),
             Pair("04 • Xem và thao tác với nội dung", "Chạm vào một dòng nội dung để mở các thao tác: Sao chép nội dung, Chuyển thư mục, Thêm/sửa ghi chú, Yêu thích, Chọn hàng loạt hoặc chuyển vào thùng rác. Chạm dòng không tự sao chép nữa, nhờ vậy bạn không vô tình thay clipboard khi đang quản lý."),
@@ -3263,7 +3263,7 @@ class MainActivity : Activity() {
             sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
             toast("Đã đặt lại vị trí.")
         })
-        info("Kéo bóng là di chuyển ngay khi vượt ngưỡng cảm ứng; không cần chờ giữ 550 ms. Khi kéo, vùng × xuất hiện phía dưới: thả vào đó để tắt hẳn dịch vụ. Muốn chạy lại, mở ứng dụng và bật ICB.")
+        info("Giữ yên đến hết thời gian nhấn giữ rồi thả để mở danh sách quản lý. Kéo bóng sẽ di chuyển ngay khi vượt ngưỡng cảm ứng, không cần chờ 550 ms. Khi kéo, vùng × xuất hiện phía dưới: thả vào đó để tắt hẳn dịch vụ. Muốn chạy lại, mở ứng dụng và bật ICB.")
     }
 
     private fun showUiStyleChooser() {
