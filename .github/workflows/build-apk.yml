@@ -58,7 +58,7 @@ jobs:
       - name: Verify migration APK signature
         if: ${{ env.ICB_KEYSTORE_BASE64 != '' && env.ICB_KEYSTORE_PASSWORD != '' && env.ICB_KEY_ALIAS != '' && env.ICB_KEY_PASSWORD != '' }}
         run: |
-          apksigner verify --print-certs app/build/outputs/apk/debug/app-debug.apk | tee "$RUNNER_TEMP/icb-signature.txt"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | tee "$RUNNER_TEMP/icb-signature.txt"
           grep -i "00fe301c579e3c3590a6a6650b71779cbc52f24e80c245f7c17775e188123110" "$RUNNER_TEMP/icb-signature.txt"
 
       - name: Upload signed migration APK
