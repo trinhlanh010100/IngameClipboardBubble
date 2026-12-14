@@ -26,6 +26,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import kotlin.math.abs
 
 class BubbleService : Service() {
@@ -117,12 +118,9 @@ class BubbleService : Service() {
             addAction(ACTION_SETTINGS_CHANGED)
             addAction(ACTION_LED_FEEDBACK)
         }
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(captureResultReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(captureResultReceiver, filter)
-        }
+        ContextCompat.registerReceiver(
+            this, captureResultReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         if (getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).getBoolean(KEY_BUBBLE_HIDDEN, false)) showEdgeHandle() else showBubble()
         broadcastServiceState(bubble != null || edgeHandle != null)
     }
