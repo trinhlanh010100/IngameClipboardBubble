@@ -27,4 +27,24 @@ class StoreImportSelectionTest {
         assertEquals(setOf("root", "other"),
             Store.selectedGroupsWithAncestors(groups, setOf("root", "other")))
     }
+
+    @Test
+    fun nicknameDuplicateDetectionRequiresExactTextMatch() {
+        val entries = listOf(
+            IcbName(id = "one", value = "Player", groupId = "folder", createdAt = 1L)
+        )
+
+        assertEquals(0, Store.gameNameDuplicateIndex(entries, "Player", allowDuplicate = false))
+        assertEquals(-1, Store.gameNameDuplicateIndex(entries, " Player", allowDuplicate = false))
+        assertEquals(-1, Store.gameNameDuplicateIndex(entries, "Player ", allowDuplicate = false))
+    }
+
+    @Test
+    fun nicknameDuplicateSettingAllowsAnAdditionalExactMatch() {
+        val entries = listOf(
+            IcbName(id = "one", value = "Player", groupId = "folder", createdAt = 1L)
+        )
+
+        assertEquals(-1, Store.gameNameDuplicateIndex(entries, "Player", allowDuplicate = true))
+    }
 }
