@@ -44,7 +44,7 @@ class QuickPanelOverlay(
     private val autoHideRunnable = Runnable { dismiss() }
 
     private var menuContainer: LinearLayout? = null
-    private var expandedContainer: LinearLayout? = null
+    private var expandedContainer: View? = null
     private var filterStrip: LinearLayout? = null
     private var listContainer: LinearLayout? = null
     private var listScroll: ScrollView? = null
@@ -318,9 +318,23 @@ class QuickPanelOverlay(
             noteInteraction()
         }
         expandedBody.addView(duplicateButton, LinearLayout.LayoutParams(-1, dp(38)))
-        expandedBody.visibility = View.GONE
-        expandedContainer = expandedBody
-        panel.addView(expandedBody)
+        expandedBody.visibility = View.VISIBLE
+        // Keep the expanded controls inside a single bounded viewport. On short
+        // screens the controls can scroll instead of drawing over one another.
+        val expandedScroll = ScrollView(context).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            clipToPadding = true
+            addView(expandedBody, ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            visibility = View.GONE
+        }
+        expandedContainer = expandedScroll
+        panel.addView(expandedScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
 
         val screenWidth = context.resources.displayMetrics.widthPixels
         val screenHeight = context.resources.displayMetrics.heightPixels
@@ -511,10 +525,13 @@ class QuickPanelOverlay(
                 else dp(292).coerceAtMost((screenWidth - dp(16)).coerceAtLeast(dp(180)))
             lp.width = width
             if (value) {
-                lp.height = dp(560).coerceAtMost((screenHeight - dp(72)).coerceAtLeast(dp(300)))
+                // Reserve room for the fixed header and screen insets; the
+                // expanded body itself is scrollable and never exceeds this.
+                lp.height = (screenHeight - dp(32)).coerceAtLeast(dp(260))
+                    .coerceAtMost(dp(620))
                 val listParams = listScroll?.layoutParams as? LinearLayout.LayoutParams
                 if (listParams != null) {
-                    listParams.height = (lp.height - dp(390)).coerceAtLeast(dp(72))
+                    listParams.height = dp(176).coerceAtMost((lp.height - dp(390)).coerceAtLeast(dp(88)))
                     listScroll?.layoutParams = listParams
                 }
             } else {
