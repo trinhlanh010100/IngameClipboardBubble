@@ -121,7 +121,7 @@ class ClipboardCaptureActivity : Activity() {
 
         if (saved) {
             reportBubbleStatus(BubbleService.STATUS_SAVED)
-        } else if (Store.getEntries(this).any { it.value == parsedName && it.groupId == Store.getDefaultCaptureGroupId(this) }) {
+        } else if (Store.getEntries(this).any { it.value.trim() == parsedName.trim() && it.groupId == Store.getDefaultCaptureGroupId(this) }) {
             Store.recordRecent(this, value, "duplicate")
             reportBubbleStatus(BubbleService.STATUS_DUPLICATE)
         } else {
