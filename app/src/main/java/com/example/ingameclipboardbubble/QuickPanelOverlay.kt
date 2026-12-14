@@ -562,11 +562,6 @@ class QuickPanelOverlay(
                 // expanded body itself is scrollable and never exceeds this.
                 lp.height = (screenHeight - dp(32)).coerceAtLeast(dp(260))
                     .coerceAtMost(dp(620))
-                val listParams = listScroll?.layoutParams as? LinearLayout.LayoutParams
-                if (listParams != null) {
-                    listParams.height = dp(176).coerceAtMost((lp.height - dp(390)).coerceAtLeast(dp(88)))
-                    listScroll?.layoutParams = listParams
-                }
             } else {
                 lp.height = WindowManager.LayoutParams.WRAP_CONTENT
             }
