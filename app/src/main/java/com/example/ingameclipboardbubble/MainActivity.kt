@@ -2437,6 +2437,33 @@ class MainActivity : Activity() {
             actions.addView(actionRow2)
             listContainer.addView(actions)
         }
+        val historyHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(5), dp(4), dp(5))
+            addView(TextView(this@MainActivity).apply {
+                text = "STT"
+                textSize = 10f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setTextColor(themeColor(0xFF667085.toInt()))
+            }, LinearLayout.LayoutParams(dp(30), ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(TextView(this@MainActivity).apply {
+                text = "Nội dung hoạt động"
+                textSize = 11f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(themeColor(0xFF667085.toInt()))
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(TextView(this@MainActivity).apply {
+                text = "Ký tự"
+                textSize = 10f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setTextColor(themeColor(0xFF667085.toInt()))
+            }, LinearLayout.LayoutParams(dp(38), ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        listContainer.addView(historyHeader)
+
         recent.forEachIndexed { historyIndex, item ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -2486,6 +2513,13 @@ class MainActivity : Activity() {
                     } else showHistoryActions(item)
                 }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(TextView(this).apply {
+                text = item.value.codePointCount(0, item.value.length).toString()
+                textSize = 10f
+                gravity = Gravity.CENTER
+                setTextColor(themeColor(0xFF667085.toInt()))
+                minWidth = dp(38)
+            })
             listContainer.addView(row)
             listContainer.addView(View(this).apply {
                 setBackgroundColor(themeColor(0xFFE6EAF0.toInt()))
