@@ -53,6 +53,8 @@ class QuickPanelOverlay(
     private var duplicateButton: TextView? = null
     private var nicknameMenuButton: TextView? = null
     private var nicknameExpandedButton: TextView? = null
+    private var destinationChooser: LinearLayout? = null
+    private val destinationButtons = mutableListOf<TextView>()
     private var autoHideButton: TextView? = null
     private var autoHideTimeButton: TextView? = null
     private val filterButtons = mutableListOf<Triple<TextView, String, String?>>()
@@ -207,8 +209,10 @@ class QuickPanelOverlay(
             setPadding(0, 0, 0, dp(8))
         })
         val destinationButton = actionText("Nơi lưu thu thập: " + Store.getDefaultCaptureGroupName(context)) {
-            openCaptureDestinationChooser()
+            setExpanded(true)
+            showDestinationChooser()
         }
+        destinationButtons += destinationButton
         menu.addView(destinationButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
         nicknameMenuButton = actionText("") { toggleNicknameRecognition() }
         menu.addView(nicknameMenuButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
@@ -257,9 +261,21 @@ class QuickPanelOverlay(
             LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
         nicknameExpandedButton = actionText("") { toggleNicknameRecognition() }
         expandedBody.addView(nicknameExpandedButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
-        expandedBody.addView(actionText("Chọn nơi lưu thu thập") {
-            openCaptureDestinationChooser()
-        }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
+        val expandedDestinationButton = actionText("Chọn nơi lưu thu thập") {
+            val chooser = destinationChooser
+            if (chooser?.visibility == View.VISIBLE) chooser.visibility = View.GONE
+            else showDestinationChooser()
+        }
+        destinationButtons += expandedDestinationButton
+        expandedBody.addView(expandedDestinationButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
+        destinationChooser = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(7), dp(7), dp(7), dp(7))
+            background = rounded(secondarySurface, dp(12))
+            visibility = View.GONE
+        }
+        expandedBody.addView(destinationChooser, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { bottomMargin = dp(7) })
 
         val filterScroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
         val filters = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
@@ -478,15 +494,35 @@ class QuickPanelOverlay(
         listScroll?.post { listScroll?.scrollTo(0, previousY) }
     }
 
-    private fun openCaptureDestinationChooser() {
-        dismiss()
-        try {
-            context.startActivity(Intent(context, MainActivity::class.java)
-                .putExtra(MainActivity.EXTRA_CHOOSE_CAPTURE_GROUP, true)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-        } catch (_: Exception) {
-            Toast.makeText(context, "Không mở được màn hình chọn nơi lưu. ICB vẫn đang chạy.", Toast.LENGTH_LONG).show()
+    private fun showDestinationChooser() {
+        val chooser = destinationChooser ?: return
+        chooser.removeAllViews()
+        chooser.visibility = View.VISIBLE
+        chooser.addView(TextView(context).apply {
+            text = "Nơi lưu mặc định cho các lần thu thập tiếp theo"
+            textSize = 12f
+            setTextColor(secondary)
+            setPadding(dp(4), dp(2), dp(4), dp(7))
+        })
+        val currentId = Store.getDefaultCaptureGroupId(context)
+        val options = mutableListOf(Triple("Chưa phân nhóm", Store.UNCATEGORIZED_ID, "📂"))
+        Store.getGroups(context).forEach { group ->
+            options += Triple(group.name, group.id, if (group.logoUri.isNotBlank()) "▣" else group.icon)
         }
+        options.forEach { (name, id, icon) ->
+            val selected = id == currentId
+            chooser.addView(actionText((if (selected) "✓  " else "") + icon + "  " + name) {
+                if (Store.setDefaultCaptureGroupId(context, id)) {
+                    val label = "Nơi lưu thu thập: " + Store.getDefaultCaptureGroupName(context)
+                    destinationButtons.forEach { it.text = label }
+                    chooser.visibility = View.GONE
+                    actionFeedback("Đã đặt nơi lưu thu thập: ${Store.getDefaultCaptureGroupName(context)}")
+                } else {
+                    actionFeedback("Không thể đổi nơi lưu. Thiết lập hiện tại được giữ nguyên.")
+                }
+            }, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(4) })
+        }
+        noteInteraction()
     }
 
     private fun toggleNicknameRecognition() {
