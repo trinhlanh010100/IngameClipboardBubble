@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -26,6 +27,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import kotlin.math.abs
 
 class BubbleService : Service() {
@@ -117,12 +119,9 @@ class BubbleService : Service() {
             addAction(ACTION_SETTINGS_CHANGED)
             addAction(ACTION_LED_FEEDBACK)
         }
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(captureResultReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(captureResultReceiver, filter)
-        }
+        ContextCompat.registerReceiver(
+            this, captureResultReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         if (getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).getBoolean(KEY_BUBBLE_HIDDEN, false)) showEdgeHandle() else showBubble()
         broadcastServiceState(bubble != null || edgeHandle != null)
     }
@@ -147,7 +146,7 @@ class BubbleService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_edit)
             .setContentTitle("Clipboard Bubble đang hoạt động")
-            .setContentText("Chạm 1 lần lưu clipboard; chạm 2 lần mở tác vụ; giữ + kéo để di chuyển.")
+            .setContentText("Chạm 1 lần lưu; chạm 2 lần mở tác vụ; giữ yên mở danh sách; giữ + kéo di chuyển.")
             .setContentIntent(openIntent)
             .setOngoing(true)
             .build()
@@ -313,7 +312,14 @@ class BubbleService : Service() {
                     }
                     if (event.action == MotionEvent.ACTION_UP && !moved) {
                         mainHandler.removeCallbacks(autoCollapse)
-                        if (secondTapCandidate) {
+                        val heldDurationMs = (System.currentTimeMillis() - downAt).coerceAtLeast(0L)
+                        if (BubbleGestureClassifier.shouldOpenManager(
+                                heldDurationMs, moved, android.view.ViewConfiguration.getLongPressTimeout()
+                            )) {
+                            handler.removeCallbacks(singleTap)
+                            singleTapPending = false
+                            openManager()
+                        } else if (secondTapCandidate) {
                             handler.removeCallbacks(singleTap)
                             singleTapPending = false
                             if (isCollapsed) expandBubble()
@@ -625,27 +631,83 @@ class BubbleService : Service() {
     }
 
     /**
-     * Opens a transparent, focusable Activity for the brief clipboard read.
-     * The bubble/service itself remains non-focusable; no keyboard or manager UI is opened.
+     * Read clipboard directly from the non-focusable foreground service.
+     * Never launch an Activity to steal foreground/window focus from the game.
+     * Android may deny background clipboard access; that is reported as unavailable,
+     * never as a successful save.
      */
     private fun openCapture() {
-        val intent = Intent(this, ClipboardCaptureActivity::class.java).apply {
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_NO_ANIMATION or
-                    Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
-            )
-        }
-        val pending = PendingIntent.getActivity(
-            this, 11, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        try {
-            pending.send()
-        } catch (e: Exception) {
-            android.util.Log.w("ICBBubbleService", "Unable to open clipboard capture Activity.", e)
-            Store.recordRecent(this, "", "failed", "Không mở được cửa sổ đọc clipboard; chưa lưu dữ liệu.")
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = try {
+            clipboard.primaryClip
+        } catch (e: SecurityException) {
+            android.util.Log.w("ICBBubbleService", "Android denied clipboard access.", e)
+            Store.recordRecent(this, "", "failed", "Android từ chối truy cập clipboard trong trạng thái hiện tại; chưa lưu dữ liệu.")
             reportCaptureStatus(STATUS_UNAVAILABLE)
+            return
+        } catch (e: Exception) {
+            android.util.Log.w("ICBBubbleService", "Clipboard read failed.", e)
+            Store.recordRecent(this, "", "failed", "Không thể đọc clipboard do lỗi hệ thống; chưa lưu dữ liệu.")
+            reportCaptureStatus(STATUS_UNAVAILABLE)
+            return
+        }
+
+        if (clip == null) {
+            Store.recordRecent(this, "", "failed", "Android không cung cấp clipboard khi ICB không có input focus; chưa lưu dữ liệu.")
+            reportCaptureStatus(STATUS_UNAVAILABLE)
+            return
+        }
+        if (clip.itemCount <= 0) {
+            Store.recordRecent(this, "", "failed", "Clipboard hiện không có mục dữ liệu văn bản.")
+            reportCaptureStatus(STATUS_EMPTY)
+            return
+        }
+
+        val value = try {
+            clip.getItemAt(0).coerceToText(this)?.toString()
+        } catch (e: Exception) {
+            android.util.Log.w("ICBBubbleService", "Could not convert clipboard item to text.", e)
+            Store.recordRecent(this, "", "failed", "Không thể chuyển nội dung clipboard thành văn bản; chưa lưu dữ liệu.")
+            reportCaptureStatus(STATUS_UNAVAILABLE)
+            return
+        }
+        if (value.isNullOrEmpty()) {
+            Store.recordRecent(this, "", "failed", "Clipboard không chứa văn bản.")
+            reportCaptureStatus(STATUS_EMPTY)
+            return
+        }
+
+        // Preserve the exact clipboard string, including Unicode and whitespace.
+        val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
+        val allowDuplicates = prefs.getBoolean(KEY_ALLOW_DUPLICATE_CLIPBOARD, false)
+        val nicknameMode = getSharedPreferences("icb_nickname_preferences", MODE_PRIVATE)
+            .getBoolean("recognize_parentheses", false)
+        val parsedNickname = if (nicknameMode) NicknameParser.parse(value) else null
+        val parsedName = parsedNickname?.name ?: value
+        val saved = try {
+            if (parsedNickname != null) {
+                Store.addGameName(
+                    this, parsedName, parsedNickname.nickname, value,
+                    allowDuplicate = allowDuplicates
+                )
+            } else {
+                Store.addName(this, value, allowDuplicate = allowDuplicates)
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("ICBBubbleService", "Could not persist clipboard text.", e)
+            false
+        }
+
+        if (saved) {
+            reportCaptureStatus(STATUS_SAVED)
+        } else if (!allowDuplicates && Store.getEntries(this).any {
+                it.value == parsedName && it.groupId == Store.getDefaultCaptureGroupId(this)
+            }) {
+            Store.recordRecent(this, value, "duplicate")
+            reportCaptureStatus(STATUS_DUPLICATE)
+        } else {
+            Store.recordRecent(this, value, "failed", "Đã đọc được clipboard nhưng không thể lưu dữ liệu.")
+            reportCaptureStatus(STATUS_FAILED)
         }
     }
 
@@ -655,6 +717,23 @@ class BubbleService : Service() {
                 .setPackage(packageName)
                 .putExtra(EXTRA_CAPTURE_STATUS, status)
         )
+    }
+
+    private fun openManager() {
+        try {
+            startActivity(
+                Intent(this, MainActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    )
+                    putExtra(EXTRA_OPEN_MANAGER_LIST, true)
+                }
+            )
+        } catch (e: Exception) {
+            android.util.Log.w("ICBBubbleService", "Unable to open the manager screen.", e)
+            Toast.makeText(this, "Không mở được danh sách quản lý.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun openQuickActions() {
@@ -668,16 +747,6 @@ class BubbleService : Service() {
         } catch (e: Exception) {
             android.util.Log.w("ICBBubbleService", "Unable to open floating quick actions", e)
             setBubbleColor(COLOR_FAILED)
-        }
-    }
-
-    private fun openManager() {
-        val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val pending = PendingIntent.getActivity(
-            this, 12, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        try { pending.send() } catch (e: Exception) {
-            android.util.Log.w("ICBBubbleService", "Unable to open manager", e)
         }
     }
 
@@ -732,6 +801,7 @@ class BubbleService : Service() {
     companion object {
         const val CHANNEL_ID = "ingame_clipboard_bubble"
         const val NOTIFICATION_ID = 4102
+        const val EXTRA_OPEN_MANAGER_LIST = "open_manager_list"
         const val ACTION_CAPTURE_RESULT = "com.example.ingameclipboardbubble.CAPTURE_RESULT"
         const val ACTION_SETTINGS_CHANGED = "com.example.ingameclipboardbubble.SETTINGS_CHANGED"
         const val ACTION_SERVICE_STATE_CHANGED = "com.example.ingameclipboardbubble.SERVICE_STATE_CHANGED"
