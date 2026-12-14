@@ -11,16 +11,30 @@ android {
         applicationId = "com.example.ingameclipboardbubble"
         minSdk = 26
         targetSdk = 35
-        versionCode = 34
-        versionName = "3.6.17"
+        versionCode = 38
+        versionName = "3.6.21"
     }
 
-    // Debug APKs are Preview builds so they can be installed alongside the
-    // stable app without replacing its package or touching its private data.
+    val migrationStorePath = System.getenv("ICB_KEYSTORE_PATH")
+    signingConfigs {
+        create("migration") {
+            if (!migrationStorePath.isNullOrBlank()) {
+                storeFile = file(migrationStorePath)
+                storePassword = System.getenv("ICB_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ICB_KEY_ALIAS")
+                keyPassword = System.getenv("ICB_KEY_PASSWORD")
+            }
+        }
+    }
+
+    // Keep the test build separate from the protected .preview baseline.
     buildTypes {
         debug {
-            applicationIdSuffix = ".preview"
-            versionNameSuffix = "-preview"
+            applicationIdSuffix = ".migration"
+            versionNameSuffix = "-migration"
+            signingConfig = if (migrationStorePath.isNullOrBlank())
+                signingConfigs.getByName("debug")
+            else signingConfigs.getByName("migration")
         }
     }
 
