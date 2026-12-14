@@ -940,7 +940,7 @@ object Store {
             selectedEntries.forEach { sourceEntry ->
                 if (nameValues.add(sourceEntry.value)) {
                     val destination = mapped[sourceEntry.groupId]
-                        ?: targetFolderIds[sourceEntry.groupId]?.takeIf { id -> groupsById.containsKey(it) }
+                        ?: targetFolderIds[sourceEntry.groupId]?.takeIf { id -> groupsById.containsKey(id) }
                         ?: UNCATEGORIZED
                     val safeId = if (nameIds.add(sourceEntry.id)) sourceEntry.id else UUID.randomUUID().toString()
                     current.names.add(sourceEntry.copy(
