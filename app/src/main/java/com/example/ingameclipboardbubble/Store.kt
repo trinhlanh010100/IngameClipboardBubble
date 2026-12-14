@@ -701,14 +701,18 @@ object Store {
 
     @Synchronized fun addGameName(
         context: Context, gameName: String, nickname: String = "",
-        originalText: String = gameName, targetGroupId: String = getDefaultCaptureGroupId(context)
+        originalText: String = gameName, targetGroupId: String = getDefaultCaptureGroupId(context),
+        allowDuplicate: Boolean = false
     ): Boolean {
         val cleanName = gameName
         val cleanNickname = nickname.trim()
         if (cleanName.isEmpty()) return false
         val state = read(context)
         val safeGroupId = state.groups.firstOrNull { it.id == targetGroupId }?.id ?: UNCATEGORIZED
-        val existingIndex = state.names.indexOfFirst { it.value.trim() == cleanName.trim() }
+        // Duplicate detection must use the exact stored text. Trimming here would
+        // silently collapse distinct clipboard strings that differ by whitespace.
+        val existingIndex = if (allowDuplicate) -1 else
+            state.names.indexOfFirst { it.value == cleanName }
         if (existingIndex >= 0) {
             val existing = state.names[existingIndex]
             if (existing.groupId == safeGroupId && (existing.nickname.isNotBlank() || cleanNickname.isBlank())) {
