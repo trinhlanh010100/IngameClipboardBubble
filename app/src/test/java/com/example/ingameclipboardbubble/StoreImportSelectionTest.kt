@@ -17,6 +17,20 @@ class StoreImportSelectionTest {
     }
 
     @Test
+    fun malformedKnownFieldsAreRejectedInsteadOfSilentlyIgnored() {
+        assertEquals(null, Store.previewImport("""{"names":{}}"""))
+        assertEquals(null, Store.previewImport("""{"groups":"not-an-array"}"""))
+        assertEquals(null, Store.previewImport("""{"names":[{"value":"Valid"},42]}"""))
+        assertEquals(null, Store.previewImport("""{"recent":[null]}"""))
+    }
+
+    @Test
+    fun legacyNamesJsonStringRemainsImportable() {
+        val preview = Store.previewImport("""{"names_json":"[\"Legacy A\",\"Legacy B\"]"}""")
+        assertEquals(listOf("Legacy A", "Legacy B"), preview?.entries?.map { it.value })
+    }
+
+    @Test
     fun legacyStringArrayJsonRemainsImportable() {
         val preview = Store.previewImport("""["Player A","Player B"]""")
         assertEquals(listOf("Player A", "Player B"), preview?.entries?.map { it.value })
