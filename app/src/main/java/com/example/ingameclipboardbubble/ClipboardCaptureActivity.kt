@@ -112,7 +112,10 @@ class ClipboardCaptureActivity : Activity() {
         val parsedName = parsedNickname?.name ?: value
         val saved = try {
             if (parsedNickname != null)
-                Store.addGameName(this, parsedName, parsedNickname.nickname, value)
+                Store.addGameName(
+                    this, parsedName, parsedNickname.nickname, value,
+                    allowDuplicate = allowDuplicates
+                )
             else Store.addName(this, value, allowDuplicate = allowDuplicates)
         } catch (e: Exception) {
             Log.e(TAG, "Could not persist clipboard text.", e)
@@ -121,7 +124,9 @@ class ClipboardCaptureActivity : Activity() {
 
         if (saved) {
             reportBubbleStatus(BubbleService.STATUS_SAVED)
-        } else if (Store.getEntries(this).any { it.value.trim() == parsedName.trim() && it.groupId == Store.getDefaultCaptureGroupId(this) }) {
+        } else if (!allowDuplicates && Store.getEntries(this).any {
+                it.value == parsedName && it.groupId == Store.getDefaultCaptureGroupId(this)
+            }) {
             Store.recordRecent(this, value, "duplicate")
             reportBubbleStatus(BubbleService.STATUS_DUPLICATE)
         } else {
