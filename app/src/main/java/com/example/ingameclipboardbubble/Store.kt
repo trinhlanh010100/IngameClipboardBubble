@@ -192,7 +192,8 @@ object Store {
         state.recent.clear()
         state.trash.clear()
         fun arrayField(key: String): JSONArray? {
-            if (!root.has(key) || root.isNull(key)) return null
+            if (!root.has(key)) return null
+            if (root.isNull(key)) throw IllegalArgumentException("Trường $key không được để null.")
             val value = root.opt(key)
             if (value is JSONArray) return value
             // Older backups stored names_json as a JSON-encoded string.
@@ -208,9 +209,13 @@ object Store {
         for (i in 0 until names.length()) {
             val o = names.optJSONObject(i)
             if (o != null) {
+                val rawValue = o.opt("value")
+                if (rawValue !is String || rawValue.isEmpty()) {
+                    throw IllegalArgumentException("Mục names[$i] thiếu nội dung chuỗi hợp lệ.")
+                }
                 state.names.add(IcbName(
                     o.optString("id", UUID.randomUUID().toString()),
-                    o.optString("value", ""),
+                    rawValue,
                     o.optString("groupId", UNCATEGORIZED),
                     o.optLong("createdAt", 0L),
                     o.optBoolean("favorite", false),
