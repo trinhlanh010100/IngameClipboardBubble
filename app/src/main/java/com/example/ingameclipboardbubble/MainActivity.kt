@@ -929,10 +929,11 @@ class MainActivity : Activity() {
         // Quick actions are shortcuts only. Selection-dependent actions stay in the
         // contextual selection bar and are deliberately not configurable here.
         val quickPrefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
-        val enabledQuick = (quickPrefs.getString("enabled", "0,1,2,3") ?: "0,1,2,3")
-            .split(",").mapNotNull { it.toIntOrNull() }.filter { it in 0..3 }.toSet()
-        val quickOrder = (quickPrefs.getString("order", "0,1,2,3") ?: "0,1,2,3")
-            .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabledQuick }.distinct()
+        val quickConfig = QuickActionConfig.parse(
+            quickPrefs.getString("enabled", null), quickPrefs.getString("order", null)
+        )
+        val enabledQuick = quickConfig.enabled
+        val quickOrder = quickConfig.order
         val quickActions = listOf< Pair<String, () -> Unit> >(
             (if (selectionMode) "Thoát chọn" else "Chọn nhiều") to {
                 selectionMode = !selectionMode
@@ -1850,10 +1851,11 @@ class MainActivity : Activity() {
             })
             // Filters are shown once through the configurable action bar below.
             val quickPrefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
-            val enabledQuick = (quickPrefs.getString("enabled", "0,1,2,3") ?: "0,1,2,3")
-                .split(",").mapNotNull { it.toIntOrNull() }.filter { it in 0..3 }.toSet()
-            val quickOrder = (quickPrefs.getString("order", "0,1,2,3") ?: "0,1,2,3")
-                .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabledQuick }.distinct()
+            val quickConfig = QuickActionConfig.parse(
+                quickPrefs.getString("enabled", null), quickPrefs.getString("order", null)
+            )
+            val enabledQuick = quickConfig.enabled
+            val quickOrder = quickConfig.order
             val folderQuickActions = listOf<Pair<String, () -> Unit>>(
                 (if (folderEntrySelectionMode) "Thoát chọn" else "Chọn nhiều") to {
                     folderEntrySelectionMode = !folderEntrySelectionMode
