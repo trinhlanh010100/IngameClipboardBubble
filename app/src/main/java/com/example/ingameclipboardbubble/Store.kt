@@ -163,14 +163,38 @@ object Store {
     }
 
     private fun decode(raw: String): State {
-        val legacyArray = try { if (raw.trimStart().startsWith("[")) JSONArray(raw) else null } catch (_: Exception) { null }
-        val root = try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
+        // Never turn malformed input into an empty backup: that can make a broken
+        // import look valid and can silently replace or merge zero records.
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) throw IllegalArgumentException("Tệp JSON rỗng.")
+        val legacyArray: JSONArray?
+        val root: JSONObject
+        when {
+            trimmed.startsWith("[") -> {
+                legacyArray = JSONArray(trimmed)
+                root = JSONObject()
+            }
+            trimmed.startsWith("{") -> {
+                root = JSONObject(trimmed)
+                legacyArray = null
+                val hasSupportedPayload =
+                    root.has("names") || root.has("names_json") ||
+                    root.has("groups") || root.has("recent") || root.has("trash")
+                if (!hasSupportedPayload) {
+                    throw IllegalArgumentException("JSON không có cấu trúc dữ liệu ICB được hỗ trợ.")
+                }
+            }
+            else -> throw IllegalArgumentException("Tệp không phải JSON hợp lệ.")
+        }
         val state = State()
         state.names.clear()
         state.groups.clear()
         state.recent.clear()
         state.trash.clear()
-        val names = root.optJSONArray("names") ?: root.optJSONArray("names_json") ?: legacyArray ?: try { val legacyText = root.optString("names_json", ""); if (legacyText.isNotEmpty()) JSONArray(legacyText) else JSONArray() } catch (_: Exception) { JSONArray() }
+        val names = root.optJSONArray("names") ?: root.optJSONArray("names_json") ?: legacyArray ?: run {
+            val legacyText = root.optString("names_json", "")
+            if (legacyText.isNotEmpty()) JSONArray(legacyText) else JSONArray()
+        }
         if (names.length() > 50_000) throw IllegalArgumentException("JSON vượt quá giới hạn 50.000 nội dung.")
         for (i in 0 until names.length()) {
             val o = names.optJSONObject(i)
