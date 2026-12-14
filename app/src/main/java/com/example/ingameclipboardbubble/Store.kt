@@ -207,6 +207,7 @@ object Store {
                 item.copy(groupId = UNCATEGORIZED) else item
         }
         val recent = root.optJSONArray("recent") ?: JSONArray()
+        if (recent.length() > 1_000) throw IllegalArgumentException("JSON có quá nhiều bản ghi lịch sử.")
         for (i in 0 until recent.length()) {
             val o = recent.optJSONObject(i) ?: continue
             val recentValue = o.optString("value")
@@ -223,6 +224,7 @@ object Store {
             ))
         }
         val trash = root.optJSONArray("trash") ?: JSONArray()
+        if (trash.length() > 50_000) throw IllegalArgumentException("JSON có quá nhiều mục trong thùng rác.")
         for (i in 0 until trash.length()) {
             val o = trash.optJSONObject(i) ?: continue
             state.trash.add(IcbName(
