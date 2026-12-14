@@ -49,6 +49,34 @@ class StoreImportSelectionTest {
     }
 
     @Test
+    fun quickActionConfigAppendsEnabledActionsMissingFromSavedOrder() {
+        val config = QuickActionConfig.parse("0,1,2,3", "2,0")
+        assertEquals(setOf(0, 1, 2, 3), config.enabled)
+        assertEquals(listOf(2, 0, 1, 3), config.order)
+    }
+
+    @Test
+    fun quickActionConfigFiltersDisabledAndInvalidIndexes() {
+        val config = QuickActionConfig.parse("3,1,99", "0,3,3,88,1")
+        assertEquals(setOf(1, 3), config.enabled)
+        assertEquals(listOf(3, 1), config.order)
+    }
+
+    @Test
+    fun quickActionConfigAllowsAllActionsToBeDisabled() {
+        val config = QuickActionConfig.parse("", "0,1,2,3")
+        assertEquals(emptySet<Int>(), config.enabled)
+        assertEquals(emptyList<Int>(), config.order)
+    }
+
+    @Test
+    fun quickActionConfigRecoversFromCorruptNonEmptyPreferences() {
+        val config = QuickActionConfig.parse("invalid", "also-invalid")
+        assertEquals(setOf(0, 1, 2, 3), config.enabled)
+        assertEquals(listOf(0, 1, 2, 3), config.order)
+    }
+
+    @Test
     fun mergingSameJsonTrashBackupTwiceDoesNotDuplicateEntries() {
         val trash = IcbName(
             id = "trash-1", value = "Deleted player", groupId = "folder",
