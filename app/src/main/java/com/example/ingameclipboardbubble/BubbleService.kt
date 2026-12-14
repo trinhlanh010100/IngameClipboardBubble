@@ -637,77 +637,23 @@ class BubbleService : Service() {
      * never as a successful save.
      */
     private fun openCapture() {
-        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clip = try {
-            clipboard.primaryClip
-        } catch (e: SecurityException) {
-            android.util.Log.w("ICBBubbleService", "Android denied clipboard access.", e)
-            Store.recordRecent(this, "", "failed", "Android từ chối truy cập clipboard trong trạng thái hiện tại; chưa lưu dữ liệu.")
-            reportCaptureStatus(STATUS_UNAVAILABLE)
-            return
+        val intent = Intent(this, ClipboardCaptureActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_NO_ANIMATION or
+                    Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+            )
+        }
+        val pending = PendingIntent.getActivity(
+            this, 11, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        try {
+            pending.send()
         } catch (e: Exception) {
-            android.util.Log.w("ICBBubbleService", "Clipboard read failed.", e)
-            Store.recordRecent(this, "", "failed", "Không thể đọc clipboard do lỗi hệ thống; chưa lưu dữ liệu.")
+            android.util.Log.w("ICBBubbleService", "Unable to open clipboard capture Activity.", e)
+            Store.recordRecent(this, "", "failed", "Không mở được cửa sổ đọc clipboard; chưa lưu dữ liệu.")
             reportCaptureStatus(STATUS_UNAVAILABLE)
-            return
-        }
-
-        if (clip == null) {
-            Store.recordRecent(this, "", "failed", "Android không cung cấp clipboard khi ICB không có input focus; chưa lưu dữ liệu.")
-            reportCaptureStatus(STATUS_UNAVAILABLE)
-            return
-        }
-        if (clip.itemCount <= 0) {
-            Store.recordRecent(this, "", "failed", "Clipboard hiện không có mục dữ liệu văn bản.")
-            reportCaptureStatus(STATUS_EMPTY)
-            return
-        }
-
-        val value = try {
-            clip.getItemAt(0).coerceToText(this)?.toString()
-        } catch (e: Exception) {
-            android.util.Log.w("ICBBubbleService", "Could not convert clipboard item to text.", e)
-            Store.recordRecent(this, "", "failed", "Không thể chuyển nội dung clipboard thành văn bản; chưa lưu dữ liệu.")
-            reportCaptureStatus(STATUS_UNAVAILABLE)
-            return
-        }
-        if (value.isNullOrEmpty()) {
-            Store.recordRecent(this, "", "failed", "Clipboard không chứa văn bản.")
-            reportCaptureStatus(STATUS_EMPTY)
-            return
-        }
-
-        // Preserve the exact clipboard string, including Unicode and whitespace.
-        val prefs = getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE)
-        val allowDuplicates = prefs.getBoolean(KEY_ALLOW_DUPLICATE_CLIPBOARD, false)
-        val nicknameMode = getSharedPreferences("icb_nickname_preferences", MODE_PRIVATE)
-            .getBoolean("recognize_parentheses", false)
-        val parsedNickname = if (nicknameMode) NicknameParser.parse(value) else null
-        val parsedName = parsedNickname?.name ?: value
-        val saved = try {
-            if (parsedNickname != null) {
-                Store.addGameName(
-                    this, parsedName, parsedNickname.nickname, value,
-                    allowDuplicate = allowDuplicates
-                )
-            } else {
-                Store.addName(this, value, allowDuplicate = allowDuplicates)
-            }
-        } catch (e: Exception) {
-            android.util.Log.e("ICBBubbleService", "Could not persist clipboard text.", e)
-            false
-        }
-
-        if (saved) {
-            reportCaptureStatus(STATUS_SAVED)
-        } else if (!allowDuplicates && Store.getEntries(this).any {
-                it.value == parsedName && it.groupId == Store.getDefaultCaptureGroupId(this)
-            }) {
-            Store.recordRecent(this, value, "duplicate")
-            reportCaptureStatus(STATUS_DUPLICATE)
-        } else {
-            Store.recordRecent(this, value, "failed", "Đã đọc được clipboard nhưng không thể lưu dữ liệu.")
-            reportCaptureStatus(STATUS_FAILED)
         }
     }
 
