@@ -51,6 +51,7 @@ class QuickPanelOverlay(
     private var countLabel: TextView? = null
     private var expandButton: TextView? = null
     private var duplicateButton: TextView? = null
+    private var advancedOptionsButton: TextView? = null
     private var nicknameMenuButton: TextView? = null
     private var nicknameExpandedButton: TextView? = null
     private var destinationChooser: LinearLayout? = null
@@ -271,7 +272,7 @@ class QuickPanelOverlay(
             LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
         nicknameExpandedButton = actionText("") { toggleNicknameRecognition() }
         expandedBody.addView(nicknameExpandedButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
-        val expandedDestinationButton = actionText("Chọn nơi lưu thu thập") {
+        val expandedDestinationButton = actionText("Nơi lưu: " + Store.getDefaultCaptureGroupName(context)) {
             val chooser = destinationChooser
             if (chooser?.visibility == View.VISIBLE) chooser.visibility = View.GONE
             else showDestinationChooser()
@@ -326,17 +327,30 @@ class QuickPanelOverlay(
             actionFeedback(if (next == 0) "Quick Panel sẽ không tự ẩn." else "Đã đổi thời gian tự ẩn thành ${next} giây.")
             noteInteraction()
         }
-        settingsRow.addView(autoHideButton, LinearLayout.LayoutParams(0, dp(38), 1f))
-        settingsRow.addView(autoHideTimeButton, LinearLayout.LayoutParams(0, dp(38), 1f))
-        expandedBody.addView(settingsRow)
+        settingsRow.addView(autoHideButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
+        settingsRow.addView(autoHideTimeButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
         duplicateButton = actionText("") {
             val enabled = settings.getBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, false)
             settings.edit().putBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, !enabled).apply()
             refreshSettingsLabels()
-            actionFeedback(if (enabled) "Đã tắt lưu tên trùng." else "Đã bật lưu tên trùng.")
+            actionFeedback(if (enabled) "Đã tắt lưu nội dung trùng." else "Đã bật lưu nội dung trùng.")
             noteInteraction()
         }
-        expandedBody.addView(duplicateButton, LinearLayout.LayoutParams(-1, dp(38)))
+        val advancedSettings = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, dp(4), 0, 0)
+        }
+        advancedSettings.addView(settingsRow, LinearLayout.LayoutParams(-1, dp(38)))
+        advancedSettings.addView(duplicateButton, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(5) })
+        advancedOptionsButton = actionText("Tùy chọn khác  ▾") {
+            val show = advancedSettings.visibility != View.VISIBLE
+            advancedSettings.visibility = if (show) View.VISIBLE else View.GONE
+            advancedOptionsButton?.text = if (show) "Ẩn tùy chọn  ▴" else "Tùy chọn khác  ▾"
+            noteInteraction()
+        }
+        expandedBody.addView(advancedOptionsButton, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(5) })
+        expandedBody.addView(advancedSettings, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         expandedBody.visibility = View.VISIBLE
         // Keep the expanded controls inside a single bounded viewport. On short
         // screens the controls can scroll instead of drawing over one another.
@@ -518,7 +532,7 @@ class QuickPanelOverlay(
             val selected = id == currentId
             chooser.addView(actionText((if (selected) "✓  " else "") + icon + "  " + name) {
                 if (Store.setDefaultCaptureGroupId(context, id)) {
-                    val label = "Nơi lưu thu thập: " + Store.getDefaultCaptureGroupName(context)
+                    val label = "Nơi lưu: " + Store.getDefaultCaptureGroupName(context)
                     destinationButtons.forEach { it.text = label }
                     chooser.visibility = View.GONE
                     actionFeedback("Đã đặt nơi lưu thu thập: ${Store.getDefaultCaptureGroupName(context)}")
