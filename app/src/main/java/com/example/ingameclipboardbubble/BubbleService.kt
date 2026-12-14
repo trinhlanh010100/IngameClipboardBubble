@@ -693,16 +693,6 @@ class BubbleService : Service() {
         }
     }
 
-    private fun openManager() {
-        val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val pending = PendingIntent.getActivity(
-            this, 12, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        try { pending.send() } catch (e: Exception) {
-            android.util.Log.w("ICBBubbleService", "Unable to open manager", e)
-        }
-    }
-
     override fun onDestroy() {
         getSharedPreferences(BUBBLE_PREFS, MODE_PRIVATE).edit().putBoolean(KEY_BUBBLE_RUNNING, false).apply()
         mainHandler.removeCallbacks(resetStatus)
