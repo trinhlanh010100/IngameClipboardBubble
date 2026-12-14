@@ -91,6 +91,16 @@ class DataTransferTest {
     }
 
     @Test
+    fun importsLegacyStructuredV3WithoutOriginalTextField() {
+        val payload = "#ICB-TXT/3\n@Thư mục\n=Tên cũ\n^tag\n!1".toByteArray(Charsets.UTF_8)
+        val row = DataTransfer.importTxt(payload).single()
+        assertEquals("Tên cũ", row.value)
+        assertEquals("Tên cũ", row.originalText)
+        assertEquals("tag", row.nickname)
+        assertEquals(true, row.pinned)
+    }
+
+    @Test
     fun importsFiveThousandRowsWithoutDroppingContent() {
         val values = (1..5_000).map { "Nội dung $it" }
         val payload = values.joinToString("\n").toByteArray(Charsets.UTF_8)
