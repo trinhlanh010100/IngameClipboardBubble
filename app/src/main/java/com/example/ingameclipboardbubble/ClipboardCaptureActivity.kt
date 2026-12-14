@@ -108,14 +108,11 @@ class ClipboardCaptureActivity : Activity() {
         val allowDuplicates = prefs.getBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, false)
         val nicknameMode = getSharedPreferences("icb_nickname_preferences", MODE_PRIVATE)
             .getBoolean("recognize_parentheses", false)
-        val nicknameMatch = if (nicknameMode)
-            Regex("^(.*\\S)\\s*\\(([^()]*)\\)$").matchEntire(value)
-        else null
-        val parsedName = nicknameMatch?.groupValues?.get(1) ?: value
-        val parsedNickname = nicknameMatch?.groupValues?.get(2)?.trim().orEmpty()
+        val parsedNickname = if (nicknameMode) NicknameParser.parse(value) else null
+        val parsedName = parsedNickname?.name ?: value
         val saved = try {
-            if (nicknameMatch != null && parsedNickname.isNotBlank())
-                Store.addGameName(this, parsedName, parsedNickname, value)
+            if (parsedNickname != null)
+                Store.addGameName(this, parsedName, parsedNickname.nickname, value)
             else Store.addName(this, value, allowDuplicate = allowDuplicates)
         } catch (e: Exception) {
             Log.e(TAG, "Could not persist clipboard text.", e)
