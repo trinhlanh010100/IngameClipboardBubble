@@ -75,7 +75,8 @@ class DataTransferTest {
             groupId = "folder-1",
             createdAt = 1L,
             pinned = true,
-            nickname = "Biệt danh"
+            nickname = "Biệt danh",
+            originalText = "Nguồn gốc: $value"
         )
         val folder = IcbGroup(id = "folder-1", name = "Ảnh")
 
@@ -86,6 +87,7 @@ class DataTransferTest {
         assertEquals("Ảnh", rows.single().groupName)
         assertEquals("Biệt danh", rows.single().nickname)
         assertEquals(true, rows.single().pinned)
+        assertEquals("Nguồn gốc: $value", rows.single().originalText)
     }
 
     @Test
@@ -115,7 +117,7 @@ class DataTransferTest {
     fun xlsxRoundTripPreservesUnicodeSpecialCharactersAndMetadata() {
         val values = listOf(
             IcbName("id-1", "ŠﾐE•Heo & <Toufu> 🌸", "folder", 1L,
-                favorite = true, note = "ghi chú & <tag>", pinned = true, nickname = "D5"),
+                favorite = true, note = "ghi chú & <tag>", pinned = true, nickname = "D5", originalText = "Clipboard thô: ŠﾐE•Heo 🌸"),
             IcbName("id-2", "Tên có dấu \"nháy\" và 'đơn'", "folder", 2L,
                 originalText = "Tên có dấu \"nháy\" và 'đơn'")
         )
@@ -131,7 +133,9 @@ class DataTransferTest {
         assertEquals(true, imported[0].favorite)
         assertEquals("D5", imported[0].nickname)
         assertEquals(true, imported[0].pinned)
+        assertEquals(values[0].originalText, imported[0].originalText)
         assertEquals(values[1].value, imported[1].value)
+        assertEquals(values[1].originalText, imported[1].originalText)
     }
 
     @Test
@@ -177,12 +181,13 @@ class DataTransferTest {
     @Test
     fun structuredTxtPreservesTrailingSpacesAndUnicodeExactly() {
         val exactValue = "  ŠﾐE•Heo  🌸  "
-        val source = IcbName("exact", exactValue, "folder", 1L, nickname = "  D5  ")
+        val source = IcbName("exact", exactValue, "folder", 1L, nickname = "  D5  ", originalText = "Raw clipboard: $exactValue (  D5  )")
         val rows = DataTransfer.importTxt(
             DataTransfer.exportTxtStructured(listOf(source), listOf(IcbGroup("folder", "Nhóm")))
         )
         assertEquals(exactValue, rows.single().value)
         assertEquals("  D5  ", rows.single().nickname)
+        assertEquals("Raw clipboard: $exactValue (  D5  )", rows.single().originalText)
     }
 
     @Test
