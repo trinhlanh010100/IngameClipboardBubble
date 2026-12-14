@@ -3579,7 +3579,7 @@ class MainActivity : Activity() {
                 val itemCheck = CheckBox(this).apply {
                     text = entry.value
                     isChecked = true
-                    setTextColor(themeColor(0xFF344054.toInt()))
+                    setTextColor(themeColor(0xFF475467.toInt()))
                     setPadding(dp(22), dp(2), 0, dp(2))
                     setOnCheckedChangeListener { _, checked ->
                         if (!syncing) {
@@ -3608,7 +3608,7 @@ class MainActivity : Activity() {
                 val itemCheck = CheckBox(this).apply {
                     text = entry.value
                     isChecked = true
-                    setTextColor(themeColor(0xFF344054.toInt()))
+                    setTextColor(themeColor(0xFF475467.toInt()))
                     setOnCheckedChangeListener { _, checked ->
                         if (checked) selectedEntries.add(entry.id) else selectedEntries.remove(entry.id)
                         allCheck.isChecked = selectedGroups.size == preview.groups.size && selectedEntries.size == preview.entries.size
