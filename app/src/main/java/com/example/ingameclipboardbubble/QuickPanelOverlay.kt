@@ -343,7 +343,7 @@ class QuickPanelOverlay(
             isFillViewport = true
             isVerticalScrollBarEnabled = true
             clipToPadding = true
-            addView(expandedBody, ScrollView.LayoutParams(
+            addView(expandedBody, ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ))
