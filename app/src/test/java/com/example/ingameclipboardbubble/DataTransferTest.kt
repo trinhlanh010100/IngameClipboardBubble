@@ -112,6 +112,53 @@ class DataTransferTest {
     }
 
     @Test
+    fun xlsxRoundTripPreservesUnicodeSpecialCharactersAndMetadata() {
+        val values = listOf(
+            IcbName("id-1", "ŠﾐE•Heo & <Toufu> 🌸", "folder", 1L,
+                favorite = true, note = "ghi chú & <tag>", pinned = true, nickname = "D5"),
+            IcbName("id-2", "Tên có dấu \"nháy\" và 'đơn'", "folder", 2L,
+                originalText = "Tên có dấu \"nháy\" và 'đơn'")
+        )
+        val groups = listOf(IcbGroup("folder", "Thư mục & <đẹp>"))
+        val exported = DataTransfer.exportXlsx(values, groups)
+
+        val imported = DataTransfer.importXlsx(exported)
+
+        assertEquals(2, imported.size)
+        assertEquals(values[0].value, imported[0].value)
+        assertEquals("Thư mục & <đẹp>", imported[0].groupName)
+        assertEquals("ghi chú & <tag>", imported[0].note)
+        assertEquals(true, imported[0].favorite)
+        assertEquals("D5", imported[0].nickname)
+        assertEquals(true, imported[0].pinned)
+        assertEquals(values[1].value, imported[1].value)
+    }
+
+    @Test
+    fun xlsxImportRejectsEmptyOrNonWorkbookZip() {
+        val output = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(output).use { zip ->
+            zip.putNextEntry(java.util.zip.ZipEntry("readme.txt"))
+            zip.write("not an Excel workbook".toByteArray())
+            zip.closeEntry()
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            DataTransfer.importXlsx(output.toByteArray())
+        }
+    }
+
+    @Test
+    fun structuredTxtPreservesTrailingSpacesAndUnicodeExactly() {
+        val exactValue = "  ŠﾐE•Heo  🌸  "
+        val source = IcbName("exact", exactValue, "folder", 1L, nickname = "  D5  ")
+        val rows = DataTransfer.importTxt(
+            DataTransfer.exportTxtStructured(listOf(source), listOf(IcbGroup("folder", "Nhóm")))
+        )
+        assertEquals(exactValue, rows.single().value)
+        assertEquals("  D5  ", rows.single().nickname)
+    }
+
+    @Test
     fun rejectsTxtFilesAboveTheSafeRowLimit() {
         val payload = (1..50_001).joinToString("\n") { "Item $it" }.toByteArray(Charsets.UTF_8)
 
