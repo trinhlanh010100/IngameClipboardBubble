@@ -709,9 +709,11 @@ object Store {
                 return false
             }
             val before = encode(state)
+            val shouldApplyNickname = existing.nickname.isBlank() && cleanNickname.isNotBlank()
             state.names[existingIndex] = existing.copy(
                 groupId = safeGroupId,
-                nickname = if (existing.nickname.isBlank()) cleanNickname else existing.nickname
+                nickname = if (shouldApplyNickname) cleanNickname else existing.nickname,
+                originalText = if (shouldApplyNickname) originalText else existing.originalText
             )
             state.recent.add(IcbRecent(cleanName, System.currentTimeMillis(),
                 if (existing.groupId != safeGroupId) "moved" else "nickname_updated"))
