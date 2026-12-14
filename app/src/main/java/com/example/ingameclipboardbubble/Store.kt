@@ -913,6 +913,7 @@ object Store {
                             mapped[source.id] = existing.id
                         } else {
                             val newId = if (groupIds.add(source.id)) source.id else UUID.randomUUID().toString()
+                            groupIds.add(newId)
                             val accessibleLogo = source.logoUri.takeIf { rawUri ->
                                 if (rawUri.isBlank()) false else try {
                                     context.contentResolver.openInputStream(android.net.Uri.parse(rawUri))?.use { }
@@ -1013,6 +1014,7 @@ object Store {
                         if (existing != null) groupIdMap[sourceGroup.id] = existing.id
                         else {
                             val safeId = if (groupIds.add(sourceGroup.id)) sourceGroup.id else UUID.randomUUID().toString()
+                            groupIds.add(safeId)
                             val created = sourceGroup.copy(id = safeId, parentId = mappedParent)
                             current.groups.add(created)
                             groupsById[safeId] = created
