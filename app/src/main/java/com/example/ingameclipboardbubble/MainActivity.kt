@@ -4029,7 +4029,7 @@ class MainActivity : Activity() {
             it.value in existingValues || !seenJsonValues.add(it.value)
         }
         val summary = TextView(this).apply {
-            text = "Tệp có ${preview.groups.size} thư mục và ${preview.entries.size} nội dung • Trùng hiện có: $duplicateCount."
+            text = "Tệp có ${preview.groups.size} thư mục, ${preview.entries.size} nội dung, ${preview.recent.size} lịch sử và ${preview.trash.size} mục thùng rác • Trùng nội dung: $duplicateCount."
             textSize = 13f
             setTextColor(themeColor(0xFF182235.toInt()))
         }
@@ -4177,8 +4177,19 @@ class MainActivity : Activity() {
 
         val dialog = AlertDialog.Builder(this).setTitle("Xem trước dữ liệu JSON")
             .setView(box).setNegativeButton("Hủy", null)
-            .setPositiveButton("Tiếp tục", null).create()
+            .setNeutralButton("Gộp toàn bộ", null)
+            .setPositiveButton("Tiếp tục chọn", null).create()
         dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                AlertDialog.Builder(this)
+                    .setTitle("Gộp toàn bộ bản sao lưu?")
+                    .setMessage("Nhập toàn bộ thư mục, nội dung, lịch sử và thùng rác. Dữ liệu hiện tại không bị xóa; mục trùng sẽ được đối chiếu.")
+                    .setNegativeButton("Hủy", null)
+                    .setPositiveButton("Gộp toàn bộ") { _, _ ->
+                        dialog.dismiss()
+                        startFullJsonMerge(raw)
+                    }.show()
+            }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 if (selectedGroups.isEmpty() && selectedEntries.isEmpty()) {
                     toast("Hãy chọn thư mục hoặc nội dung cần nhập.")
@@ -4272,6 +4283,29 @@ class MainActivity : Activity() {
                         "Không có dữ liệu mới được nhập hoặc không thể lưu. Dữ liệu hiện tại được giữ nguyên.")
                 }.setNegativeButton("Hủy", null).show()
         } else next(0)
+    }
+
+    private fun startFullJsonMerge(raw: String) {
+        if (!showImportProgress("Đang gộp toàn bộ bản sao lưu...")) return
+        Thread({
+            var success = false
+            var error: String? = null
+            try {
+                success = Store.importJsonSelected(this, raw, replace = false, selectedIndexes = null)
+            } catch (e: Exception) {
+                error = e.message ?: "Không thể gộp bản sao lưu."
+            }
+            runOnUiThread {
+                dismissImportProgress()
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (error != null) toast("Không thể gộp JSON: $error")
+                else finishJsonImport(
+                    success,
+                    "Đã gộp toàn bộ bản sao lưu, gồm thư mục, nội dung, lịch sử và thùng rác.",
+                    "Không có dữ liệu mới để gộp hoặc không thể lưu. Dữ liệu hiện tại được giữ nguyên."
+                )
+            }
+        }, "icb-json-full-merge").start()
     }
 
     private fun startJsonImport(
