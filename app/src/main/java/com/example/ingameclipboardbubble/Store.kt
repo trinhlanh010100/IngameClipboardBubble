@@ -988,6 +988,7 @@ object Store {
         }
         if (chosenNames.isEmpty() && incoming.groups.isEmpty() && incoming.recent.isEmpty() && incoming.trash.isEmpty()) return false
         return mutate(context) { current ->
+            var changed = false
             if (replace) {
                 val replacementNames = chosenNames.distinctBy { it.value }
                 current.names.clear()
@@ -999,6 +1000,7 @@ object Store {
                 replacementNames.forEach { item ->
                     current.recent.add(IcbRecent(item.value, System.currentTimeMillis(), "imported"))
                 }
+                changed = true
             } else {
                 val groupIdMap = mutableMapOf<String, String>()
                 val groupsById = current.groups.associateBy { it.id }.toMutableMap()
@@ -1031,6 +1033,7 @@ object Store {
                             } ?: ""
                             val created = sourceGroup.copy(id = safeId, parentId = mappedParent, logoUri = safeLogoUri)
                             current.groups.add(created)
+                            changed = true
                             groupsById[safeId] = created
                             groupsByParentAndName[groupKey(mappedParent, created.name)] = created
                             groupIdMap[sourceGroup.id] = safeId
@@ -1053,6 +1056,7 @@ object Store {
                         } ?: ""
                         val created = sourceGroup.copy(id = safeId, parentId = null, logoUri = safeLogoUri)
                         current.groups.add(created)
+                        changed = true
                         groupsById[safeId] = created
                         groupsByParentAndName[groupKey(null, created.name)] = created
                     }
@@ -1067,19 +1071,24 @@ object Store {
                         newlyAdded.add(added)
                     }
                 }
-                incoming.recent.filter { incomingItem -> current.recent.none { it.id == incomingItem.id } }
-                    .forEach(current.recent::add)
+                val newRecent = incoming.recent.filter { incomingItem -> current.recent.none { it.id == incomingItem.id } }
+                if (newRecent.isNotEmpty()) {
+                    current.recent.addAll(newRecent)
+                    changed = true
+                }
                 val existingTrashIds = current.trash.mapTo(HashSet()) { it.id }
                 incoming.trash.forEach { item ->
                     val safeId = if (existingTrashIds.add(item.id)) item.id else UUID.randomUUID().toString()
                     current.trash.add(item.copy(id = safeId))
+                    changed = true
                 }
                 newlyAdded.forEach { item ->
                     current.recent.add(IcbRecent(item.value, System.currentTimeMillis(), "imported"))
                 }
+                if (newlyAdded.isNotEmpty()) changed = true
             }
             while (current.recent.size > RECENT_LIMIT) current.recent.removeAt(0)
-            true
+            changed
         }
     }
 
