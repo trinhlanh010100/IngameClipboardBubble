@@ -78,6 +78,18 @@ object Store {
         return result
     }
 
+    internal fun isGroupSelectionComplete(
+        groups: List<IcbGroup>,
+        entries: List<IcbName>,
+        selectedGroupIds: Set<String>,
+        selectedEntryIds: Set<String>,
+        rootId: String
+    ): Boolean {
+        val subtree = groupSubtreeIds(groups, rootId)
+        return subtree.all { it in selectedGroupIds } &&
+            entries.filter { it.groupId in subtree }.all { it.id in selectedEntryIds }
+    }
+
     internal fun selectedGroupsWithAncestors(groups: List<IcbGroup>, selectedIds: Set<String>): Set<String> {
         val byId = groups.associateBy { it.id }
         val result = linkedSetOf<String>()
