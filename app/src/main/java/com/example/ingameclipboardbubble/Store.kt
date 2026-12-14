@@ -27,7 +27,12 @@ data class IcbGroup(
     val parentId: String? = null
 )
 
-data class IcbImportPreview(val groups: List<IcbGroup>, val entries: List<IcbName>)
+data class IcbImportPreview(
+    val groups: List<IcbGroup>,
+    val entries: List<IcbName>,
+    val recent: List<IcbRecent> = emptyList(),
+    val trash: List<IcbName> = emptyList()
+)
 
 data class IcbImportResult(
     val selectedCount: Int,
@@ -838,7 +843,7 @@ object Store {
             if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return null
             val state = decode(raw)
             if (state.names.isEmpty() && state.groups.isEmpty()) return null
-            IcbImportPreview(state.groups.toList(), state.names.toList())
+            IcbImportPreview(state.groups.toList(), state.names.toList(), state.recent.toList(), state.trash.toList())
         } catch (_: Exception) { null }
     }
 
@@ -981,7 +986,7 @@ object Store {
         val chosenNames = incoming.names.filterIndexed { index, item ->
             (selectedIndexes == null || index in selectedIndexes) && item.value.isNotEmpty()
         }
-        if (chosenNames.isEmpty() && incoming.groups.isEmpty()) return false
+        if (chosenNames.isEmpty() && incoming.groups.isEmpty() && incoming.recent.isEmpty() && incoming.trash.isEmpty()) return false
         return mutate(context) { current ->
             if (replace) {
                 val replacementNames = chosenNames.distinctBy { it.value }
@@ -1050,6 +1055,11 @@ object Store {
                 }
                 incoming.recent.filter { incomingItem -> current.recent.none { it.id == incomingItem.id } }
                     .forEach(current.recent::add)
+                val existingTrashIds = current.trash.mapTo(HashSet()) { it.id }
+                incoming.trash.forEach { item ->
+                    val safeId = if (existingTrashIds.add(item.id)) item.id else UUID.randomUUID().toString()
+                    current.trash.add(item.copy(id = safeId))
+                }
                 newlyAdded.forEach { item ->
                     current.recent.add(IcbRecent(item.value, System.currentTimeMillis(), "imported"))
                 }
