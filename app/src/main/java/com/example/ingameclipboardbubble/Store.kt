@@ -842,7 +842,7 @@ object Store {
             val trimmed = raw.trimStart()
             if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return null
             val state = decode(raw)
-            if (state.names.isEmpty() && state.groups.isEmpty()) return null
+            if (state.names.isEmpty() && state.groups.isEmpty() && state.recent.isEmpty() && state.trash.isEmpty()) return null
             IcbImportPreview(state.groups.toList(), state.names.toList(), state.recent.toList(), state.trash.toList())
         } catch (_: Exception) { null }
     }
