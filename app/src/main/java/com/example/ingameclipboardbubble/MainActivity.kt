@@ -4117,7 +4117,11 @@ class MainActivity : Activity() {
 
         fun rowSelected(index: Int): Boolean {
             val (group, entry) = previewRows[index]
-            return if (group != null) group.id in selectedGroups else entry?.let { it.id in selectedEntries } ?: false
+            return if (group != null) {
+                Store.isGroupSelectionComplete(
+                    preview.groups, preview.entries, selectedGroups, selectedEntries, group.id
+                )
+            } else entry?.let { it.id in selectedEntries } ?: false
         }
 
         fun updateGroupSelection(groupId: String, checked: Boolean) {
