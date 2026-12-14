@@ -4,6 +4,30 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class StoreImportSelectionTest {
+    @Test
+    fun malformedJsonIsRejectedInsteadOfBecomingAnEmptyBackup() {
+        assertEquals(null, Store.previewImport("{not-valid-json"))
+        assertEquals(null, Store.previewImport(""))
+        assertEquals(null, Store.previewImport("   "))
+    }
+
+    @Test
+    fun unsupportedJsonObjectIsRejected() {
+        assertEquals(null, Store.previewImport("""{"unrelated":"payload"}"""))
+    }
+
+    @Test
+    fun legacyStringArrayJsonRemainsImportable() {
+        val preview = Store.previewImport("""["Player A","Player B"]""")
+        assertEquals(listOf("Player A", "Player B"), preview?.entries?.map { it.value })
+    }
+
+    @Test
+    fun validStructuredJsonRemainsImportable() {
+        val preview = Store.previewImport("""{"schemaVersion":6,"names":[{"id":"one","value":"Player","groupId":"uncategorized"}],"groups":[]}""")
+        assertEquals(listOf("Player"), preview?.entries?.map { it.value })
+    }
+
     private val groups = listOf(
         IcbGroup(id = "root", name = "Gốc"),
         IcbGroup(id = "child", name = "Con", parentId = "root"),
