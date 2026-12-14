@@ -104,7 +104,7 @@ class DataTransferTest {
     fun importsCommonListSizesWithoutDroppingRows() {
         listOf(10, 100, 500, 1_000, 5_000).forEach { size ->
             val values = (1..size).map { "Mục $it" }
-            val rows = DataTransfer.importTxt(values.joinToString("\\n").toByteArray(Charsets.UTF_8))
+            val rows = DataTransfer.importTxt(values.joinToString("\n").toByteArray(Charsets.UTF_8))
             assertEquals("Số dòng nhập sai với bộ dữ liệu $size", size, rows.size)
             assertEquals(values.first(), rows.first().value)
             assertEquals(values.last(), rows.last().value)
