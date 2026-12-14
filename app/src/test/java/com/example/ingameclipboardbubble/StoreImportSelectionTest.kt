@@ -47,4 +47,36 @@ class StoreImportSelectionTest {
 
         assertEquals(-1, Store.gameNameDuplicateIndex(entries, "Player", allowDuplicate = true))
     }
+
+    @Test
+    fun mergingSameJsonTrashBackupTwiceDoesNotDuplicateEntries() {
+        val trash = IcbName(
+            id = "trash-1", value = "Deleted player", groupId = "folder",
+            createdAt = 10L, note = "old", originalText = "Deleted player (D5)"
+        )
+
+        val firstImport = Store.mergeTrashEntries(emptyList(), listOf(trash))
+        val secondImport = Store.mergeTrashEntries(firstImport, listOf(trash))
+
+        assertEquals(listOf(trash), firstImport)
+        assertEquals(emptyList<IcbName>(), secondImport)
+    }
+
+    @Test
+    fun trashIdCollisionKeepsDifferentRecordAndRemainsIdempotent() {
+        val existing = IcbName(
+            id = "shared-id", value = "Old player", groupId = "folder", createdAt = 10L
+        )
+        val incoming = IcbName(
+            id = "shared-id", value = "New player", groupId = "folder", createdAt = 20L
+        )
+
+        val additions = Store.mergeTrashEntries(listOf(existing), listOf(incoming))
+        val combined = listOf(existing) + additions
+
+        assertEquals(1, additions.size)
+        assertEquals("New player", additions.single().value)
+        assertEquals(false, additions.single().id == existing.id)
+        assertEquals(emptyList<IcbName>(), Store.mergeTrashEntries(combined, listOf(incoming)))
+    }
 }
