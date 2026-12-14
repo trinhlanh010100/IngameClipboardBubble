@@ -91,6 +91,24 @@ object Store {
     private fun groupKey(parentId: String?, name: String): String =
         (parentId ?: "") + "\u0000" + name.lowercase(java.util.Locale.ROOT)
 
+    internal fun mergeTrashEntries(existing: List<IcbName>, incoming: List<IcbName>): List<IcbName> {
+        val knownIds = existing.mapTo(HashSet()) { it.id }
+        val knownContent = existing.mapTo(HashSet()) { it.copy(id = "") }
+        val additions = mutableListOf<IcbName>()
+        incoming.forEach { item ->
+            // Ignore a previously imported copy even if an earlier ID collision
+            // required assigning it a new local ID.
+            if (!knownContent.add(item.copy(id = ""))) return@forEach
+            val safeId = if (knownIds.add(item.id)) item.id else {
+                var generated: String
+                do { generated = UUID.randomUUID().toString() } while (!knownIds.add(generated))
+                generated
+            }
+            additions.add(item.copy(id = safeId))
+        }
+        return additions
+    }
+
     private data class State(
         val names: MutableList<IcbName> = mutableListOf(),
         val groups: MutableList<IcbGroup> = mutableListOf(),
@@ -1107,10 +1125,9 @@ object Store {
                     current.recent.addAll(newRecent)
                     changed = true
                 }
-                val existingTrashIds = current.trash.mapTo(HashSet()) { it.id }
-                incoming.trash.forEach { item ->
-                    val safeId = if (existingTrashIds.add(item.id)) item.id else UUID.randomUUID().toString()
-                    current.trash.add(item.copy(id = safeId))
+                val newTrashEntries = mergeTrashEntries(current.trash, incoming.trash)
+                if (newTrashEntries.isNotEmpty()) {
+                    current.trash.addAll(newTrashEntries)
                     changed = true
                 }
                 newlyAdded.forEach { item ->
