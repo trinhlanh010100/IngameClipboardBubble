@@ -145,7 +145,7 @@ class BubbleService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_edit)
             .setContentTitle("Clipboard Bubble đang hoạt động")
-            .setContentText("Chạm 1 lần lưu clipboard; chạm 2 lần mở tác vụ; giữ + kéo để di chuyển.")
+            .setContentText("Chạm 1 lần lưu; chạm 2 lần mở tác vụ; giữ yên mở danh sách; giữ + kéo di chuyển.")
             .setContentIntent(openIntent)
             .setOngoing(true)
             .build()
@@ -311,7 +311,14 @@ class BubbleService : Service() {
                     }
                     if (event.action == MotionEvent.ACTION_UP && !moved) {
                         mainHandler.removeCallbacks(autoCollapse)
-                        if (secondTapCandidate) {
+                        val heldDurationMs = (System.currentTimeMillis() - downAt).coerceAtLeast(0L)
+                        if (BubbleGestureClassifier.shouldOpenManager(
+                                heldDurationMs, moved, android.view.ViewConfiguration.getLongPressTimeout()
+                            )) {
+                            handler.removeCallbacks(singleTap)
+                            singleTapPending = false
+                            openManager()
+                        } else if (secondTapCandidate) {
                             handler.removeCallbacks(singleTap)
                             singleTapPending = false
                             if (isCollapsed) expandBubble()
@@ -653,6 +660,19 @@ class BubbleService : Service() {
                 .setPackage(packageName)
                 .putExtra(EXTRA_CAPTURE_STATUS, status)
         )
+    }
+
+    private fun openManager() {
+        try {
+            startActivity(
+                Intent(this, MainActivity::class.java).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+            )
+        } catch (e: Exception) {
+            android.util.Log.w("ICBBubbleService", "Unable to open the manager screen.", e)
+            Toast.makeText(this, "Không mở được danh sách quản lý.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun openQuickActions() {
