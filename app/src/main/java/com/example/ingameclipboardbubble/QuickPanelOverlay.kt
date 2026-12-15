@@ -149,6 +149,8 @@ class QuickPanelOverlay(
         }.apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(12))
+            clipChildren = true
+            clipToPadding = true
             background = rounded(surface, dp(18))
             elevation = dp(16).toFloat()
         }
@@ -305,7 +307,10 @@ class QuickPanelOverlay(
             setTextColor(secondary)
             setPadding(dp(2), dp(7), dp(2), 0)
         }
-        expandedBody.addView(countLabel)
+        expandedBody.addView(countLabel, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(10)
+            bottomMargin = dp(8)
+        })
 
         val settings = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
         val settingsRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
@@ -326,9 +331,12 @@ class QuickPanelOverlay(
             actionFeedback(if (next == 0) "Quick Panel sẽ không tự ẩn." else "Đã đổi thời gian tự ẩn thành ${next} giây.")
             noteInteraction()
         }
-        settingsRow.addView(autoHideButton, LinearLayout.LayoutParams(0, dp(38), 1f))
-        settingsRow.addView(autoHideTimeButton, LinearLayout.LayoutParams(0, dp(38), 1f))
-        expandedBody.addView(settingsRow)
+        settingsRow.addView(autoHideButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
+        settingsRow.addView(autoHideTimeButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(4) })
+        expandedBody.addView(settingsRow, LinearLayout.LayoutParams(-1, dp(46)).apply {
+            topMargin = dp(4)
+            bottomMargin = dp(6)
+        })
         duplicateButton = actionText("") {
             val enabled = settings.getBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, false)
             settings.edit().putBoolean(BubbleService.KEY_ALLOW_DUPLICATE_CLIPBOARD, !enabled).apply()
@@ -336,7 +344,10 @@ class QuickPanelOverlay(
             actionFeedback(if (enabled) "Đã tắt lưu tên trùng." else "Đã bật lưu tên trùng.")
             noteInteraction()
         }
-        expandedBody.addView(duplicateButton, LinearLayout.LayoutParams(-1, dp(38)))
+        expandedBody.addView(duplicateButton, LinearLayout.LayoutParams(-1, dp(42)).apply {
+            topMargin = dp(2)
+            bottomMargin = dp(8)
+        })
         expandedBody.visibility = View.VISIBLE
         // Keep the expanded controls inside a single bounded viewport. On short
         // screens the controls can scroll instead of drawing over one another.
@@ -565,17 +576,13 @@ class QuickPanelOverlay(
             val width = if (value) (screenWidth - dp(28)).coerceAtLeast(dp(180)).coerceAtMost(dp(420))
                 else dp(292).coerceAtMost((screenWidth - dp(16)).coerceAtLeast(dp(180)))
             lp.width = width
-            if (value) {
-                // Reserve room for the fixed header and screen insets; the
-                // expanded body itself is scrollable and never exceeds this.
-                lp.height = (screenHeight - dp(32)).coerceAtLeast(dp(120))
-                    .coerceAtMost(dp(620))
-            } else {
-                lp.height = WindowManager.LayoutParams.WRAP_CONTENT
-            }
+            // Keep both modes inside the usable screen. Content scrolls inside
+            // the panel viewport rather than growing over the host app/game.
+            val availableHeight = (screenHeight - dp(104)).coerceAtLeast(dp(180))
+            lp.height = if (value) availableHeight.coerceAtMost(dp(620))
+                else (screenHeight * 0.62f).toInt().coerceAtMost(dp(440)).coerceAtLeast(dp(180))
             lp.x = lp.x.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
-            val maxY = if (value) (screenHeight - lp.height).coerceAtLeast(dp(8))
-                else (screenHeight - dp(420)).coerceAtLeast(dp(8))
+            val maxY = (screenHeight - lp.height).coerceAtLeast(dp(8))
             lp.y = lp.y.coerceIn(dp(8), maxY)
             try { windowManager.updateViewLayout(panel, lp) } catch (_: Exception) {}
         }

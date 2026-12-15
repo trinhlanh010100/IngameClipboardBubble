@@ -24,6 +24,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ImageView
 import android.widget.ScrollView
@@ -879,8 +880,10 @@ class MainActivity : Activity() {
         val all = Store.getEntries(this).sortedByDescending { it.pinned }
         val query = searchBox.text.toString()
         val groups = Store.getGroups(this)
+        val hiddenInLobby = hiddenEntryIds("lobby")
         val filtered = all.filter { entry ->
-            (selectedGroup == "all" || entry.groupId == selectedGroup) &&
+            entry.id !in hiddenInLobby &&
+                (selectedGroup == "all" || entry.groupId == selectedGroup) &&
                 (!favoriteOnly || entry.favorite) &&
                 (!pinnedOnly || entry.pinned) &&
                 (query.isEmpty() || entry.value.contains(query, ignoreCase = true) ||
@@ -905,6 +908,9 @@ class MainActivity : Activity() {
             topMargin = dp(4)
             bottomMargin = dp(6)
         })
+        listContainer.addView(actionButton("👁 Tùy chỉnh mục hiển thị ở sảnh chính") {
+            showEntryVisibilityDialog("lobby", "Hiển thị nội dung ở sảnh chính", all)
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(6) })
         val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         filterRow.addView(actionButton(
@@ -1768,6 +1774,39 @@ class MainActivity : Activity() {
 
     private var currentFolderParentId: String? = null
 
+    private fun hiddenEntryIds(scope: String): Set<String> =
+        getSharedPreferences("icb_entry_visibility", MODE_PRIVATE)
+            .getStringSet("hidden:$scope", emptySet())?.toSet() ?: emptySet()
+
+    private fun showEntryVisibilityDialog(scope: String, title: String, entries: List<IcbName>) {
+        if (entries.isEmpty()) {
+            toast("Không có nội dung để cấu hình hiển thị.")
+            return
+        }
+        val selected = entries.map { it.id }.filterNot { it in hiddenEntryIds(scope) }.toMutableSet()
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMultiChoiceItems(entries.map { it.value }.toTypedArray(),
+                BooleanArray(entries.size) { entries[it].id in selected }) { _, which, checked ->
+                val id = entries[which].id
+                if (checked) selected.add(id) else selected.remove(id)
+            }
+            .setNeutralButton("Hiện tất cả") { _, _ ->
+                getSharedPreferences("icb_entry_visibility", MODE_PRIVATE).edit()
+                    .remove("hidden:$scope").apply()
+                refreshList()
+            }
+            .setNegativeButton("Hủy", null)
+            .setPositiveButton("Lưu") { _, _ ->
+                val hidden = entries.map { it.id }.filterNot { it in selected }.toSet()
+                getSharedPreferences("icb_entry_visibility", MODE_PRIVATE).edit()
+                    .putStringSet("hidden:$scope", hidden).apply()
+                refreshList()
+                toast("Đã lưu tùy chọn hiển thị.")
+            }
+            .show()
+    }
+
     private fun renderGroups() {
         val allGroups = Store.getGroups(this)
         val entries = Store.getEntries(this)
@@ -1827,10 +1866,15 @@ class MainActivity : Activity() {
             listContainer.addView(actionButton("＋ Thêm nội dung vào thư mục này") {
                 promptBulkAdd(currentFolder.id)
             }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
+            listContainer.addView(actionButton("👁 Tùy chỉnh mục hiển thị trong thư mục") {
+                val folderItems = entries.filter { it.groupId == currentFolder.id }
+                showEntryVisibilityDialog("folder:${currentFolder.id}", "Hiển thị trong ${currentFolder.name}", folderItems)
+            }, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(6) })
             searchBox.hint = "Tìm trong thư mục này..."
             val folderQuery = searchBox.text.toString().trim()
+            val hiddenInFolder = hiddenEntryIds("folder:${currentFolder.id}")
             val folderEntries = entries.filter { entry ->
-                entry.groupId == currentFolder.id &&
+                entry.id !in hiddenInFolder && entry.groupId == currentFolder.id &&
                     (!folderPinnedOnly || entry.pinned) &&
                     (!folderFavoriteOnly || entry.favorite) &&
                     (folderQuery.isEmpty() || entry.value.contains(folderQuery, true) ||
@@ -2313,16 +2357,15 @@ class MainActivity : Activity() {
                                 }
                                 chunk.forEach { icon ->
                                     val isSelected = !selectedLogo && selectedIcon == icon
-                                    val button = TextView(this).apply {
-                                        text = if (isSelected) "$icon\n✓" else icon
-                                        textSize = if (isSelected) 17f else 20f
-                                        gravity = Gravity.CENTER
+                                    val tile = FrameLayout(this).apply {
                                         contentDescription = if (isSelected) "Đang chọn $icon" else "Chọn $icon"
                                         background = android.graphics.drawable.GradientDrawable().apply {
                                             setColor(if (isSelected) themeColor(0xFFDCEAFF.toInt()) else themeColor(0xFFF3F6FB.toInt()))
                                             cornerRadius = dp(9).toFloat()
                                             if (isSelected) setStroke(dp(2), accentColor())
                                         }
+                                        isClickable = true
+                                        isFocusable = true
                                         setOnClickListener {
                                             if (Store.updateGroupAppearance(this@MainActivity, group.id, icon = icon, logoUri = "")) {
                                                 selectedIcon = icon
@@ -2333,7 +2376,27 @@ class MainActivity : Activity() {
                                             } else toast("Không thể lưu icon.")
                                         }
                                     }
-                                    line.addView(button, LinearLayout.LayoutParams(0, dp(50), 1f).apply {
+                                    tile.addView(TextView(this).apply {
+                                        text = icon
+                                        textSize = 20f
+                                        gravity = Gravity.CENTER
+                                    }, FrameLayout.LayoutParams(-1, -1))
+                                    if (isSelected) {
+                                        tile.addView(TextView(this).apply {
+                                            text = "✓"
+                                            textSize = 10f
+                                            gravity = Gravity.CENTER
+                                            setTextColor(android.graphics.Color.WHITE)
+                                            background = android.graphics.drawable.GradientDrawable().apply {
+                                                setColor(accentColor())
+                                                shape = android.graphics.drawable.GradientDrawable.OVAL
+                                            }
+                                        }, FrameLayout.LayoutParams(dp(17), dp(17), Gravity.TOP or Gravity.END).apply {
+                                            topMargin = dp(2)
+                                            marginEnd = dp(2)
+                                        })
+                                    }
+                                    line.addView(tile, LinearLayout.LayoutParams(0, dp(50), 1f).apply {
                                         setMargins(dp(3), dp(3), dp(3), dp(3))
                                     })
                                 }
