@@ -1779,7 +1779,7 @@ class MainActivity : Activity() {
 
     private fun hiddenEntryIds(scope: String): Set<String> =
         getSharedPreferences("icb_entry_visibility", MODE_PRIVATE)
-            .getStringSet("hidden:$scope", emptySet())?.toSet() ?: emptySet()
+            .getStringSet("hidden:$scope", mutableSetOf<String>())?.toSet() ?: emptySet()
 
     private fun showEntryVisibilityDialog(scope: String, title: String, entries: List<IcbName>) {
         if (entries.isEmpty()) {
