@@ -719,6 +719,9 @@ class MainActivity : Activity() {
         primaryDestinations.addView(actionButton("▦ Thư mục của tôi") { showPage(PAGE_GROUPS) },
             LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginStart = dp(6) })
         listContainer.addView(primaryDestinations, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+        listContainer.addView(actionButton("👁 Tùy chỉnh nội dung hiển thị ở sảnh chính") {
+            showEntryVisibilityDialog("lobby", "Hiển thị nội dung ở sảnh chính", entries)
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(8) })
 
         val quickActions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val quickRowOne = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
