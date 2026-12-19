@@ -1541,7 +1541,7 @@ class MainActivity : Activity() {
             prefs.edit().putBoolean(migrationKey, true).apply()
         }
 
-        val savedOrder = (prefs.getString("order:$scope", "0,1,2,3,4,5,6"))
+        val savedOrder = (prefs.getString("order:$scope", "0,1,2,3,4,5,6") ?: "0,1,2,3,4,5,6")
             .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabled && it in configurableActionLabels.indices }
         return enabled to (savedOrder + enabled.filter { it !in savedOrder }.sorted())
     }
