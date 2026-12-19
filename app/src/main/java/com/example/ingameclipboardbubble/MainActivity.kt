@@ -723,22 +723,46 @@ class MainActivity : Activity() {
             showEntryVisibilityDialog("lobby", "Hiển thị nội dung ở sảnh chính", entries)
         }, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(8) })
 
+        val dashboardActionConfig = readActionConfig("lobby")
+        val dashboardActions = listOf<Pair<String, () -> Unit>>(
+            "Chọn nhiều" to {
+                selectedGroup = "all"; favoriteOnly = false; pinnedOnly = false
+                showPage(PAGE_LIST); selectionMode = true; refreshList()
+            },
+            "Yêu thích" to {
+                selectedGroup = "all"; favoriteOnly = true; pinnedOnly = false; showPage(PAGE_LIST)
+            },
+            "Sắp xếp" to { selectedGroup = "all"; showPage(PAGE_LIST); showSortOptions() },
+            "Ghim" to {
+                selectedGroup = "all"; favoriteOnly = false; pinnedOnly = true; showPage(PAGE_LIST)
+            },
+            "Tìm nội dung" to {
+                selectedGroup = "all"; favoriteOnly = false; pinnedOnly = false
+                showPage(PAGE_LIST); searchBox.requestFocus()
+            },
+            "Sao lưu" to { showPage(PAGE_BACKUP) },
+            "Cài đặt" to { showPage(PAGE_SETTINGS) }
+        )
         val quickActions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val quickRowOne = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        quickRowOne.addView(actionButton("Tìm nội dung") {
-            selectedGroup = "all"; favoriteOnly = false; showPage(PAGE_LIST); searchBox.requestFocus()
-        }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(6) })
-        quickRowOne.addView(actionButton("Yêu thích") {
-            selectedGroup = "all"; favoriteOnly = true; showPage(PAGE_LIST)
-        }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(6) })
-        val quickRowTwo = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        quickRowTwo.addView(actionButton("Sao lưu") { showPage(PAGE_BACKUP) },
-            LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(6) })
-        quickRowTwo.addView(actionButton("Cài đặt") { showPage(PAGE_SETTINGS) },
-            LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(6) })
-        quickActions.addView(quickRowOne)
-        quickActions.addView(quickRowTwo, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
-        listContainer.addView(quickActions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+        dashboardActionConfig.second.chunked(2).forEach { chunk ->
+            val actionRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            chunk.forEachIndexed { position, actionIndex ->
+                val action = dashboardActions[actionIndex]
+                actionRow.addView(actionButton(action.first, action.second),
+                    LinearLayout.LayoutParams(0, dp(50), 1f).apply {
+                        if (position == 0) marginEnd = dp(6) else marginStart = dp(6)
+                    })
+            }
+            if (chunk.size == 1) actionRow.addView(View(this), LinearLayout.LayoutParams(0, dp(50), 1f))
+            quickActions.addView(actionRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        }
+        listContainer.addView(quickActions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
+        listContainer.addView(actionButton("⚙ Tùy chỉnh thao tác ở sảnh chính") {
+            customizeQuickActions("lobby", "sảnh chính")
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(10) })
         // The status panel lives on the dashboard only; the menu remains the single
         // navigation entry point for full screens, avoiding duplicate destinations.
         listContainer.addView(statusPanel, LinearLayout.LayoutParams(
