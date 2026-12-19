@@ -1,15 +1,25 @@
-name: Build Ingame Clipboard Bubble APK 3.6.17
+name: Validate and package ICB 3.6.21 Migration
+
+concurrency:
+  group: icb-validation-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
 
 on:
   push:
-    branches: [main, 'develop/icb-v1-foundation', 'develop/icb-v2-update', 'feature/icb-3.5-floating-panel', 'feature/icb-3.5.1-clipboard-gestures', 'feature/icb-3.5.2-no-focus-clipboard', 'feature/icb-3.6-personalized-floating-ux', 'feature/icb-3.6.1-personalized-hide-handle', 'feature/icb-3.6.2-responsive-quickpanel', 'feature/icb-3.6.3-visual-feedback-stability', 'feature/icb-3.6.4-bubble-style-clipboard-regression', 'feature/icb-3.6.5-focusable-clipboard-led-guide', 'feature/icb-3.6.7-cross-device-clipboard-settings', 'feature/icb-3.6.8-ui-ux-visual-polish', 'feature/icb-3.6.9-universal-library-folders', 'feature/icb-3.6.10-adaptive-library-bubble', 'feature/icb-library-folders-compact', 'feature/icb-library-management-nicknames', 'feature/icb-3.6.11-quick-guide-layout-sync']
+    branches: [main, 'develop/icb-v1-foundation', 'develop/icb-v2-update', 'feature/icb-3.5-floating-panel', 'feature/icb-3.5.1-clipboard-gestures', 'feature/icb-3.5.2-no-focus-clipboard', 'feature/icb-3.6-personalized-floating-ux', 'feature/icb-3.6.1-personalized-hide-handle', 'feature/icb-3.6.2-responsive-quickpanel', 'feature/icb-3.6.3-visual-feedback-stability', 'feature/icb-3.6.4-bubble-style-clipboard-regression', 'feature/icb-3.6.5-focusable-clipboard-led-guide', 'feature/icb-3.6.7-cross-device-clipboard-settings', 'feature/icb-3.6.8-ui-ux-visual-polish', 'feature/icb-3.6.9-universal-library-folders', 'feature/icb-3.6.10-adaptive-library-bubble', 'feature/icb-library-folders-compact', 'feature/icb-library-management-nicknames', 'feature/icb-3.6.11-quick-guide-layout-sync', 'fix/icb-3.6.18-import-quality']
   pull_request:
-    branches: [main, 'archive/icb-v2-build54', 'feature/icb-3.5.2-no-focus-clipboard', 'feature/icb-3.6.1-personalized-hide-handle', 'feature/icb-3.6.2-responsive-quickpanel', 'feature/icb-3.6.3-visual-feedback-stability', 'feature/icb-3.6.4-bubble-style-clipboard-regression', 'feature/icb-3.6.5-focusable-clipboard-led-guide', 'feature/icb-3.6.7-cross-device-clipboard-settings', 'feature/icb-3.6.8-ui-ux-visual-polish', 'feature/icb-3.6.9-universal-library-folders', 'feature/icb-3.6.10-adaptive-library-bubble']
+    branches: [main, 'archive/icb-v2-build54', 'feature/icb-3.5.2-no-focus-clipboard', 'feature/icb-3.6.1-personalized-hide-handle', 'feature/icb-3.6.2-responsive-quickpanel', 'feature/icb-3.6.3-visual-feedback-stability', 'feature/icb-3.6.4-bubble-style-clipboard-regression', 'feature/icb-3.6.5-focusable-clipboard-led-guide', 'feature/icb-3.6.7-cross-device-clipboard-settings', 'feature/icb-3.6.8-ui-ux-visual-polish', 'feature/icb-3.6.9-universal-library-folders', 'feature/icb-3.6.10-adaptive-library-bubble', 'feature/icb-3.6.11-quick-guide-layout-sync']
   workflow_dispatch:
 
+# Keep APK creation disabled until persistent migration signing is configured and verified.
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      ICB_KEYSTORE_BASE64: ${{ secrets.ICB_KEYSTORE_BASE64 }}
+      ICB_KEYSTORE_PASSWORD: ${{ secrets.ICB_KEYSTORE_PASSWORD }}
+      ICB_KEY_ALIAS: ${{ secrets.ICB_KEY_ALIAS }}
+      ICB_KEY_PASSWORD: ${{ secrets.ICB_KEY_PASSWORD }}
 
     steps:
       - name: Checkout source
@@ -33,11 +43,45 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build APK
+      - name: Run unit tests and Android lint
+        run: gradle testDebugUnitTest lintDebug --no-daemon
+
+      - name: Configure persistent migration signing
+        if: ${{ env.ICB_KEYSTORE_BASE64 != '' && env.ICB_KEYSTORE_PASSWORD != '' && env.ICB_KEY_ALIAS != '' && env.ICB_KEY_PASSWORD != '' }}
+        run: |
+          echo "$ICB_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/icb-migration.keystore"
+          echo "ICB_KEYSTORE_PATH=$RUNNER_TEMP/icb-migration.keystore" >> "$GITHUB_ENV"
+
+      - name: Build signed migration APK
+        if: ${{ env.ICB_KEYSTORE_BASE64 != '' && env.ICB_KEYSTORE_PASSWORD != '' && env.ICB_KEY_ALIAS != '' && env.ICB_KEY_PASSWORD != '' }}
         run: gradle assembleDebug --no-daemon
 
-      - name: Upload APK
+      - name: Verify migration APK signature
+        if: ${{ env.ICB_KEYSTORE_BASE64 != '' && env.ICB_KEYSTORE_PASSWORD != '' && env.ICB_KEY_ALIAS != '' && env.ICB_KEY_PASSWORD != '' }}
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | tee "$RUNNER_TEMP/icb-signature.txt"
+          grep -i "00fe301c579e3c3590a6a6650b71779cbc52f24e80c245f7c17775e188123110" "$RUNNER_TEMP/icb-signature.txt"
+
+      - name: Upload signed migration APK
+        if: ${{ env.ICB_KEYSTORE_BASE64 != '' && env.ICB_KEYSTORE_PASSWORD != '' && env.ICB_KEY_ALIAS != '' && env.ICB_KEY_PASSWORD != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: ICB-3.6.17-Preview
+          name: ICB-3.6.21-Migration
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      # Test APK is deliberately signed with the runner's temporary debug key when
+      # persistent migration signing is unavailable. It installs alongside the
+      # protected .preview app, but later test APKs may require uninstall/reinstall.
+      # This artifact is for device testing only, never a final/updatable release.
+      - name: Build temporary-signed device test APK
+        if: ${{ env.ICB_KEYSTORE_BASE64 == '' || env.ICB_KEYSTORE_PASSWORD == '' || env.ICB_KEY_ALIAS == '' || env.ICB_KEY_PASSWORD == '' }}
+        run: gradle assembleDebug --no-daemon
+
+      - name: Upload temporary-signed device test APK
+        if: ${{ env.ICB_KEYSTORE_BASE64 == '' || env.ICB_KEYSTORE_PASSWORD == '' || env.ICB_KEY_ALIAS == '' || env.ICB_KEY_PASSWORD == '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ICB-3.6.21-DEVICE-TEST-ONLY
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+

@@ -11,16 +11,31 @@ android {
         applicationId = "com.example.ingameclipboardbubble"
         minSdk = 26
         targetSdk = 35
-        versionCode = 34
-        versionName = "3.6.17"
+        versionCode = 38
+        versionName = "3.6.21"
     }
 
-    // Debug APKs are Preview builds so they can be installed alongside the
-    // stable app without replacing its package or touching its private data.
+    val migrationStorePath = System.getenv("ICB_KEYSTORE_PATH")
+    signingConfigs {
+        create("migration") {
+            if (!migrationStorePath.isNullOrBlank()) {
+                storeFile = file(migrationStorePath)
+                storePassword = System.getenv("ICB_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ICB_KEY_ALIAS")
+                keyPassword = System.getenv("ICB_KEY_PASSWORD")
+            }
+        }
+    }
+
+    // The migration APK uses a distinct package so the tested legacy app and
+    // its private data remain untouched while JSON backup data is imported.
     buildTypes {
         debug {
-            applicationIdSuffix = ".preview"
-            versionNameSuffix = "-preview"
+            applicationIdSuffix = ".migration"
+            versionNameSuffix = "-migration"
+            signingConfig = if (migrationStorePath.isNullOrBlank())
+                signingConfigs.getByName("debug")
+            else signingConfigs.getByName("migration")
         }
     }
 
@@ -40,4 +55,8 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
+    testImplementation("junit:junit:4.13.2")
+    // Use a real JSON implementation in JVM tests instead of Android android.jar stubs.
+    testImplementation("org.json:json:20240303")
+    testImplementation("net.sf.kxml:kxml2:2.3.0")
 }
