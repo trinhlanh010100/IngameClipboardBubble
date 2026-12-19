@@ -937,13 +937,9 @@ class MainActivity : Activity() {
             bottomMargin = dp(5)
         })
         controls.addView(filterRow)
-        // Quick actions are shortcuts only. Selection-dependent actions stay in the
-        // contextual selection bar and are deliberately not configurable here.
-        val quickPrefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
-        val quickConfig = QuickActionConfig.parse(
-            quickPrefs.getString("enabled", null), quickPrefs.getString("order", null)
-        )
-        val quickOrder = quickConfig.order
+        val actionScope = "lobby"
+        val quickConfig = readActionConfig(actionScope)
+        val quickOrder = quickConfig.second
         val quickActions = listOf< Pair<String, () -> Unit> >(
             (if (selectionMode) "Thoát chọn" else "Chọn nhiều") to {
                 selectionMode = !selectionMode
@@ -952,7 +948,10 @@ class MainActivity : Activity() {
             },
             (if (favoriteOnly) "Bỏ lọc yêu thích" else "Lọc yêu thích") to { favoriteOnly = !favoriteOnly; mainVisibleLimit = 100; refreshList() },
             "Sắp xếp" to { showSortOptions() },
-            (if (pinnedOnly) "Bỏ lọc ghim" else "Lọc ghim") to { pinnedOnly = !pinnedOnly; mainVisibleLimit = 100; refreshList() }
+            (if (pinnedOnly) "Bỏ lọc ghim" else "Lọc ghim") to { pinnedOnly = !pinnedOnly; mainVisibleLimit = 100; refreshList() },
+            "Tìm nội dung" to { searchBox.requestFocus() },
+            "Sao lưu" to { showPage(PAGE_BACKUP) },
+            "Cài đặt" to { showPage(PAGE_SETTINGS) }
         )
         val quickRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         quickOrder.chunked(2).forEach { chunk ->
@@ -986,7 +985,7 @@ class MainActivity : Activity() {
         }
         if (quickOrder.isEmpty() && !favoriteOnly && !pinnedOnly) quickRows.visibility = View.GONE
         val customizeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        customizeRow.addView(actionButton("⚙ Tùy chỉnh thao tác nhanh") { customizeQuickActions() },
+        customizeRow.addView(actionButton("⚙ Tùy chỉnh thao tác") { customizeQuickActions(actionScope, "sảnh chính") },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
                 topMargin = dp(4)
                 bottomMargin = dp(4)
@@ -1497,85 +1496,68 @@ class MainActivity : Activity() {
         if (visible.isEmpty()) listContainer.addView(TextView(this).apply { text = "Không tìm thấy bài hướng dẫn phù hợp." })
     }
 
-    private fun customizeQuickActions() {
-        val labels = arrayOf("Chọn nhiều", "Yêu thích", "Sắp xếp", "Ghim")
-        val prefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
-        val saved = prefs.getString("enabled", "0,1,2,3") ?: "0,1,2,3"
-        val enabled = saved.split(",").mapNotNull { it.toIntOrNull() }.filter { it in labels.indices }.toMutableSet()
-        val checked = BooleanArray(labels.size) { it in enabled }
-        AlertDialog.Builder(this).setTitle("Tùy chỉnh thao tác nhanh")
-            .setMessage("Chọn các nút sẽ xuất hiện trong danh sách và thư mục. Bạn có thể ẩn nút không dùng và sắp xếp thứ tự; bộ chọn thư mục và nút thêm nội dung vẫn luôn có.")
-            .setMultiChoiceItems(labels, checked) { _, which, value ->
+    private val configurableActionLabels = listOf("Chọn nhiều", "Yêu thích", "Sắp xếp", "Ghim", "Tìm nội dung", "Sao lưu", "Cài đặt")
+
+    private fun readActionConfig(scope: String): Pair<Set<Int>, List<Int>> {
+        val prefs = getSharedPreferences("icb_action_visibility", MODE_PRIVATE)
+        val enabled = (prefs.getString("enabled:$scope", null)?.split(",")?.mapNotNull { it.toIntOrNull() }
+            ?.filter { it in configurableActionLabels.indices } ?: listOf(0, 1, 2, 3)).toSet()
+        val savedOrder = (prefs.getString("order:$scope", null) ?: "0,1,2,3,4,5,6")
+            .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabled && it in configurableActionLabels.indices }
+        return enabled to (savedOrder + enabled.filter { it !in savedOrder }.sorted())
+    }
+
+    private fun customizeQuickActions(scope: String, scopeLabel: String) {
+        val prefs = getSharedPreferences("icb_action_visibility", MODE_PRIVATE)
+        val enabled = readActionConfig(scope).first.toMutableSet()
+        AlertDialog.Builder(this).setTitle("Tùy chỉnh thao tác • $scopeLabel")
+            .setMessage("Tích chọn chức năng muốn hiển thị. Bỏ tích chỉ ẩn nút, không xóa dữ liệu hay tắt chức năng. Có thể bật lại tại đây.")
+            .setMultiChoiceItems(configurableActionLabels.toTypedArray(), BooleanArray(configurableActionLabels.size) { it in enabled }) { _, which, value ->
                 if (value) enabled.add(which) else enabled.remove(which)
             }
             .setNeutralButton("Sắp xếp thứ tự") { _, _ ->
-                if (enabled.isEmpty()) {
-                    toast("Hãy bật ít nhất một nút trước khi sắp xếp.")
-                } else {
-                    showQuickActionOrder(enabled.sorted())
-                }
+                if (enabled.isEmpty()) toast("Chưa bật thao tác nào để sắp xếp.")
+                else showQuickActionOrder(scope, enabled.toList())
             }
             .setNegativeButton("Mặc định") { _, _ ->
-                prefs.edit().putString("enabled", "0,1,2,3").putString("order", "0,1,2,3").apply()
+                prefs.edit().putString("enabled:$scope", "0,1,2,3").putString("order:$scope", "0,1,2,3").apply()
                 refreshList()
             }
             .setPositiveButton("Lưu") { _, _ ->
-                val previous = (prefs.getString("order", "0,1,2,3") ?: "0,1,2,3")
-                    .split(",").mapNotNull { it.toIntOrNull() }
-                val order = (previous.filter { it in enabled } + enabled.filter { it !in previous }.sorted())
-                prefs.edit().putString("enabled", enabled.sorted().joinToString(","))
-                    .putString("order", order.joinToString(",")).apply()
+                val previous = readActionConfig(scope).second
+                val order = previous.filter { it in enabled } + enabled.filter { it !in previous }.sorted()
+                prefs.edit().putString("enabled:$scope", enabled.sorted().joinToString(","))
+                    .putString("order:$scope", order.joinToString(",")).apply()
                 refreshList()
             }.show()
     }
 
-    private fun showQuickActionOrder(enabled: List<Int>) {
-        val prefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
-        val labels = listOf("Chọn nhiều", "Yêu thích", "Sắp xếp", "Ghim")
-        val savedOrder = (prefs.getString("order", "0,1,2,3") ?: "0,1,2,3")
-            .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabled }
-        val order = (savedOrder + enabled.filter { it !in savedOrder }).toMutableList()
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(8), dp(16), dp(8))
-        }
+    private fun showQuickActionOrder(scope: String, enabled: List<Int>) {
+        val prefs = getSharedPreferences("icb_action_visibility", MODE_PRIVATE)
+        val order = (readActionConfig(scope).second.filter { it in enabled } + enabled.filter { it !in readActionConfig(scope).second }.sorted()).toMutableList()
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
         lateinit var dialog: AlertDialog
         fun redraw() {
             panel.removeAllViews()
             order.forEachIndexed { position, index ->
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                row.addView(TextView(this).apply {
-                    text = labels[index]
-                    textSize = 15f
-                    setPadding(dp(8), dp(8), dp(8), dp(8))
-                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                row.addView(actionButton("↑") {
-                    if (position > 0) {
-                        val value = order.removeAt(position)
-                        order.add(position - 1, value)
-                        redraw()
-                    }
-                }, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(3) })
-                row.addView(actionButton("↓") {
-                    if (position < order.lastIndex) {
-                        val value = order.removeAt(position)
-                        order.add(position + 1, value)
-                        redraw()
-                    }
-                }, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(3) })
+                row.addView(TextView(this).apply { text = configurableActionLabels[index]; textSize = 15f; setPadding(dp(8), dp(8), dp(8), dp(8)) },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(actionButton("↑") { if (position > 0) { val v = order.removeAt(position); order.add(position - 1, v); redraw() } },
+                    LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(3) })
+                row.addView(actionButton("↓") { if (position < order.lastIndex) { val v = order.removeAt(position); order.add(position + 1, v); redraw() } },
+                    LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(3) })
                 panel.addView(row)
             }
         }
         redraw()
-        dialog = AlertDialog.Builder(this).setTitle("Sắp xếp nút thao tác")
-            .setView(ScrollView(this).apply { addView(panel) })
-            .setNegativeButton("Hủy", null).setPositiveButton("Lưu", null).create()
+        dialog = AlertDialog.Builder(this).setTitle("Sắp xếp thao tác • $scope")
+            .setView(ScrollView(this).apply { addView(panel) }).setNegativeButton("Hủy", null)
+            .setPositiveButton("Lưu", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                prefs.edit()
-                    .putString("enabled", enabled.sorted().joinToString(","))
-                    .putString("order", order.joinToString(","))
-                    .apply()
+                prefs.edit().putString("enabled:$scope", enabled.sorted().joinToString(","))
+                    .putString("order:$scope", order.joinToString(",")).apply()
                 dialog.dismiss()
                 refreshList()
             }
@@ -1898,11 +1880,9 @@ class MainActivity : Activity() {
                 setPadding(dp(4), dp(2), dp(4), dp(5))
             })
             // Filters are shown once through the configurable action bar below.
-            val quickPrefs = getSharedPreferences("icb_quick_actions", MODE_PRIVATE)
-            val quickConfig = QuickActionConfig.parse(
-                quickPrefs.getString("enabled", null), quickPrefs.getString("order", null)
-            )
-            val quickOrder = quickConfig.order
+            val actionScope = "folder:${currentFolder.id}"
+            val quickConfig = readActionConfig(actionScope)
+            val quickOrder = quickConfig.second
             val folderQuickActions = listOf<Pair<String, () -> Unit>>(
                 (if (folderEntrySelectionMode) "Thoát chọn" else "Chọn nhiều") to {
                     folderEntrySelectionMode = !folderEntrySelectionMode
@@ -1929,7 +1909,10 @@ class MainActivity : Activity() {
                 (if (folderPinnedOnly) "✓ Ghim" else "Ghim") to {
                     folderPinnedOnly = !folderPinnedOnly
                     refreshList()
-                }
+                },
+                "Tìm nội dung" to { searchBox.requestFocus() },
+                "Sao lưu" to { showPage(PAGE_BACKUP) },
+                "Cài đặt" to { showPage(PAGE_SETTINGS) }
             )
             val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             quickOrder.chunked(2).forEach { chunk ->
@@ -1959,7 +1942,7 @@ class MainActivity : Activity() {
                     bottomMargin = dp(4)
                 })
             }
-            controls.addView(actionButton("⚙ Tùy chỉnh thao tác nhanh") { customizeQuickActions() },
+            controls.addView(actionButton("⚙ Tùy chỉnh thao tác") { customizeQuickActions(actionScope, currentFolder.name) },
                 LinearLayout.LayoutParams(-1, dp(46)).apply {
                     topMargin = dp(4)
                     bottomMargin = dp(4)

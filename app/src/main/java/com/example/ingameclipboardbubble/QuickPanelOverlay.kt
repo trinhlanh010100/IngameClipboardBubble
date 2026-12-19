@@ -289,18 +289,46 @@ class QuickPanelOverlay(
         expandedBody.addView(destinationChooser, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply { bottomMargin = dp(7) })
 
-        val filterScroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
+        val categorySection = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(7), dp(8), dp(8))
+            background = rounded(secondarySurface, dp(12))
+        }
+        categorySection.addView(TextView(context).apply {
+            text = "DANH MỤC / THƯ MỤC"
+            textSize = 10f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(secondary)
+            setPadding(dp(2), 0, dp(2), dp(5))
+        })
+        val filterScroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; clipToPadding = true }
         val filters = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         filterStrip = filters
         filterScroll.addView(filters)
-        expandedBody.addView(filterScroll)
+        categorySection.addView(filterScroll, LinearLayout.LayoutParams(-1, dp(42)))
+        expandedBody.addView(categorySection, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { topMargin = dp(3); bottomMargin = dp(8) })
         buildFilterButtons()
 
+        val contentSection = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(7), dp(8), dp(8))
+            background = rounded(secondarySurface, dp(12))
+        }
+        contentSection.addView(TextView(context).apply {
+            text = "NỘI DUNG ĐÃ SAO CHÉP"
+            textSize = 10f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(secondary)
+            setPadding(dp(2), 0, dp(2), dp(6))
+        })
         val entries = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         listContainer = entries
-        // The whole expanded panel uses one vertical scroll viewport. Avoid a
-        // nested ScrollView here so gestures cannot fight over the same axis.
-        expandedBody.addView(entries, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // Separate parent containers and padding keep category controls distinct
+        // from copied content in both compact and expanded layouts.
+        contentSection.addView(entries, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        expandedBody.addView(contentSection, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { bottomMargin = dp(2) })
 
         countLabel = TextView(context).apply {
             textSize = 11f
@@ -506,7 +534,7 @@ class QuickPanelOverlay(
                 }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(4) })
             }
         }
-        countLabel?.text = "${minOf(filtered.size, visibleLimit)}/${filtered.size} mục trong danh mục"
+        countLabel?.text = "Đang hiển thị ${minOf(filtered.size, visibleLimit)} / ${filtered.size} mục phù hợp"
         listScroll?.post { listScroll?.scrollTo(0, previousY) }
     }
 
