@@ -269,10 +269,17 @@ class QuickPanelOverlay(
             setTextColor(secondary)
             setPadding(dp(2), dp(4), dp(2), dp(7))
         })
-        expandedBody.addView(actionText("Tìm kiếm trong ứng dụng chính") { openMainActivity() },
-            LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
+        val expandedActionRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        expandedActionRow.addView(actionText("Tìm kiếm") { openMainActivity() },
+            LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) })
         nicknameExpandedButton = actionText("") { toggleNicknameRecognition() }
-        expandedBody.addView(nicknameExpandedButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
+        expandedActionRow.addView(nicknameExpandedButton,
+            LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(5) })
+        expandedBody.addView(expandedActionRow,
+            LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(7) })
         val expandedDestinationButton = actionText("Chọn nơi lưu thu thập") {
             val chooser = destinationChooser
             if (chooser?.visibility == View.VISIBLE) chooser.visibility = View.GONE
@@ -282,12 +289,12 @@ class QuickPanelOverlay(
         expandedBody.addView(expandedDestinationButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
         destinationChooser = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(7), dp(7), dp(7), dp(7))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
             background = rounded(secondarySurface, dp(12))
             visibility = View.GONE
         }
         expandedBody.addView(destinationChooser, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT)
-            .apply { bottomMargin = dp(7) })
+            .apply { bottomMargin = dp(8) })
 
         val categorySection = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -295,7 +302,7 @@ class QuickPanelOverlay(
             background = rounded(secondarySurface, dp(12))
         }
         categorySection.addView(TextView(context).apply {
-            text = "DANH MỤC / THƯ MỤC"
+            text = "01  ·  DANH MỤC / THƯ MỤC"
             textSize = 10f
             setTypeface(null, Typeface.BOLD)
             setTextColor(secondary)
@@ -316,7 +323,7 @@ class QuickPanelOverlay(
             background = rounded(secondarySurface, dp(12))
         }
         contentSection.addView(TextView(context).apply {
-            text = "NỘI DUNG ĐÃ SAO CHÉP"
+            text = "02  ·  NỘI DUNG ĐÃ SAO CHÉP"
             textSize = 10f
             setTypeface(null, Typeface.BOLD)
             setTextColor(secondary)
@@ -332,12 +339,12 @@ class QuickPanelOverlay(
 
         countLabel = TextView(context).apply {
             textSize = 11f
+            setTypeface(null, Typeface.BOLD)
             setTextColor(secondary)
-            setPadding(dp(2), dp(7), dp(2), 0)
+            setPadding(dp(4), dp(8), dp(4), dp(2))
         }
-        expandedBody.addView(countLabel, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(10)
-            bottomMargin = dp(8)
+        contentSection.addView(countLabel, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(5)
         })
 
         val settings = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
@@ -528,13 +535,13 @@ class QuickPanelOverlay(
                 target.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
             }
             if (filtered.size > visibleEntries.size) {
-                target.addView(actionText("Tải thêm • ${visibleEntries.size}/${filtered.size}") {
+                target.addView(actionText("Xem thêm nội dung  ·  ${visibleEntries.size}/${filtered.size}") {
                     visibleLimit = (visibleLimit + 50).coerceAtMost(filtered.size)
                     refreshEntries()
                 }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(4) })
             }
         }
-        countLabel?.text = "Đang hiển thị ${minOf(filtered.size, visibleLimit)} / ${filtered.size} mục phù hợp"
+        countLabel?.text = "Đang hiển thị ${minOf(filtered.size, visibleLimit)} / ${filtered.size} nội dung"
         listScroll?.post { listScroll?.scrollTo(0, previousY) }
     }
 
