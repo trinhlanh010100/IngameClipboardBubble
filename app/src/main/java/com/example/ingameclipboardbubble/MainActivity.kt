@@ -1521,39 +1521,100 @@ class MainActivity : Activity() {
     }
 
     private val configurableActionLabels = listOf("Chọn nhiều", "Yêu thích", "Sắp xếp", "Ghim", "Tìm nội dung", "Sao lưu", "Cài đặt")
+    // Keep the existing four primary shortcuts and the backup entry visible by default.
+    private val defaultConfigurableActions = listOf(0, 1, 2, 3, 5)
 
     private fun readActionConfig(scope: String): Pair<Set<Int>, List<Int>> {
         val prefs = getSharedPreferences("icb_action_visibility", MODE_PRIVATE)
-        val enabled = (prefs.getString("enabled:$scope", null)?.split(",")?.mapNotNull { it.toIntOrNull() }
-            ?.filter { it in configurableActionLabels.indices } ?: listOf(0, 1, 2, 3)).toSet()
-        val savedOrder = (prefs.getString("order:$scope", null) ?: "0,1,2,3,4,5,6")
+        val stored = prefs.getString("enabled:$scope", null)
+        var enabled = (stored?.split(",")?.mapNotNull { it.toIntOrNull() }
+            ?.filter { it in configurableActionLabels.indices } ?: defaultConfigurableActions).toSet()
+
+        // Older builds wrote 0,1,2,3 as the default. Restore the missing backup shortcut
+        // once for that legacy default without resetting any other saved user choices.
+        val migrationKey = "backup_shortcut_migrated:$scope"
+        if (stored == "0,1,2,3" && !prefs.getBoolean(migrationKey, false)) {
+            enabled = enabled + 5
+            prefs.edit().putString("enabled:$scope", enabled.sorted().joinToString(","))
+                .putBoolean(migrationKey, true).apply()
+        } else if (stored == null) {
+            prefs.edit().putBoolean(migrationKey, true).apply()
+        }
+
+        val savedOrder = (prefs.getString("order:$scope", "0,1,2,3,4,5,6"))
             .split(",").mapNotNull { it.toIntOrNull() }.filter { it in enabled && it in configurableActionLabels.indices }
         return enabled to (savedOrder + enabled.filter { it !in savedOrder }.sorted())
     }
 
+    private fun saveActionVisibility(scope: String, enabled: Set<Int>, previousOrder: List<Int>) {
+        val order = previousOrder.filter { it in enabled } + enabled.filter { it !in previousOrder }.sorted()
+        getSharedPreferences("icb_action_visibility", MODE_PRIVATE).edit()
+            .putString("enabled:$scope", enabled.sorted().joinToString(","))
+            .putString("order:$scope", order.joinToString(","))
+            .putBoolean("backup_shortcut_migrated:$scope", true)
+            .apply()
+    }
+
     private fun customizeQuickActions(scope: String, scopeLabel: String) {
-        val prefs = getSharedPreferences("icb_action_visibility", MODE_PRIVATE)
-        val enabled = readActionConfig(scope).first.toMutableSet()
-        AlertDialog.Builder(this).setTitle("Tùy chỉnh thao tác • $scopeLabel")
-            .setMessage("Tích chọn chức năng muốn hiển thị. Bỏ tích chỉ ẩn nút, không xóa dữ liệu hay tắt chức năng. Có thể bật lại tại đây.")
-            .setMultiChoiceItems(configurableActionLabels.toTypedArray(), BooleanArray(configurableActionLabels.size) { it in enabled }) { _, which, value ->
-                if (value) enabled.add(which) else enabled.remove(which)
-            }
-            .setNeutralButton("Sắp xếp thứ tự") { _, _ ->
-                if (enabled.isEmpty()) toast("Chưa bật thao tác nào để sắp xếp.")
-                else showQuickActionOrder(scope, enabled.toList())
-            }
-            .setNegativeButton("Mặc định") { _, _ ->
-                prefs.edit().putString("enabled:$scope", "0,1,2,3").putString("order:$scope", "0,1,2,3").apply()
+        val current = readActionConfig(scope)
+        val enabled = current.first.toMutableSet()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+        }
+        panel.addView(TextView(this).apply {
+            text = "BẬT / TẮT TỪNG CHỨC NĂNG"
+            textSize = 12f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(themeColor(0xFF667085.toInt()))
+            setPadding(dp(4), dp(4), dp(4), dp(6))
+        })
+        panel.addView(TextView(this).apply {
+            text = "Bỏ tích chỉ ẩn nút khỏi màn hình này; không xóa dữ liệu và không tắt chức năng. Bạn có thể bật lại bất cứ lúc nào."
+            textSize = 12f
+            setTextColor(themeColor(0xFF667085.toInt()))
+            setPadding(dp(4), 0, dp(4), dp(8))
+        })
+        val checks = configurableActionLabels.mapIndexed { index, label ->
+            CheckBox(this).apply {
+                text = label
+                textSize = 15f
+                isChecked = index in enabled
+                setPadding(dp(6), dp(7), dp(6), dp(7))
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) enabled.add(index) else enabled.remove(index)
+                }
+            }.also { panel.addView(it, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+        }
+        panel.addView(actionButton("Khôi phục mặc định") {
+            enabled.clear()
+            enabled.addAll(defaultConfigurableActions)
+            checks.forEachIndexed { index, check -> check.isChecked = index in enabled }
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+
+        val dialog = AlertDialog.Builder(this).setTitle("Tùy chỉnh thao tác • $scopeLabel")
+            .setView(ScrollView(this).apply { addView(panel) })
+            .setNegativeButton("Hủy", null)
+            .setNeutralButton("Sắp xếp vị trí", null)
+            .setPositiveButton("Lưu bật / tắt", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                saveActionVisibility(scope, enabled, current.second)
+                dialog.dismiss()
                 refreshList()
             }
-            .setPositiveButton("Lưu") { _, _ ->
-                val previous = readActionConfig(scope).second
-                val order = previous.filter { it in enabled } + enabled.filter { it !in previous }.sorted()
-                prefs.edit().putString("enabled:$scope", enabled.sorted().joinToString(","))
-                    .putString("order:$scope", order.joinToString(",")).apply()
-                refreshList()
-            }.show()
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                if (enabled.isEmpty()) {
+                    toast("Hãy bật ít nhất một chức năng trước khi sắp xếp.")
+                } else {
+                    saveActionVisibility(scope, enabled, current.second)
+                    dialog.dismiss()
+                    showQuickActionOrder(scope, enabled.toList())
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun showQuickActionOrder(scope: String, enabled: List<Int>) {
