@@ -50,6 +50,9 @@ class QuickPanelOverlay(
     private var selectionMode = false
     private val selectedEntryIds = linkedSetOf<String>()
     private var filterScrollView: HorizontalScrollView? = null
+    private var folderSearchScroll: ScrollView? = null
+    private var folderSearchResults: LinearLayout? = null
+    private var folderSearchLimit = 6
     private val panelHandler = Handler(Looper.getMainLooper())
     private val autoHideRunnable = Runnable { dismiss() }
 
@@ -113,6 +116,8 @@ class QuickPanelOverlay(
         expandedContainer = null
         filterStrip = null
         filterScrollView = null
+        folderSearchScroll = null
+        folderSearchResults = null
         selectedEntryIds.clear()
         selectionMode = false
         searchInput = null
@@ -292,7 +297,7 @@ class QuickPanelOverlay(
 
         val expandedBody = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         expandedBody.addView(TextView(context).apply {
-            text = "Chọn thư mục hoặc bộ lọc bên dưới. Tìm kiếm bằng bàn phím chỉ mở trong ứng dụng chính."
+            text = "Tìm tên thư mục hoặc nội dung. Bàn phím chỉ mở khi bạn chủ động chạm ô tìm kiếm."
             textSize = 12f
             setTextColor(secondary)
             setPadding(dp(2), dp(4), dp(2), dp(7))
@@ -333,6 +338,8 @@ class QuickPanelOverlay(
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                     searchQuery = s?.toString().orEmpty()
+                    folderSearchLimit = 6
+                    buildFolderSearchResults()
                     buildFilterButtons()
                     refreshEntries()
                 }
@@ -355,6 +362,20 @@ class QuickPanelOverlay(
             LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(5) })
         expandedBody.addView(expandedActionRow,
             LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(7) })
+        val folderResults = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(7), dp(6), dp(7), dp(6))
+            background = rounded(secondarySurface, dp(10))
+        }
+        folderSearchResults = folderResults
+        val folderResultsScroll = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = true
+            visibility = View.GONE
+            addView(folderResults)
+        }
+        folderSearchScroll = folderResultsScroll
+        expandedBody.addView(folderResultsScroll, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
+        buildFolderSearchResults()
         val expandedDestinationButton = actionText("Chọn nơi lưu thu thập") {
             val chooser = destinationChooser
             if (chooser?.visibility == View.VISIBLE) chooser.visibility = View.GONE
@@ -526,6 +547,62 @@ class QuickPanelOverlay(
         lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
         try { root?.let { windowManager.updateViewLayout(it, lp) } } catch (_: Exception) {}
         input.clearFocus()
+    }
+
+    private fun buildFolderSearchResults() {
+        val target = folderSearchResults ?: return
+        val scroll = folderSearchScroll ?: return
+        target.removeAllViews()
+        val query = searchQuery.trim()
+        val allGroups = Store.getGroups(context)
+        val pinnedIds = prefs.getStringSet(KEY_QUICK_PINNED_GROUPS, emptySet()).orEmpty()
+        val matches = if (query.isBlank()) {
+            allGroups.filter { it.id in pinnedIds }
+        } else {
+            allGroups.filter { it.name.contains(query, ignoreCase = true) }
+                .sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
+        }
+        if (matches.isEmpty()) {
+            scroll.visibility = View.GONE
+            return
+        }
+        scroll.visibility = View.VISIBLE
+        target.addView(TextView(context).apply {
+            text = if (query.isBlank()) "THƯ MỤC ĐÃ GHIM" else "KẾT QUẢ THƯ MỤC · ${matches.size}"
+            textSize = 10f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(secondary)
+            setPadding(dp(2), 0, dp(2), dp(5))
+        })
+        matches.take(folderSearchLimit).forEach { group ->
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            row.addView(actionText("${group.icon}  ${group.name}") {
+                setFilter(FILTER_GROUP, group.id)
+                searchInput?.setText("")
+            }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
+            val isPinned = group.id in pinnedIds
+            row.addView(actionText(if (isPinned) "★" else "☆") {
+                val updated = pinnedIds.toMutableSet()
+                if (isPinned) updated.remove(group.id) else updated.add(group.id)
+                prefs.edit().putStringSet(KEY_QUICK_PINNED_GROUPS, updated).apply()
+                buildFolderSearchResults()
+                actionFeedback(if (isPinned) "Đã bỏ ghim thư mục." else "Đã ghim thư mục vào Quick.")
+            }, LinearLayout.LayoutParams(dp(42), dp(38)))
+            target.addView(row, LinearLayout.LayoutParams(-1, dp(40)))
+        }
+        if (matches.size > folderSearchLimit) {
+            target.addView(actionText("Xem thêm ${matches.size - folderSearchLimit} thư mục") {
+                folderSearchLimit = (folderSearchLimit + 6).coerceAtMost(matches.size)
+                buildFolderSearchResults()
+            }, LinearLayout.LayoutParams(-1, dp(36)))
+        }
+        val visibleRows = minOf(matches.size, folderSearchLimit) + if (matches.size > folderSearchLimit) 2 else 1
+        scroll.layoutParams = scroll.layoutParams.apply {
+            height = dp((visibleRows * 40 + 10).coerceIn(40, 184))
+        }
     }
 
     private fun buildFilterButtons() {
@@ -870,6 +947,7 @@ class QuickPanelOverlay(
     }
 
     companion object {
+        private const val KEY_QUICK_PINNED_GROUPS = "quick_v3_pinned_groups"
         private const val FILTER_NONE = "none"
         private const val FILTER_ALL = "all"
         private const val FILTER_FAVORITES = "favorites"
