@@ -558,7 +558,7 @@ class QuickPanelOverlay(
         val recentValues = Store.getRecent(context).asReversed().map { it.value }.distinct()
         val query = searchQuery.trim()
         val filtered = when (filter) {
-            FILTER_NONE -> emptyList()
+            FILTER_NONE -> if (query.isBlank()) emptyList() else entries
             FILTER_FAVORITES -> entries.filter { it.favorite }
             FILTER_PINNED -> entries.filter { it.pinned }
             FILTER_RECENT -> entries.filter { it.value in recentValues }.sortedBy { recentValues.indexOf(it.value) }
