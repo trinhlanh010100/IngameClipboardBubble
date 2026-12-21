@@ -692,7 +692,7 @@ class QuickPanelOverlay(
             actionFeedback("Chưa có nội dung được chọn.")
             return
         }
-        val choices = arrayOf("Sao chép tên gốc", "Sao chép biệt danh")
+        val choices = arrayOf("Sao chép tên gốc", "Sao chép biệt danh (nếu trống dùng tên gốc)")
         showOverlayDialog(AlertDialog.Builder(context)
             .setTitle(if (entries.size == 1) "Chọn nội dung sao chép" else "Sao chép ${entries.size} mục")
             .setItems(choices) { _, which ->
@@ -701,7 +701,7 @@ class QuickPanelOverlay(
                     val entry = entries.first()
                     copyName(if (useNickname && entry.nickname.isNotBlank()) entry.nickname else entry.value)
                 } else {
-                    AlertDialog.Builder(context)
+                    showOverlayDialog(AlertDialog.Builder(context)
                         .setTitle("Định dạng danh sách")
                         .setItems(arrayOf("Chỉ nội dung", "Thêm số thứ tự")) { _, format ->
                             val lines = entries.map { entry ->
@@ -713,19 +713,15 @@ class QuickPanelOverlay(
                             selectedEntryIds.clear()
                             selectionMode = false
                             refreshEntries()
-                        }
-                        .let { builder ->
-                            val dialog = builder.create()
-                            dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
-                            dialog.show()
-                        }
+                        })
                 }
-            }
-            .let { builder ->
-                val dialog = builder.create()
-                dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
-                dialog.show()
-            }
+            })
+    }
+
+    private fun showOverlayDialog(builder: AlertDialog.Builder) {
+        val dialog = builder.create()
+        dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+        dialog.show()
     }
 
     private fun showDestinationChooser() {
