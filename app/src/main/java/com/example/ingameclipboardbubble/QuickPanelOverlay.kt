@@ -572,6 +572,9 @@ class QuickPanelOverlay(
             button.background = rounded(if (selected) accent else secondarySurface, dp(10))
             button.setTextColor(if (selected) Color.WHITE else primary)
         }
+        filterButtons.firstOrNull { (_, value, groupId) -> value == filter && (value != FILTER_GROUP || groupId == selectedGroupId) }?.first?.let { selected ->
+            filterScrollView?.post { filterScrollView?.smoothScrollTo((selected.left - dp(12)).coerceAtLeast(0), 0) }
+        }
     }
 
     private fun refreshEntries() {
