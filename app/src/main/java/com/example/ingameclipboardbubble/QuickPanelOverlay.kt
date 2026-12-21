@@ -47,6 +47,9 @@ class QuickPanelOverlay(
     private var selectedGroupId: String? = null
     private var searchInput: EditText? = null
     private var searchQuery: String = ""
+    private var selectionMode = false
+    private val selectedEntryIds = linkedSetOf<String>()
+    private var filterScrollView: HorizontalScrollView? = null
     private val panelHandler = Handler(Looper.getMainLooper())
     private val autoHideRunnable = Runnable { dismiss() }
 
@@ -83,7 +86,9 @@ class QuickPanelOverlay(
         expanded = prefs.getBoolean("quick_v3_expanded", false)
         filter = prefs.getString("quick_v3_filter", FILTER_NONE) ?: FILTER_NONE
         selectedGroupId = prefs.getString("quick_v3_group", null)
-        searchQuery = prefs.getString("quick_v3_query", "") ?: ""
+        searchQuery = ""
+        selectedEntryIds.clear()
+        selectionMode = false
         createPanel()
         refreshEntries()
         setExpanded(expanded, updateWindow = false)
@@ -98,7 +103,7 @@ class QuickPanelOverlay(
         panelHandler.removeCallbacks(autoHideRunnable)
         prefs.edit().putBoolean("quick_v3_expanded", expanded)
             .putString("quick_v3_filter", filter).putString("quick_v3_group", selectedGroupId)
-            .putString("quick_v3_query", searchQuery)
+            .remove("quick_v3_query")
             .putInt("quick_v3_browse_scroll", (expandedContainer as? ScrollView)?.scrollY ?: 0)
             .putInt("quick_v3_content_scroll", listScroll?.scrollY ?: 0).apply()
         root?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
@@ -107,6 +112,9 @@ class QuickPanelOverlay(
         menuContainer = null
         expandedContainer = null
         filterStrip = null
+        filterScrollView = null
+        selectedEntryIds.clear()
+        selectionMode = false
         searchInput = null
         listContainer = null
         listScroll = null
@@ -221,6 +229,7 @@ class QuickPanelOverlay(
             }
         }
         header.addView(title, LinearLayout.LayoutParams(0, dp(42), 1f))
+        header.addView(actionText("Mở app") { openMainActivity() })
         header.addView(actionText("Mở rộng") { setExpanded(!expanded) }.also { expandButton = it })
         header.addView(actionText("×") { dismiss() })
         panel.addView(header)
@@ -266,7 +275,6 @@ class QuickPanelOverlay(
             categoryGrid.addView(row, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(3) })
         }
         menu.addView(categoryGrid, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
-        menu.addView(actionText("Mở ứng dụng chính") { openMainActivity() }, LinearLayout.LayoutParams(-1, dp(42)))
         val compactMenuScroll = ScrollView(context).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = true
@@ -325,7 +333,6 @@ class QuickPanelOverlay(
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                     searchQuery = s?.toString().orEmpty()
-                    prefs.edit().putString("quick_v3_query", searchQuery).apply()
                     buildFilterButtons()
                     refreshEntries()
                 }
@@ -377,6 +384,7 @@ class QuickPanelOverlay(
             setPadding(dp(2), 0, dp(2), dp(5))
         })
         val filterScroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; clipToPadding = true }
+        filterScrollView = filterScroll
         val filters = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         filterStrip = filters
         filterScroll.addView(filters)
@@ -397,6 +405,16 @@ class QuickPanelOverlay(
             setTextColor(secondary)
             setPadding(dp(2), 0, dp(2), dp(6))
         })
+        val contentActions = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val selectionButton = actionText("Chọn nhiều") {
+            selectionMode = !selectionMode
+            if (!selectionMode) selectedEntryIds.clear()
+            refreshEntries()
+        }
+        contentActions.addView(selectionButton, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(4) })
+        val copySelectedButton = actionText("Sao chép đã chọn") { showCopyOptions(Store.getEntries(context).filter { it.id in selectedEntryIds }) }
+        contentActions.addView(copySelectedButton, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(4) })
+        contentSection.addView(contentActions, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(5) })
         val entries = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         listContainer = entries
         // Separate parent containers and padding keep category controls distinct
@@ -530,6 +548,12 @@ class QuickPanelOverlay(
             target.addView(button, LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(5) })
         }
         updateFilterButtonStyles()
+        filterScrollView?.post {
+            val selectedButton = filterButtons.firstOrNull { (_, value, groupId) ->
+                value == filter && (value != FILTER_GROUP || groupId == selectedGroupId)
+            }?.first
+            selectedButton?.let { filterScrollView?.smoothScrollTo((it.left - dp(12)).coerceAtLeast(0), 0) }
+        }
     }
 
     private fun setFilter(value: String, groupId: String?) {
@@ -604,6 +628,12 @@ class QuickPanelOverlay(
                     maxLines = 1
                 })
                 row.addView(nameColumn, LinearLayout.LayoutParams(0, -2, 1f))
+                if (selectionMode) {
+                    row.addView(actionText(if (entry.id in selectedEntryIds) "☑" else "□") {
+                        if (entry.id in selectedEntryIds) selectedEntryIds.remove(entry.id) else selectedEntryIds.add(entry.id)
+                        refreshEntries()
+                    })
+                }
                 row.addView(TextView(context).apply {
                     text = "${entry.value.codePointCount(0, entry.value.length)}"
                     textSize = 10f
@@ -615,7 +645,19 @@ class QuickPanelOverlay(
                     Store.toggleFavorite(context, entry.id)
                     refreshEntries()
                 })
-                row.addView(actionText("Sao chép") { copyName(if (entry.nickname.isBlank()) entry.value else entry.value + " (" + entry.nickname + ")") })
+                row.addView(actionText("Sao chép") { showCopyOptions(listOf(entry)) })
+                row.setOnClickListener {
+                    if (selectionMode) {
+                        if (entry.id in selectedEntryIds) selectedEntryIds.remove(entry.id) else selectedEntryIds.add(entry.id)
+                        refreshEntries()
+                    } else showEntryDetails(entry)
+                }
+                row.setOnLongClickListener {
+                    selectionMode = true
+                    selectedEntryIds.add(entry.id)
+                    refreshEntries()
+                    true
+                }
                 target.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
             }
             if (filtered.size > visibleEntries.size) {
@@ -625,8 +667,55 @@ class QuickPanelOverlay(
                 }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(4) })
             }
         }
-        countLabel?.text = "Đang hiển thị ${minOf(filtered.size, visibleLimit)} / ${filtered.size} nội dung"
+        countLabel?.text = if (selectionMode) "Đã chọn ${selectedEntryIds.size} mục · Đang hiển thị ${minOf(filtered.size, visibleLimit)} / ${filtered.size}" else "Đang hiển thị ${minOf(filtered.size, visibleLimit)} / ${filtered.size} nội dung"
         listScroll?.post { listScroll?.scrollTo(0, previousY) }
+    }
+
+    private fun showEntryDetails(entry: IcbName) {
+        val details = buildString {
+            if (entry.nickname.isNotBlank()) append("Biệt danh: ").append(entry.nickname).append("\n\n")
+            append("Nội dung: ").append(entry.value)
+            append("\n\nGhi chú:\n").append(if (entry.note.isBlank()) "Chưa có ghi chú." else entry.note)
+        }
+        AlertDialog.Builder(context)
+            .setTitle("Chi tiết nội dung")
+            .setMessage(details)
+            .setPositiveButton("Đóng", null)
+            .setNeutralButton("Sao chép") { _, _ -> showCopyOptions(listOf(entry)) }
+            .show()
+    }
+
+    private fun showCopyOptions(entries: List<IcbName>) {
+        if (entries.isEmpty()) {
+            actionFeedback("Chưa có nội dung được chọn.")
+            return
+        }
+        val choices = arrayOf("Sao chép tên gốc", "Sao chép biệt danh")
+        AlertDialog.Builder(context)
+            .setTitle(if (entries.size == 1) "Chọn nội dung sao chép" else "Sao chép ${entries.size} mục")
+            .setItems(choices) { _, which ->
+                val useNickname = which == 1
+                if (entries.size == 1) {
+                    val entry = entries.first()
+                    copyName(if (useNickname && entry.nickname.isNotBlank()) entry.nickname else entry.value)
+                } else {
+                    AlertDialog.Builder(context)
+                        .setTitle("Định dạng danh sách")
+                        .setItems(arrayOf("Chỉ nội dung", "Thêm số thứ tự")) { _, format ->
+                            val lines = entries.map { entry ->
+                                if (useNickname && entry.nickname.isNotBlank()) entry.nickname else entry.value
+                            }
+                            val output = if (format == 1) lines.mapIndexed { index, value -> "${index + 1}. $value" }
+                                else lines
+                            copyName(output.joinToString("\n"))
+                            selectedEntryIds.clear()
+                            selectionMode = false
+                            refreshEntries()
+                        }
+                        .show()
+                }
+            }
+            .show()
     }
 
     private fun showDestinationChooser() {
