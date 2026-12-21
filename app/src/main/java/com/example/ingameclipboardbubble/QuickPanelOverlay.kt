@@ -680,12 +680,11 @@ class QuickPanelOverlay(
             append("Nội dung: ").append(entry.value)
             append("\n\nGhi chú:\n").append(if (entry.note.isBlank()) "Chưa có ghi chú." else entry.note)
         }
-        AlertDialog.Builder(context)
+        showOverlayDialog(AlertDialog.Builder(context)
             .setTitle("Chi tiết nội dung")
             .setMessage(details)
             .setPositiveButton("Đóng", null)
-            .setNeutralButton("Sao chép") { _, _ -> showCopyOptions(listOf(entry)) }
-            .show()
+            .setNeutralButton("Sao chép") { _, _ -> showCopyOptions(listOf(entry)) })
     }
 
     private fun showCopyOptions(entries: List<IcbName>) {
@@ -694,7 +693,7 @@ class QuickPanelOverlay(
             return
         }
         val choices = arrayOf("Sao chép tên gốc", "Sao chép biệt danh")
-        AlertDialog.Builder(context)
+        showOverlayDialog(AlertDialog.Builder(context)
             .setTitle(if (entries.size == 1) "Chọn nội dung sao chép" else "Sao chép ${entries.size} mục")
             .setItems(choices) { _, which ->
                 val useNickname = which == 1
@@ -715,10 +714,18 @@ class QuickPanelOverlay(
                             selectionMode = false
                             refreshEntries()
                         }
-                        .show()
+                        .let { builder ->
+                            val dialog = builder.create()
+                            dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+                            dialog.show()
+                        }
                 }
             }
-            .show()
+            .let { builder ->
+                val dialog = builder.create()
+                dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+                dialog.show()
+            }
     }
 
     private fun showDestinationChooser() {
