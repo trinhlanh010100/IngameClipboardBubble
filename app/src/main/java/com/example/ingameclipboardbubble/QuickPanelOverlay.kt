@@ -14,6 +14,11 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.EditText
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.text.Editable
+import android.text.TextWatcher
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -40,6 +45,8 @@ class QuickPanelOverlay(
     private var visibleLimit = 50
     private var filter = FILTER_NONE
     private var selectedGroupId: String? = null
+    private var searchInput: EditText? = null
+    private var searchQuery: String = ""
     private val panelHandler = Handler(Looper.getMainLooper())
     private val autoHideRunnable = Runnable { dismiss() }
 
@@ -73,21 +80,34 @@ class QuickPanelOverlay(
 
     fun show() {
         if (root != null) return
-        expanded = false
+        expanded = prefs.getBoolean("quick_v3_expanded", false)
+        filter = prefs.getString("quick_v3_filter", FILTER_NONE) ?: FILTER_NONE
+        selectedGroupId = prefs.getString("quick_v3_group", null)
+        searchQuery = prefs.getString("quick_v3_query", "") ?: ""
         createPanel()
         refreshEntries()
-        setExpanded(false, updateWindow = false)
+        setExpanded(expanded, updateWindow = false)
+        root?.post {
+            listScroll?.scrollTo(0, prefs.getInt("quick_v3_content_scroll", 0))
+            (expandedContainer as? ScrollView)?.scrollTo(0, prefs.getInt("quick_v3_browse_scroll", 0))
+        }
         scheduleAutoHide()
     }
 
     fun dismiss() {
         panelHandler.removeCallbacks(autoHideRunnable)
+        prefs.edit().putBoolean("quick_v3_expanded", expanded)
+            .putString("quick_v3_filter", filter).putString("quick_v3_group", selectedGroupId)
+            .putString("quick_v3_query", searchQuery)
+            .putInt("quick_v3_browse_scroll", (expandedContainer as? ScrollView)?.scrollY ?: 0)
+            .putInt("quick_v3_content_scroll", listScroll?.scrollY ?: 0).apply()
         root?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         root = null
         params = null
         menuContainer = null
         expandedContainer = null
         filterStrip = null
+        searchInput = null
         listContainer = null
         listScroll = null
         countLabel = null
@@ -273,7 +293,55 @@ class QuickPanelOverlay(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        expandedActionRow.addView(actionText("Tìm kiếm") { openMainActivity() },
+        val searchField = EditText(context).apply {
+            hint = "Tìm danh mục, thư mục, nội dung…"
+            textSize = 13f
+            setSingleLine(true)
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            setText(searchQuery)
+            setTextColor(primary)
+            setHintTextColor(secondary)
+            setPadding(dp(10), 0, dp(10), 0)
+            background = rounded(secondarySurface, dp(10))
+            isFocusable = true
+            isFocusableInTouchMode = true
+            setOnTouchListener { _, event ->
+                if (event.action == MotionEvent.ACTION_UP) {
+                    val lp = params
+                    if (lp != null && lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0) {
+                        lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+                        lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                        try { root?.let { windowManager.updateViewLayout(it, lp) } } catch (_: Exception) {}
+                    }
+                    post {
+                        requestFocus()
+                        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+                            .showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+                    }
+                }
+                false
+            }
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    searchQuery = s?.toString().orEmpty()
+                    prefs.edit().putString("quick_v3_query", searchQuery).apply()
+                    buildFilterButtons()
+                    refreshEntries()
+                }
+                override fun afterTextChanged(s: Editable?) = Unit
+            })
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                    (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+                        .hideSoftInputFromWindow(windowToken, 0)
+                    restoreNonFocusableWindow()
+                    true
+                } else false
+            }
+        }
+        searchInput = searchField
+        expandedActionRow.addView(searchField,
             LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) })
         nicknameExpandedButton = actionText("") { toggleNicknameRecognition() }
         expandedActionRow.addView(nicknameExpandedButton,
@@ -433,6 +501,15 @@ class QuickPanelOverlay(
         refreshSettingsLabels()
     }
 
+    private fun restoreNonFocusableWindow() {
+        val lp = params ?: return
+        val input = searchInput ?: return
+        lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+        try { root?.let { windowManager.updateViewLayout(it, lp) } } catch (_: Exception) {}
+        input.clearFocus()
+    }
+
     private fun buildFilterButtons() {
         val target = filterStrip ?: return
         target.removeAllViews()
@@ -445,7 +522,9 @@ class QuickPanelOverlay(
             Triple("Gần đây", FILTER_RECENT, null)
         )
         Store.getGroups(context).forEach { group -> choices += Triple((if (group.logoUri.isNotBlank()) "▣" else group.icon) + " " + group.name, FILTER_GROUP, group.id) }
-        choices.forEach { (label, value, groupId) ->
+        choices.filter { (label, value, _) ->
+            searchQuery.isBlank() || value != FILTER_GROUP || label.contains(searchQuery, ignoreCase = true)
+        }.forEach { (label, value, groupId) ->
             val button = actionText(label) { setFilter(value, groupId) }
             filterButtons += Triple(button, value, groupId)
             target.addView(button, LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(5) })
@@ -456,6 +535,7 @@ class QuickPanelOverlay(
     private fun setFilter(value: String, groupId: String?) {
         filter = value
         selectedGroupId = groupId
+        prefs.edit().putString("quick_v3_filter", value).putString("quick_v3_group", groupId).apply()
         visibleLimit = 50
         updateFilterButtonStyles()
         refreshEntries()
@@ -476,6 +556,7 @@ class QuickPanelOverlay(
         target.removeAllViews()
         val entries = Store.getEntries(context).sortedByDescending { it.pinned }
         val recentValues = Store.getRecent(context).asReversed().map { it.value }.distinct()
+        val query = searchQuery.trim()
         val filtered = when (filter) {
             FILTER_NONE -> emptyList()
             FILTER_FAVORITES -> entries.filter { it.favorite }
@@ -483,6 +564,9 @@ class QuickPanelOverlay(
             FILTER_RECENT -> entries.filter { it.value in recentValues }.sortedBy { recentValues.indexOf(it.value) }
             FILTER_GROUP -> entries.filter { it.groupId == selectedGroupId }
             else -> entries
+        }.filter { entry ->
+            query.isBlank() || entry.value.contains(query, ignoreCase = true) ||
+                entry.nickname.contains(query, ignoreCase = true) || entry.note.contains(query, ignoreCase = true)
         }
         if (filtered.isEmpty()) {
             target.addView(TextView(context).apply {
@@ -600,6 +684,8 @@ class QuickPanelOverlay(
 
     private fun setExpanded(value: Boolean, updateWindow: Boolean = true) {
         expanded = value
+        prefs.edit().putBoolean("quick_v3_expanded", value).apply()
+        if (!value) restoreNonFocusableWindow()
         menuContainer?.visibility = if (value) View.GONE else View.VISIBLE
         expandedContainer?.visibility = if (value) View.VISIBLE else View.GONE
         expandButton?.text = if (value) "Thu nhỏ" else "Mở rộng"
