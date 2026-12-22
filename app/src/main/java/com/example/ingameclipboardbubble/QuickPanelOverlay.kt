@@ -57,18 +57,36 @@ class QuickPanelOverlay(
     private var filterScrollView: HorizontalScrollView? = null
     private var folderSearchScroll: ScrollView? = null
     private var folderSearchResults: LinearLayout? = null
-    private var folderSearchLimit = 6
+    private var folderSearchLimit = 20
     private val panelHandler = Handler(Looper.getMainLooper())
     private val autoHideRunnable = Runnable { dismiss() }
     private var refreshReceiverRegistered = false
     private val storeRefreshReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == BubbleService.ACTION_CAPTURE_RESULT ||
-                intent?.action == BubbleService.ACTION_SETTINGS_CHANGED) {
-                refreshEntries()
-                buildFolderSearchResults()
-                destinationButtons.forEach {
-                    it.text = "Nơi lưu thu thập: " + Store.getDefaultCaptureGroupName(this@QuickPanelOverlay.context)
+            when (intent?.action) {
+                BubbleService.ACTION_CAPTURE_RESULT -> {
+                    val status = intent.getStringExtra(BubbleService.EXTRA_CAPTURE_STATUS)
+                    // A newly captured clipboard item must be visible immediately in
+                    // the library, even if Quick was left on a folder-only search.
+                    if (status == BubbleService.STATUS_SAVED || status == BubbleService.STATUS_DUPLICATE) {
+                        searchTypeFilter = "all"
+                        searchQuery = ""
+                        searchInput?.setText("")
+                        setFilter(FILTER_ALL, null)
+                    } else {
+                        refreshEntries()
+                    }
+                    buildFolderSearchResults()
+                    buildFilterButtons()
+                }
+                BubbleService.ACTION_SETTINGS_CHANGED -> {
+                    refreshEntries()
+                    buildFolderSearchResults()
+                    buildFilterButtons()
+                    browseFoldersButton?.text = "Duyệt thư mục (${Store.getGroups(this@QuickPanelOverlay.context).size})"
+                    destinationButtons.forEach {
+                        it.text = "Nơi lưu thu thập: " + Store.getDefaultCaptureGroupName(this@QuickPanelOverlay.context)
+                    }
                 }
             }
         }
@@ -83,6 +101,7 @@ class QuickPanelOverlay(
     private var scopeLabel: TextView? = null
     private var countLabel: TextView? = null
     private var expandButton: TextView? = null
+    private var browseFoldersButton: TextView? = null
     private var duplicateButton: TextView? = null
     private var nicknameMenuButton: TextView? = null
     private var nicknameExpandedButton: TextView? = null
@@ -113,7 +132,7 @@ class QuickPanelOverlay(
         searchQuery = ""
         searchTypeFilter = "all"
         visibleLimit = 50
-        folderSearchLimit = 6
+        folderSearchLimit = 20
         selectedEntryIds.clear()
         selectionMode = false
         createPanel()
@@ -322,12 +341,14 @@ class QuickPanelOverlay(
             categoryGrid.addView(row, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(3) })
         }
         menu.addView(categoryGrid, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
-        menu.addView(actionText("Duyệt thư mục (${Store.getGroups(context).size})") {
+        browseFoldersButton = actionText("Duyệt thư mục (${Store.getGroups(context).size})") {
             searchTypeFilter = "folders"
+            folderSearchLimit = 20
             updateSearchTypeButtonStyles()
             buildFolderSearchResults()
             setExpanded(true)
-        }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(5) })
+        }
+        menu.addView(browseFoldersButton, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(5) })
         val compactMenuScroll = ScrollView(context).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = true
@@ -514,10 +535,10 @@ class QuickPanelOverlay(
         contentSection.addView(entries, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         val browseScroll = ScrollView(context).apply { isVerticalScrollBarEnabled = true; clipToPadding = true; addView(browseBody) }
         browseScrollView = browseScroll
-        expandedBody.addView(browseScroll, LinearLayout.LayoutParams(-1, 0, 0.9f))
+        expandedBody.addView(browseScroll, LinearLayout.LayoutParams(-1, 0, 1.0f))
         val contentScroll = ScrollView(context).apply { isVerticalScrollBarEnabled = true; clipToPadding = true; addView(contentSection) }
         listScroll = contentScroll
-        expandedBody.addView(contentScroll, LinearLayout.LayoutParams(-1, 0, 1.6f).apply { topMargin = dp(5) })
+        expandedBody.addView(contentScroll, LinearLayout.LayoutParams(-1, 0, 1.3f).apply { topMargin = dp(5) })
 
         countLabel = TextView(context).apply {
             textSize = 11f
@@ -575,7 +596,7 @@ class QuickPanelOverlay(
 
         val screenWidth = context.resources.displayMetrics.widthPixels
         val screenHeight = context.resources.displayMetrics.heightPixels
-        val width = dp(292).coerceAtMost((screenWidth - dp(16)).coerceAtLeast(dp(180)))
+        val width = dp(300).coerceAtMost((screenWidth - dp(32)).coerceAtLeast(dp(180)))
         val savedX = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
             .getInt(BubbleService.KEY_QUICK_PANEL_X, ((screenWidth - width) / 2).coerceAtLeast(0))
         val savedY = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
@@ -688,8 +709,8 @@ class QuickPanelOverlay(
             }
         }
         if (groupMatches.size > folderSearchLimit) {
-            target.addView(actionText("Xem thêm ${minOf(6, groupMatches.size - folderSearchLimit)} thư mục") {
-                folderSearchLimit = (folderSearchLimit + 6).coerceAtMost(groupMatches.size)
+            target.addView(actionText("Xem thêm ${minOf(20, groupMatches.size - folderSearchLimit)} thư mục") {
+                folderSearchLimit = (folderSearchLimit + 20).coerceAtMost(groupMatches.size)
                 buildFolderSearchResults()
             }, LinearLayout.LayoutParams(-1, dp(34)))
         }
@@ -703,7 +724,7 @@ class QuickPanelOverlay(
         }
         val visibleRows = minOf(groupMatches.size, folderSearchLimit) + minOf(entryMatches.size, 4) +
             if (groupMatches.size > folderSearchLimit) 2 else 1
-        scroll.layoutParams = scroll.layoutParams.apply { height = dp((visibleRows * 40 + 12).coerceIn(40, 184)) }
+        scroll.layoutParams = scroll.layoutParams.apply { height = dp((visibleRows * 40 + 12).coerceIn(40, 240)) }
     }
 
     private fun buildFilterButtons() {
@@ -1007,15 +1028,15 @@ class QuickPanelOverlay(
         if (updateWindow && lp != null && panel != null && panel.parent != null) {
             val screenWidth = context.resources.displayMetrics.widthPixels
             val screenHeight = context.resources.displayMetrics.heightPixels
-            val width = if (value) (screenWidth - dp(28)).coerceAtLeast(dp(180)).coerceAtMost(dp(360))
-                else dp(292).coerceAtMost((screenWidth - dp(16)).coerceAtLeast(dp(180)))
+            val width = if (value) dp(320).coerceAtMost((screenWidth - dp(32)).coerceAtLeast(dp(180)))
+                else dp(300).coerceAtMost((screenWidth - dp(32)).coerceAtLeast(dp(180)))
             lp.width = width
             // Keep both modes inside the usable screen. Content scrolls inside
             // the panel viewport rather than growing over the host app/game.
             val availableHeight = (screenHeight - dp(104)).coerceAtLeast(dp(180))
-            val gameVisibleHeight = (screenHeight * 0.72f).toInt().coerceAtLeast(dp(180))
-            lp.height = if (value) minOf(availableHeight, gameVisibleHeight, dp(480))
-                else (screenHeight * 0.62f).toInt().coerceAtMost(dp(440)).coerceAtLeast(dp(180))
+            val gameVisibleHeight = (screenHeight * 0.54f).toInt().coerceAtLeast(dp(220))
+            lp.height = if (value) minOf(availableHeight, gameVisibleHeight, dp(420))
+                else (screenHeight * 0.50f).toInt().coerceAtMost(dp(360)).coerceAtLeast(dp(180))
             lp.x = lp.x.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
             val maxY = (screenHeight - lp.height).coerceAtLeast(dp(8))
             lp.y = lp.y.coerceIn(dp(8), maxY)
