@@ -48,6 +48,7 @@ class QuickPanelOverlay(
     private var searchInput: EditText? = null
     private var searchQuery: String = ""
     private var searchTypeFilter: String = "all"
+    private val searchTypeButtons = mutableMapOf<String, TextView>()
     private var selectionMode = false
     private val selectedEntryIds = linkedSetOf<String>()
     private var filterScrollView: HorizontalScrollView? = null
@@ -385,22 +386,18 @@ class QuickPanelOverlay(
         }
         folderSearchScroll = folderResultsScroll
         val searchTypeRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val searchTypeButtons = mutableMapOf<String, TextView>()
+        searchTypeButtons.clear()
         listOf("all" to "Tất cả", "folders" to "Thư mục", "content" to "Nội dung").forEach { (key, label) ->
             val button = actionText(label) {
                 searchTypeFilter = key
-                searchTypeButtons.forEach { (type, view) ->
-                    val selected = type == searchTypeFilter
-                    view.background = rounded(if (selected) accent else secondarySurface, dp(9))
-                    view.setTextColor(if (selected) Color.WHITE else primary)
-                }
+                updateSearchTypeButtonStyles()
                 buildFolderSearchResults()
                 refreshEntries()
             }
             searchTypeButtons[key] = button
             searchTypeRow.addView(button, LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginEnd = dp(4) })
         }
-        searchTypeButtons["all"]?.apply { background = rounded(accent, dp(9)); setTextColor(Color.WHITE) }
+        updateSearchTypeButtonStyles()
         browseBody.addView(searchTypeRow, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(4) })
         browseBody.addView(folderResultsScroll, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
         buildFolderSearchResults()
@@ -601,6 +598,8 @@ class QuickPanelOverlay(
             groupMatches.take(folderSearchLimit).forEach { group ->
                 val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
                 row.addView(actionText("${group.icon}  ${group.name}") {
+                    searchTypeFilter = "all"
+                    updateSearchTypeButtonStyles()
                     setFilter(FILTER_GROUP, group.id); searchInput?.setText("")
                 }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
                 val isPinned = group.id in pinnedIds
@@ -656,6 +655,14 @@ class QuickPanelOverlay(
                 value == filter && (value != FILTER_GROUP || groupId == selectedGroupId)
             }?.first
             selectedButton?.let { filterScrollView?.smoothScrollTo((it.left - dp(12)).coerceAtLeast(0), 0) }
+        }
+    }
+
+    private fun updateSearchTypeButtonStyles() {
+        searchTypeButtons.forEach { (type, view) ->
+            val selected = type == searchTypeFilter
+            view.background = rounded(if (selected) accent else secondarySurface, dp(9))
+            view.setTextColor(if (selected) Color.WHITE else primary)
         }
     }
 
