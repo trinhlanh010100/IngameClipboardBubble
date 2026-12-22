@@ -94,6 +94,7 @@ class QuickPanelOverlay(
         filter = prefs.getString("quick_v3_filter", FILTER_NONE) ?: FILTER_NONE
         selectedGroupId = prefs.getString("quick_v3_group", null)
         searchQuery = ""
+        searchTypeFilter = "all"
         selectedEntryIds.clear()
         selectionMode = false
         createPanel()
@@ -578,12 +579,14 @@ class QuickPanelOverlay(
         target.removeAllViews()
         val query = searchQuery.trim()
         val allGroups = Store.getGroups(context)
+        val allEntries = Store.getEntries(context)
+        val groupCounts = allEntries.groupingBy { it.groupId }.eachCount()
         val pinnedIds = prefs.getStringSet(KEY_QUICK_PINNED_GROUPS, emptySet()).orEmpty()
         val groupMatches = if (searchTypeFilter == "content") emptyList() else if (query.isBlank()) allGroups.filter { it.id in pinnedIds }
             .sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
         else allGroups.filter { it.name.contains(query, ignoreCase = true) }
             .sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
-        val entryMatches = if (query.isBlank() || searchTypeFilter == "folders") emptyList() else Store.getEntries(context).filter { entry ->
+        val entryMatches = if (query.isBlank() || searchTypeFilter == "folders") emptyList() else allEntries.filter { entry ->
             entry.value.contains(query, ignoreCase = true) || entry.nickname.contains(query, ignoreCase = true) ||
                 entry.note.contains(query, ignoreCase = true)
         }
@@ -597,7 +600,7 @@ class QuickPanelOverlay(
             })
             groupMatches.take(folderSearchLimit).forEach { group ->
                 val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                row.addView(actionText("${group.icon}  ${group.name}") {
+                row.addView(actionText("${group.icon}  ${group.name}  ·  ${groupCounts[group.id] ?: 0}") {
                     searchTypeFilter = "all"
                     updateSearchTypeButtonStyles()
                     setFilter(FILTER_GROUP, group.id); searchInput?.setText("")
@@ -703,6 +706,14 @@ class QuickPanelOverlay(
         val target = listContainer ?: return
         val previousY = listScroll?.scrollY ?: 0
         target.removeAllViews()
+        if (filter == FILTER_GROUP && selectedGroupId != Store.UNCATEGORIZED_ID &&
+            Store.getGroups(context).none { it.id == selectedGroupId }) {
+            filter = FILTER_ALL
+            selectedGroupId = null
+            prefs.edit().putString("quick_v3_filter", filter).remove("quick_v3_group").apply()
+            updateFilterButtonStyles()
+            updateScopeLabel()
+        }
         val entries = Store.getEntries(context).sortedByDescending { it.pinned }
         val recentValues = Store.getRecent(context).asReversed().map { it.value }.distinct()
         val query = searchQuery.trim()
