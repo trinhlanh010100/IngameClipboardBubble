@@ -95,6 +95,8 @@ class QuickPanelOverlay(
         selectedGroupId = prefs.getString("quick_v3_group", null)
         searchQuery = ""
         searchTypeFilter = "all"
+        visibleLimit = 50
+        folderSearchLimit = 6
         selectedEntryIds.clear()
         selectionMode = false
         createPanel()
@@ -350,6 +352,7 @@ class QuickPanelOverlay(
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                     searchQuery = s?.toString().orEmpty()
+                    visibleLimit = 50
                     folderSearchLimit = 6
                     buildFolderSearchResults()
                     buildFilterButtons()
@@ -391,6 +394,7 @@ class QuickPanelOverlay(
         listOf("all" to "Tất cả", "folders" to "Thư mục", "content" to "Nội dung").forEach { (key, label) ->
             val button = actionText(label) {
                 searchTypeFilter = key
+                visibleLimit = 50
                 updateSearchTypeButtonStyles()
                 buildFolderSearchResults()
                 refreshEntries()
@@ -727,6 +731,7 @@ class QuickPanelOverlay(
             updateScopeLabel()
         }
         val entries = Store.getEntries(context).sortedByDescending { it.pinned }
+        selectedEntryIds.retainAll(entries.mapTo(HashSet()) { it.id })
         val recentValues = Store.getRecent(context).asReversed().map { it.value }.distinct()
         val query = searchQuery.trim()
         val filtered = (if (searchTypeFilter == "folders") emptyList() else when (filter) {
