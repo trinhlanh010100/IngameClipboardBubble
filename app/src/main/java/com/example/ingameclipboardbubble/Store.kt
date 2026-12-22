@@ -242,7 +242,9 @@ object Store {
                 ?: throw IllegalArgumentException("Mục groups[$i] không phải đối tượng JSON hợp lệ.")
             val id = o.optString("id")
             if (id.isBlank() || id == UNCATEGORIZED) continue
-            val legacySystemGroup = o.optBoolean("isDefault", false) ||
+            // Do not discard user folders merely because an older backup marked them
+            // isDefault=true. Only known legacy built-in category IDs are migrated away.
+            val legacySystemGroup =
                 id == "friends" || id == "acc_cham" || id == "acc_trong"
             // Never keep built-in platform-specific categories in the universal library.
             // Their entries are preserved and safely reassigned to the ungrouped inbox below.
