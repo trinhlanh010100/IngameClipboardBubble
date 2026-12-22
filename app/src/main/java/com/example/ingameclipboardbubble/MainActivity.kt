@@ -2522,26 +2522,36 @@ class MainActivity : Activity() {
             textSize = 14f
             setPadding(0, dp(8), 0, dp(8))
         })
-        val toolbar = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val toolbarRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val toolbar = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(2), 0, dp(4))
+        }
+        val toolbarRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         toolbarRow.addView(actionButton(if (historySelectionMode) "Đang chọn" else "Chọn") {
             historySelectionMode = !historySelectionMode
             selectedRecentIds.clear()
             refreshList()
-        }, weightParams())
+        }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(3) })
         toolbarRow.addView(actionButton("Chọn tất cả") {
             historySelectionMode = true
             recent.forEach { selectedRecentIds.add(it.id) }
             refreshList()
-        }, weightParams())
+        }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(3); marginEnd = dp(3) })
         toolbarRow.addView(actionButton(if (historyFilter == "all") "Lọc loại" else "Đang lọc") {
             val labels = arrayOf("Tất cả hoạt động", "Thu thập", "Nội dung trùng", "Chuyển thư mục", "Đã xóa", "Khôi phục", "Đã nhập", "Yêu thích", "Ghi chú")
             val values = arrayOf("all", "saved", "duplicate", "moved", "deleted", "restored", "imported", "favorited", "note_updated")
             AlertDialog.Builder(this).setTitle("Lọc lịch sử")
                 .setItems(labels) { _, which -> historyFilter = values[which]; refreshList() }.show()
-        }, weightParams())
+        }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(3) })
         toolbar.addView(toolbarRow)
-        toolbar.addView(actionButton("Xóa toàn bộ nhật ký") {
+        val historyUtilityRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        historyUtilityRow.addView(actionButton("Xóa nhật ký") {
             AlertDialog.Builder(this).setMessage("Xóa toàn bộ nhật ký? Danh sách tên chính không bị ảnh hưởng.")
                 .setNegativeButton("Hủy", null)
                 .setPositiveButton("Xóa") { _, _ ->
@@ -2550,9 +2560,11 @@ class MainActivity : Activity() {
                     toast("Đã xóa $n bản ghi lịch sử.")
                     refreshList()
                 }.show()
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
+        }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(3) })
+        historyUtilityRow.addView(actionButton("Xuất lịch sử") { launchHistoryExport() },
+            LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(3) })
+        toolbar.addView(historyUtilityRow, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(3) })
         listContainer.addView(toolbar)
-        listContainer.addView(actionButton("Xuất lịch sử hoạt động") { launchHistoryExport() })
         if (historySelectionMode && selectedRecentIds.isNotEmpty()) {
             val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             val actionRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
