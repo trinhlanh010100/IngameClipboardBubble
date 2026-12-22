@@ -49,6 +49,15 @@ class StoreImportSelectionTest {
         assertEquals(listOf("Player"), preview?.entries?.map { it.value })
     }
 
+    @Test
+    fun userFoldersMarkedDefaultInLegacyJsonArePreserved() {
+        val preview = Store.previewImport(
+            """{"schemaVersion":5,"groups":[{"id":"user-folder","name":"My folder","isDefault":true}],"names":[{"id":"one","value":"Player","groupId":"user-folder"}]}"""
+        )
+        assertEquals(listOf("user-folder"), preview?.groups?.map { it.id })
+        assertEquals("user-folder", preview?.entries?.single()?.groupId)
+    }
+
     private val groups = listOf(
         IcbGroup(id = "root", name = "Gốc"),
         IcbGroup(id = "child", name = "Con", parentId = "root"),
