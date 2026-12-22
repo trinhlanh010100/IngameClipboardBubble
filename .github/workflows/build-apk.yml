@@ -1,4 +1,4 @@
-name: Validate and package ICB 3.6.26 Quick V3 post-test fixes
+name: Validate and package ICB 3.6.27 Quick V3 post-test fixes
 
 concurrency:
   group: icb-validation-${{ github.event.pull_request.head.ref || github.ref_name }}
@@ -66,7 +66,7 @@ jobs:
         if: ${{ env.ICB_KEYSTORE_BASE64 != '' && env.ICB_KEYSTORE_PASSWORD != '' && env.ICB_KEY_ALIAS != '' && env.ICB_KEY_PASSWORD != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: ICB-3.6.26-QUICK-V3-JSON-FOLDER-SYNC-QUICK-BROWSE-Migration
+          name: ICB-3.6.27-QUICK-V3-JSON-FOLDER-SYNC-OPTIMIZED-BROWSE-Migration
           path: app/build/outputs/apk/debug/app-debug.apk
 
       # Test APK is deliberately signed with the runner's temporary debug key when
@@ -81,7 +81,7 @@ jobs:
         if: ${{ env.ICB_KEYSTORE_BASE64 == '' || env.ICB_KEYSTORE_PASSWORD == '' || env.ICB_KEY_ALIAS == '' || env.ICB_KEY_PASSWORD == '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: ICB-3.6.26-QUICK-V3-JSON-FOLDER-SYNC-QUICK-BROWSE-DEVICE-TEST-ONLY
+          name: ICB-3.6.27-QUICK-V3-JSON-FOLDER-SYNC-OPTIMIZED-BROWSE-DEVICE-TEST-ONLY
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
 
