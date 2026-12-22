@@ -47,6 +47,7 @@ class QuickPanelOverlay(
     private var selectedGroupId: String? = null
     private var searchInput: EditText? = null
     private var searchQuery: String = ""
+    private var searchTypeFilter: String = "all"
     private var selectionMode = false
     private val selectedEntryIds = linkedSetOf<String>()
     private var filterScrollView: HorizontalScrollView? = null
@@ -383,6 +384,24 @@ class QuickPanelOverlay(
             addView(folderResults)
         }
         folderSearchScroll = folderResultsScroll
+        val searchTypeRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val searchTypeButtons = mutableMapOf<String, TextView>()
+        listOf("all" to "Tất cả", "folders" to "Thư mục", "content" to "Nội dung").forEach { (key, label) ->
+            val button = actionText(label) {
+                searchTypeFilter = key
+                searchTypeButtons.forEach { (type, view) ->
+                    val selected = type == searchTypeFilter
+                    view.background = rounded(if (selected) accent else secondarySurface, dp(9))
+                    view.setTextColor(if (selected) Color.WHITE else primary)
+                }
+                buildFolderSearchResults()
+                refreshEntries()
+            }
+            searchTypeButtons[key] = button
+            searchTypeRow.addView(button, LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginEnd = dp(4) })
+        }
+        searchTypeButtons["all"]?.apply { background = rounded(accent, dp(9)); setTextColor(Color.WHITE) }
+        browseBody.addView(searchTypeRow, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(4) })
         browseBody.addView(folderResultsScroll, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
         buildFolderSearchResults()
         val expandedDestinationButton = actionText("Chọn nơi lưu thu thập") {
@@ -448,7 +467,7 @@ class QuickPanelOverlay(
             refreshEntries()
         }
         contentActions.addView(selectionButton, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(4) })
-        val copySelectedButton = actionText("Sao chép đã chọn") { showCopyOptions(Store.getEntries(context).filter { it.id in selectedEntryIds }) }
+        val copySelectedButton = actionText("Sao chép đã chọn") { showCopyOptions(selectedEntriesInSelectionOrder()) }
         contentActions.addView(copySelectedButton, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(4) })
         contentSection.addView(contentActions, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(5) })
         val entries = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -563,11 +582,11 @@ class QuickPanelOverlay(
         val query = searchQuery.trim()
         val allGroups = Store.getGroups(context)
         val pinnedIds = prefs.getStringSet(KEY_QUICK_PINNED_GROUPS, emptySet()).orEmpty()
-        val groupMatches = if (query.isBlank()) allGroups.filter { it.id in pinnedIds }
+        val groupMatches = if (searchTypeFilter == "content") emptyList() else if (query.isBlank()) allGroups.filter { it.id in pinnedIds }
             .sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
         else allGroups.filter { it.name.contains(query, ignoreCase = true) }
             .sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
-        val entryMatches = if (query.isBlank()) emptyList() else Store.getEntries(context).filter { entry ->
+        val entryMatches = if (query.isBlank() || searchTypeFilter == "folders") emptyList() else Store.getEntries(context).filter { entry ->
             entry.value.contains(query, ignoreCase = true) || entry.nickname.contains(query, ignoreCase = true) ||
                 entry.note.contains(query, ignoreCase = true)
         }
@@ -642,7 +661,7 @@ class QuickPanelOverlay(
 
     private fun updateScopeLabel() {
         scopeLabel?.text = when (filter) {
-            FILTER_GROUP -> "Đang xem thư mục: ${Store.getGroups(context).firstOrNull { it.id == selectedGroupId }?.name ?: "Thư mục không còn tồn tại"}"
+            FILTER_GROUP -> if (selectedGroupId == Store.UNCATEGORIZED_ID) "Đang xem: Chưa phân nhóm" else "Đang xem thư mục: ${Store.getGroups(context).firstOrNull { it.id == selectedGroupId }?.name ?: "Thư mục không còn tồn tại"}"
             FILTER_FAVORITES -> "Đang xem: Yêu thích"
             FILTER_PINNED -> "Đang xem: Đã ghim"
             FILTER_RECENT -> "Đang xem: Gần đây"
@@ -680,8 +699,8 @@ class QuickPanelOverlay(
         val entries = Store.getEntries(context).sortedByDescending { it.pinned }
         val recentValues = Store.getRecent(context).asReversed().map { it.value }.distinct()
         val query = searchQuery.trim()
-        val filtered = (if (query.isNotBlank()) entries else when (filter) {
-            FILTER_NONE -> emptyList()
+        val filtered = (if (searchTypeFilter == "folders") emptyList() else when (filter) {
+            FILTER_NONE -> if (query.isBlank()) emptyList() else entries
             FILTER_FAVORITES -> entries.filter { it.favorite }
             FILTER_PINNED -> entries.filter { it.pinned }
             FILTER_RECENT -> entries.filter { it.value in recentValues }.sortedBy { recentValues.indexOf(it.value) }
@@ -693,7 +712,7 @@ class QuickPanelOverlay(
         }
         if (filtered.isEmpty()) {
             target.addView(TextView(context).apply {
-                text = if (filter == FILTER_NONE) "Chọn bộ lọc ở phía trên để xem nội dung." else "Mục này chưa có nội dung."
+                text = if (searchTypeFilter == "folders") "Đang lọc loại thư mục. Chọn Nội dung hoặc Tất cả để xem mục đã sao chép." else if (filter == FILTER_NONE) "Chọn bộ lọc ở phía trên để xem nội dung." else "Mục này chưa có nội dung."
                 setTextColor(secondary)
                 textSize = 13f
                 setPadding(dp(8), dp(18), dp(8), dp(18))
@@ -733,13 +752,6 @@ class QuickPanelOverlay(
                         refreshEntries()
                     })
                 }
-                row.addView(TextView(context).apply {
-                    text = "${entry.value.codePointCount(0, entry.value.length)}"
-                    textSize = 10f
-                    gravity = Gravity.CENTER
-                    setTextColor(secondary)
-                    minWidth = dp(28)
-                })
                 row.addView(actionText(if (entry.favorite) "★" else "☆") {
                     Store.toggleFavorite(context, entry.id)
                     refreshEntries()
@@ -768,6 +780,11 @@ class QuickPanelOverlay(
         }
         countLabel?.text = if (selectionMode) "Đã chọn ${selectedEntryIds.size} mục · Đang hiển thị ${minOf(filtered.size, visibleLimit)} / ${filtered.size}" else "Đang hiển thị ${minOf(filtered.size, visibleLimit)} / ${filtered.size} nội dung"
         listScroll?.post { listScroll?.scrollTo(0, previousY) }
+    }
+
+    private fun selectedEntriesInSelectionOrder(): List<IcbName> {
+        val byId = Store.getEntries(context).associateBy { it.id }
+        return selectedEntryIds.mapNotNull { byId[it] }
     }
 
     private fun showEntryDetails(entry: IcbName) {
