@@ -727,7 +727,7 @@ class QuickPanelOverlay(
             FILTER_FAVORITES -> entries.filter { it.favorite }
             FILTER_PINNED -> entries.filter { it.pinned }
             FILTER_RECENT -> entries.filter { it.value in recentValues }.sortedBy { recentValues.indexOf(it.value) }
-            FILTER_GROUP -> entries.filter { it.groupId == selectedGroupId }
+            FILTER_GROUP -> if (query.isNotBlank()) entries else entries.filter { it.groupId == selectedGroupId }
             else -> entries
         }).filter { entry ->
             query.isBlank() || entry.value.contains(query, ignoreCase = true) ||
