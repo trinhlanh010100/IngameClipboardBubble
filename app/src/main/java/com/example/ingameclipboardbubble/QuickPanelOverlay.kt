@@ -688,6 +688,11 @@ class QuickPanelOverlay(
         updateFilterButtonStyles()
         updateScopeLabel()
         refreshEntries()
+        browseScrollView?.post {
+            scopeLabel?.let { label ->
+                label.requestRectangleOnScreen(android.graphics.Rect(0, 0, label.width, label.height), true)
+            }
+        }
         noteInteraction()
     }
 
