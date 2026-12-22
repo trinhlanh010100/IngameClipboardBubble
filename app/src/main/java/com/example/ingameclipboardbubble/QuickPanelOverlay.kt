@@ -613,6 +613,13 @@ class QuickPanelOverlay(
                     buildFolderSearchResults()
                     actionFeedback(if (isPinned) "Đã bỏ ghim thư mục." else "Đã ghim thư mục vào Quick.")
                 }, LinearLayout.LayoutParams(dp(42), dp(38)))
+                row.addView(actionText("Lưu") {
+                    if (Store.setDefaultCaptureGroupId(context, group.id)) {
+                        val label = "Nơi lưu thu thập: " + Store.getDefaultCaptureGroupName(context)
+                        destinationButtons.forEach { it.text = label }
+                        actionFeedback("Đã đặt nơi lưu thu thập: ${group.name}")
+                    } else actionFeedback("Không thể đổi nơi lưu. Thiết lập hiện tại được giữ nguyên.")
+                }, LinearLayout.LayoutParams(dp(48), dp(38)))
                 target.addView(row, LinearLayout.LayoutParams(-1, dp(40)))
             }
         }
@@ -865,29 +872,37 @@ class QuickPanelOverlay(
         chooser.removeAllViews()
         chooser.visibility = View.VISIBLE
         chooser.addView(TextView(context).apply {
-            text = "Nơi lưu mặc định cho các lần thu thập tiếp theo"
+            text = "Nơi lưu mặc định · hiển thị theo từng nhóm để Quick không phải dựng hàng nghìn nút."
             textSize = 12f
             setTextColor(secondary)
             setPadding(dp(4), dp(2), dp(4), dp(7))
         })
-        val currentId = Store.getDefaultCaptureGroupId(context)
-        val options = mutableListOf(Triple("Chưa phân nhóm", Store.UNCATEGORIZED_ID, "📂"))
-        Store.getGroups(context).forEach { group ->
-            options += Triple(group.name, group.id, if (group.logoUri.isNotBlank()) "▣" else group.icon)
+        val groups = Store.getGroups(context)
+        var visibleLimit = 30
+        fun renderOptions() {
+            while (chooser.childCount > 1) chooser.removeViewAt(1)
+            val currentId = Store.getDefaultCaptureGroupId(context)
+            val options = mutableListOf(Triple("Chưa phân nhóm", Store.UNCATEGORIZED_ID, "📂")) +
+                groups.take(visibleLimit).map { Triple(it.name, it.id, if (it.logoUri.isNotBlank()) "▣" else it.icon) }
+            options.forEach { (name, id, icon) ->
+                val selected = id == currentId
+                chooser.addView(actionText((if (selected) "✓  " else "") + icon + "  " + name) {
+                    if (Store.setDefaultCaptureGroupId(context, id)) {
+                        val label = "Nơi lưu thu thập: " + Store.getDefaultCaptureGroupName(context)
+                        destinationButtons.forEach { it.text = label }
+                        chooser.visibility = View.GONE
+                        actionFeedback("Đã đặt nơi lưu thu thập: ${Store.getDefaultCaptureGroupName(context)}")
+                    } else actionFeedback("Không thể đổi nơi lưu. Thiết lập hiện tại được giữ nguyên.")
+                }, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(4) })
+            }
+            if (groups.size > visibleLimit) {
+                chooser.addView(actionText("Xem thêm ${minOf(30, groups.size - visibleLimit)} / ${groups.size - visibleLimit} thư mục") {
+                    visibleLimit = (visibleLimit + 30).coerceAtMost(groups.size)
+                    renderOptions()
+                }, LinearLayout.LayoutParams(-1, dp(38)))
+            }
         }
-        options.forEach { (name, id, icon) ->
-            val selected = id == currentId
-            chooser.addView(actionText((if (selected) "✓  " else "") + icon + "  " + name) {
-                if (Store.setDefaultCaptureGroupId(context, id)) {
-                    val label = "Nơi lưu thu thập: " + Store.getDefaultCaptureGroupName(context)
-                    destinationButtons.forEach { it.text = label }
-                    chooser.visibility = View.GONE
-                    actionFeedback("Đã đặt nơi lưu thu thập: ${Store.getDefaultCaptureGroupName(context)}")
-                } else {
-                    actionFeedback("Không thể đổi nơi lưu. Thiết lập hiện tại được giữ nguyên.")
-                }
-            }, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(4) })
-        }
+        renderOptions()
         noteInteraction()
     }
 
