@@ -582,14 +582,13 @@ class QuickPanelOverlay(
         input.clearFocus()
     }
 
-    private fun quickFolderPath(group: IcbGroup, groups: List<IcbGroup>): String {
-        val byId = groups.associateBy { it.id }
+    private fun quickFolderPath(group: IcbGroup, groupsById: Map<String, IcbGroup>): String {
         val parts = mutableListOf<String>()
         var current: IcbGroup? = group
         val visited = mutableSetOf<String>()
         while (current != null && visited.add(current.id)) {
             parts.add(current.name)
-            current = current.parentId?.let { byId[it] }
+            current = current.parentId?.let { groupsById[it] }
         }
         return parts.asReversed().joinToString(" / ")
     }
@@ -600,12 +599,14 @@ class QuickPanelOverlay(
         target.removeAllViews()
         val query = searchQuery.trim()
         val allGroups = Store.getGroups(context)
+        val groupsById = allGroups.associateBy { it.id }
+        val groupPaths = allGroups.associate { it.id to quickFolderPath(it, groupsById) }
         val allEntries = Store.getEntries(context)
         val groupCounts = allEntries.groupingBy { it.groupId }.eachCount()
         val pinnedIds = prefs.getStringSet(KEY_QUICK_PINNED_GROUPS, emptySet()).orEmpty()
         val groupMatches = if (searchTypeFilter == "content") emptyList() else allGroups.filter { group ->
-            query.isBlank() || quickFolderPath(group, allGroups).contains(query, ignoreCase = true)
-        }.sortedBy { quickFolderPath(it, allGroups).lowercase(java.util.Locale.ROOT) }
+            query.isBlank() || groupPaths[group.id].orEmpty().contains(query, ignoreCase = true)
+        }.sortedBy { groupPaths[it.id].orEmpty().lowercase(java.util.Locale.ROOT) }
         val entryMatches = if (query.isBlank() || searchTypeFilter == "folders") emptyList() else allEntries.filter { entry ->
             entry.value.contains(query, ignoreCase = true) || entry.nickname.contains(query, ignoreCase = true) ||
                 entry.note.contains(query, ignoreCase = true)
@@ -620,7 +621,7 @@ class QuickPanelOverlay(
             })
             groupMatches.take(folderSearchLimit).forEach { group ->
                 val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                row.addView(actionText("${group.icon}  ${quickFolderPath(group, allGroups)}  ·  ${groupCounts[group.id] ?: 0}") {
+                row.addView(actionText("${group.icon}  ${groupPaths[group.id].orEmpty()}  ·  ${groupCounts[group.id] ?: 0}") {
                     searchTypeFilter = "all"
                     updateSearchTypeButtonStyles()
                     setFilter(FILTER_GROUP, group.id); searchInput?.setText("")
