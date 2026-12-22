@@ -732,7 +732,7 @@ class QuickPanelOverlay(
         }
         val visibleRows = minOf(groupMatches.size, folderSearchLimit) + minOf(entryMatches.size, 4) +
             if (groupMatches.size > folderSearchLimit) 2 else 1
-        scroll.layoutParams = scroll.layoutParams.apply { height = dp((visibleRows * 40 + 12).coerceIn(40, 240)) }
+        scroll.layoutParams = scroll.layoutParams.apply { height = ViewGroup.LayoutParams.WRAP_CONTENT }
     }
 
     private fun buildFilterButtons() {
