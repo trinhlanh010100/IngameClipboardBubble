@@ -1004,6 +1004,31 @@ class QuickPanelOverlay(
         noteInteraction()
     }
 
+    private fun showCreateGroupDialog() {
+        val input = EditText(context).apply { hint = "Tên thư mục"; textSize = 15f; setSingleLine(true) }
+        AlertDialog.Builder(context).setTitle("Tạo thư mục trong Quick").setView(input)
+            .setNegativeButton("Hủy", null)
+            .setPositiveButton("Tạo") { _, _ ->
+                val name = input.text.toString().trim()
+                when {
+                    name.isEmpty() -> actionFeedback("Tên thư mục không được để trống.")
+                    Store.createGroup(context, name) -> {
+                        selectedGroupId = null
+                        searchQuery = ""
+                        searchInput?.setText("")
+                        searchTypeFilter = "all"
+                        setFilter(FILTER_ALL, null)
+                        buildFilterButtons()
+                        buildFolderSearchResults()
+                        context.sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(context.packageName))
+                        actionFeedback("Đã tạo thư mục: $name")
+                    }
+                    else -> actionFeedback("Không thể tạo thư mục trùng tên hoặc không hợp lệ.")
+                }
+            }.show()
+        noteInteraction()
+    }
+
     private fun toggleNicknameRecognition() {
         val nicknamePrefs = context.getSharedPreferences("icb_nickname_preferences", Context.MODE_PRIVATE)
         val enabled = !nicknamePrefs.getBoolean("recognize_parentheses", false)
