@@ -2,6 +2,8 @@ package com.example.ingameclipboardbubble
 
 import android.app.AlertDialog
 import android.content.ClipData
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -24,6 +26,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import android.os.Handler
 import android.os.Looper
 
@@ -43,7 +46,7 @@ class QuickPanelOverlay(
     private var params: WindowManager.LayoutParams? = null
     private var expanded = false
     private var visibleLimit = 50
-    private var filter = FILTER_NONE
+    private var filter = FILTER_ALL
     private var selectedGroupId: String? = null
     private var searchInput: EditText? = null
     private var searchQuery: String = ""
@@ -57,6 +60,19 @@ class QuickPanelOverlay(
     private var folderSearchLimit = 6
     private val panelHandler = Handler(Looper.getMainLooper())
     private val autoHideRunnable = Runnable { dismiss() }
+    private var refreshReceiverRegistered = false
+    private val storeRefreshReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == BubbleService.ACTION_CAPTURE_RESULT ||
+                intent?.action == BubbleService.ACTION_SETTINGS_CHANGED) {
+                refreshEntries()
+                buildFolderSearchResults()
+                destinationButtons.forEach {
+                    it.text = "Nơi lưu thu thập: " + Store.getDefaultCaptureGroupName(this@QuickPanelOverlay.context)
+                }
+            }
+        }
+    }
 
     private var menuContainer: View? = null
     private var expandedContainer: View? = null
@@ -91,7 +107,8 @@ class QuickPanelOverlay(
     fun show() {
         if (root != null) return
         expanded = prefs.getBoolean("quick_v3_expanded", false)
-        filter = prefs.getString("quick_v3_filter", FILTER_NONE) ?: FILTER_NONE
+        filter = prefs.getString("quick_v3_filter", FILTER_ALL) ?: FILTER_ALL
+        if (filter == FILTER_NONE) filter = FILTER_ALL
         selectedGroupId = prefs.getString("quick_v3_group", null)
         searchQuery = ""
         searchTypeFilter = "all"
@@ -100,7 +117,16 @@ class QuickPanelOverlay(
         selectedEntryIds.clear()
         selectionMode = false
         createPanel()
+        if (!refreshReceiverRegistered) {
+            val filter = IntentFilter().apply {
+                addAction(BubbleService.ACTION_CAPTURE_RESULT)
+                addAction(BubbleService.ACTION_SETTINGS_CHANGED)
+            }
+            ContextCompat.registerReceiver(context, storeRefreshReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            refreshReceiverRegistered = true
+        }
         refreshEntries()
+        buildFolderSearchResults()
         setExpanded(expanded, updateWindow = false)
         root?.post {
             listScroll?.scrollTo(0, prefs.getInt("quick_v3_content_scroll", 0))
@@ -111,6 +137,10 @@ class QuickPanelOverlay(
 
     fun dismiss() {
         panelHandler.removeCallbacks(autoHideRunnable)
+        if (refreshReceiverRegistered) {
+            try { context.unregisterReceiver(storeRefreshReceiver) } catch (_: Exception) {}
+            refreshReceiverRegistered = false
+        }
         prefs.edit().putBoolean("quick_v3_expanded", expanded)
             .putString("quick_v3_filter", filter).putString("quick_v3_group", selectedGroupId)
             .remove("quick_v3_query")
@@ -767,7 +797,7 @@ class QuickPanelOverlay(
         val recentValues = Store.getRecent(context).asReversed().map { it.value }.distinct()
         val query = searchQuery.trim()
         val filtered = (if (searchTypeFilter == "folders") emptyList() else when (filter) {
-            FILTER_NONE -> if (query.isBlank()) emptyList() else entries
+            FILTER_NONE -> entries
             FILTER_FAVORITES -> entries.filter { it.favorite }
             FILTER_PINNED -> entries.filter { it.pinned }
             FILTER_RECENT -> entries.filter { it.value in recentValues }.sortedBy { recentValues.indexOf(it.value) }
@@ -977,13 +1007,14 @@ class QuickPanelOverlay(
         if (updateWindow && lp != null && panel != null && panel.parent != null) {
             val screenWidth = context.resources.displayMetrics.widthPixels
             val screenHeight = context.resources.displayMetrics.heightPixels
-            val width = if (value) (screenWidth - dp(28)).coerceAtLeast(dp(180)).coerceAtMost(dp(420))
+            val width = if (value) (screenWidth - dp(28)).coerceAtLeast(dp(180)).coerceAtMost(dp(360))
                 else dp(292).coerceAtMost((screenWidth - dp(16)).coerceAtLeast(dp(180)))
             lp.width = width
             // Keep both modes inside the usable screen. Content scrolls inside
             // the panel viewport rather than growing over the host app/game.
             val availableHeight = (screenHeight - dp(104)).coerceAtLeast(dp(180))
-            lp.height = if (value) availableHeight.coerceAtMost(dp(620))
+            val gameVisibleHeight = (screenHeight * 0.72f).toInt().coerceAtLeast(dp(180))
+            lp.height = if (value) minOf(availableHeight, gameVisibleHeight, dp(480))
                 else (screenHeight * 0.62f).toInt().coerceAtMost(dp(440)).coerceAtLeast(dp(180))
             lp.x = lp.x.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
             val maxY = (screenHeight - lp.height).coerceAtLeast(dp(8))
