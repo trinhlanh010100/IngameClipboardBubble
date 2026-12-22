@@ -4527,6 +4527,7 @@ class MainActivity : Activity() {
     private fun finishJsonImport(success: Boolean, successMessage: String, failureMessage: String) {
         if (success) {
             toast(successMessage)
+            sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
             selectedGroup = "all"
             mainVisibleLimit = 100
             folderVisibleLimit = 100
