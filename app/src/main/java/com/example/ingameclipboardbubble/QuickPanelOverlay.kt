@@ -640,7 +640,22 @@ class QuickPanelOverlay(
                 }, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(3) })
             }
         }
-        val visibleRows = minOf(groupMatches.size, folderSearchLimit) + minOf(entryMatches.size, 4) + 1
+        if (groupMatches.size > folderSearchLimit) {
+            target.addView(actionText("Xem thêm ${minOf(6, groupMatches.size - folderSearchLimit)} thư mục") {
+                folderSearchLimit = (folderSearchLimit + 6).coerceAtMost(groupMatches.size)
+                buildFolderSearchResults()
+            }, LinearLayout.LayoutParams(-1, dp(34)))
+        }
+        if (entryMatches.size > 4) {
+            target.addView(TextView(context).apply {
+                text = "Còn ${entryMatches.size - 4} nội dung · nhập thêm từ khóa để thu hẹp kết quả"
+                textSize = 10f
+                setTextColor(secondary)
+                setPadding(dp(2), dp(4), dp(2), dp(2))
+            })
+        }
+        val visibleRows = minOf(groupMatches.size, folderSearchLimit) + minOf(entryMatches.size, 4) +
+            if (groupMatches.size > folderSearchLimit) 2 else 1
         scroll.layoutParams = scroll.layoutParams.apply { height = dp((visibleRows * 40 + 12).coerceIn(40, 184)) }
     }
 
