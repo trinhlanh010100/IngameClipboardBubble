@@ -2358,6 +2358,7 @@ class MainActivity : Activity() {
                         val ok = Store.deleteGroup(this, group.id)
                         if (currentFolderParentId == group.id) currentFolderParentId = null
                         toast(if (ok) "Đã xóa thư mục; nội dung vẫn được giữ." else "Không thể xóa thư mục.")
+                        if (ok) sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
                         refreshList()
                     }.show()
             }
@@ -2374,6 +2375,7 @@ class MainActivity : Activity() {
                 val value = input.text.toString().trim()
                 val ok = if (id == null) Store.createGroup(this, value, parentId) else Store.renameGroup(this, id, value)
                 toast(if (ok) "Đã lưu thư mục." else "Tên thư mục không hợp lệ hoặc đã tồn tại ở cùng cấp.")
+                if (ok) sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
                 refreshList()
             }.show()
     }
