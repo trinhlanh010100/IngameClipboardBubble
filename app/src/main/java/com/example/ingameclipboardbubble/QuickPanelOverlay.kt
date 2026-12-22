@@ -292,7 +292,12 @@ class QuickPanelOverlay(
             categoryGrid.addView(row, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(3) })
         }
         menu.addView(categoryGrid, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
-        menu.addView(actionText("Tìm thư mục / xem toàn bộ") { setExpanded(true) }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(5) })
+        menu.addView(actionText("Duyệt thư mục (${Store.getGroups(context).size})") {
+            searchTypeFilter = "folders"
+            updateSearchTypeButtonStyles()
+            buildFolderSearchResults()
+            setExpanded(true)
+        }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(5) })
         val compactMenuScroll = ScrollView(context).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = true
@@ -577,6 +582,18 @@ class QuickPanelOverlay(
         input.clearFocus()
     }
 
+    private fun quickFolderPath(group: IcbGroup, groups: List<IcbGroup>): String {
+        val byId = groups.associateBy { it.id }
+        val parts = mutableListOf<String>()
+        var current: IcbGroup? = group
+        val visited = mutableSetOf<String>()
+        while (current != null && visited.add(current.id)) {
+            parts.add(current.name)
+            current = current.parentId?.let { byId[it] }
+        }
+        return parts.asReversed().joinToString(" / ")
+    }
+
     private fun buildFolderSearchResults() {
         val target = folderSearchResults ?: return
         val scroll = folderSearchScroll ?: return
@@ -586,10 +603,9 @@ class QuickPanelOverlay(
         val allEntries = Store.getEntries(context)
         val groupCounts = allEntries.groupingBy { it.groupId }.eachCount()
         val pinnedIds = prefs.getStringSet(KEY_QUICK_PINNED_GROUPS, emptySet()).orEmpty()
-        val groupMatches = if (searchTypeFilter == "content") emptyList() else if (query.isBlank()) allGroups.filter { it.id in pinnedIds }
-            .sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
-        else allGroups.filter { it.name.contains(query, ignoreCase = true) }
-            .sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
+        val groupMatches = if (searchTypeFilter == "content") emptyList() else allGroups.filter { group ->
+            query.isBlank() || quickFolderPath(group, allGroups).contains(query, ignoreCase = true)
+        }.sortedBy { quickFolderPath(it, allGroups).lowercase(java.util.Locale.ROOT) }
         val entryMatches = if (query.isBlank() || searchTypeFilter == "folders") emptyList() else allEntries.filter { entry ->
             entry.value.contains(query, ignoreCase = true) || entry.nickname.contains(query, ignoreCase = true) ||
                 entry.note.contains(query, ignoreCase = true)
@@ -598,13 +614,13 @@ class QuickPanelOverlay(
         scroll.visibility = View.VISIBLE
         if (groupMatches.isNotEmpty()) {
             target.addView(TextView(context).apply {
-                text = if (query.isBlank()) "THƯ MỤC ĐÃ GHIM" else "THƯ MỤC / DANH MỤC · ${groupMatches.size}"
+                text = if (query.isBlank()) "THƯ MỤC TRONG THƯ VIỆN · ${groupMatches.size}" else "THƯ MỤC / DANH MỤC · ${groupMatches.size}"
                 textSize = 10f; setTypeface(null, Typeface.BOLD); setTextColor(secondary)
                 setPadding(dp(2), 0, dp(2), dp(5))
             })
             groupMatches.take(folderSearchLimit).forEach { group ->
                 val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                row.addView(actionText("${group.icon}  ${group.name}  ·  ${groupCounts[group.id] ?: 0}") {
+                row.addView(actionText("${group.icon}  ${quickFolderPath(group, allGroups)}  ·  ${groupCounts[group.id] ?: 0}") {
                     searchTypeFilter = "all"
                     updateSearchTypeButtonStyles()
                     setFilter(FILTER_GROUP, group.id); searchInput?.setText("")
