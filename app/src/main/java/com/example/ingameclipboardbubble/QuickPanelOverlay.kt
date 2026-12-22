@@ -616,6 +616,25 @@ class QuickPanelOverlay(
         params = lp
         try {
             windowManager.addView(panel, lp)
+            var keyboardWasVisible = false
+            panel.viewTreeObserver.addOnGlobalLayoutListener {
+                if (root !== panel || panel.parent == null) return@addOnGlobalLayoutListener
+                val visibleFrame = android.graphics.Rect()
+                panel.getWindowVisibleDisplayFrame(visibleFrame)
+                val keyboardVisible = screenHeight - visibleFrame.bottom > dp(150)
+                if (keyboardVisible) {
+                    val availableAboveKeyboard = (visibleFrame.bottom - lp.y - dp(8)).coerceAtLeast(dp(180))
+                    val targetHeight = minOf(lp.height.takeIf { it > 0 } ?: dp(420), availableAboveKeyboard)
+                    if (lp.height != targetHeight) {
+                        lp.height = targetHeight
+                        try { windowManager.updateViewLayout(panel, lp) } catch (_: Exception) {}
+                    }
+                } else if (keyboardWasVisible && lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0) {
+                    restoreNonFocusableWindow()
+                    setExpanded(expanded)
+                }
+                keyboardWasVisible = keyboardVisible
+            }
         } catch (e: Exception) {
             root = null
             Toast.makeText(context, "Không thể hiển thị cửa sổ ICB. Hãy kiểm tra quyền hiển thị trên ứng dụng khác.", Toast.LENGTH_SHORT).show()
