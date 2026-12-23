@@ -1,4 +1,4 @@
-name: Validate and package ICB 3.6.31 Quick V3 post-test fixes
+name: Validate and package ICB 3.6.31 Quick V3 regression test
 
 concurrency:
   group: icb-validation-${{ github.event.pull_request.head.ref || github.ref_name }}
