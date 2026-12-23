@@ -146,7 +146,7 @@ class QuickPanelOverlay(
         }
         refreshEntries()
         buildFolderSearchResults()
-        setExpanded(expanded, updateWindow = false)
+        setExpanded(expanded)
         root?.post {
             listScroll?.scrollTo(0, prefs.getInt("quick_v3_content_scroll", 0))
             browseScrollView?.scrollTo(0, prefs.getInt("quick_v3_browse_scroll", 0))
@@ -291,7 +291,7 @@ class QuickPanelOverlay(
                 else -> true
             }
         }
-        header.addView(actionText("← Quay lại") { if (expanded) setExpanded(false) else dismiss() })
+        header.addView(actionText("← Quay lại") { collapseOrDismiss() })
         header.addView(title, LinearLayout.LayoutParams(0, dp(42), 1f))
         header.addView(actionText("Mở app") { openMainActivity() })
         header.addView(actionText("Mở rộng") { setExpanded(!expanded) }.also { expandButton = it })
@@ -300,23 +300,16 @@ class QuickPanelOverlay(
 
         val menu = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         menu.addView(TextView(context).apply {
-            text = "Chọn bộ lọc hoặc thư mục để mở đúng nội dung cần dùng."
+            text = "Truy cập nhanh"
             textSize = 12f
+            setTypeface(null, Typeface.BOLD)
             setTextColor(secondary)
-            setPadding(0, 0, 0, dp(8))
+            setPadding(0, 0, 0, dp(5))
         })
-        val destinationButton = actionText("Nơi lưu thu thập: " + Store.getDefaultCaptureGroupName(context)) {
-            setExpanded(true)
-            showDestinationChooser()
-        }
-        destinationButtons += destinationButton
-        menu.addView(destinationButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
-        nicknameMenuButton = actionText("") { toggleNicknameRecognition() }
-        menu.addView(nicknameMenuButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(7) })
         val menuActions = mutableListOf<Pair<String, Pair<String, String?>>>()
         menuActions += "Tất cả nội dung" to (FILTER_ALL to null)
-        menuActions += "Chưa phân nhóm" to (FILTER_GROUP to Store.UNCATEGORIZED_ID)
         menuActions += "Gần đây" to (FILTER_RECENT to null)
+        menuActions += "Chưa phân nhóm" to (FILTER_GROUP to Store.UNCATEGORIZED_ID)
         val categoryGrid = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         menuActions.chunked(2).forEach { chunk ->
             val row = LinearLayout(context).apply {
@@ -337,7 +330,15 @@ class QuickPanelOverlay(
         }
         menu.addView(categoryGrid, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         browseFoldersButton = actionText("＋ Tạo thư mục") { showCreateGroupDialog() }
-        menu.addView(browseFoldersButton, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(4) })
+        menu.addView(browseFoldersButton, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(4); bottomMargin = dp(5) })
+        val destinationButton = actionText("Nơi lưu thu thập: " + Store.getDefaultCaptureGroupName(context)) {
+            setExpanded(true)
+            showDestinationChooser()
+        }
+        destinationButtons += destinationButton
+        menu.addView(destinationButton, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(5) })
+        nicknameMenuButton = actionText("") { toggleNicknameRecognition() }
+        menu.addView(nicknameMenuButton, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(3) })
         val compactMenuScroll = ScrollView(context).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = true
@@ -377,22 +378,7 @@ class QuickPanelOverlay(
             background = rounded(secondarySurface, dp(10))
             isFocusable = true
             isFocusableInTouchMode = true
-            setOnTouchListener { _, event ->
-                if (event.action == MotionEvent.ACTION_UP) {
-                    val lp = params
-                    if (lp != null && lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0) {
-                        lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
-                        lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-                        try { root?.let { windowManager.updateViewLayout(it, lp) } } catch (_: Exception) {}
-                    }
-                    post {
-                        requestFocus()
-                        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
-                            .showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
-                    }
-                }
-                false
-            }
+            enableOverlayTextInput(this)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -520,12 +506,30 @@ class QuickPanelOverlay(
         // Separate parent containers and padding keep category controls distinct
         // from copied content in both compact and expanded layouts.
         contentSection.addView(entries, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
-        val browseScroll = ScrollView(context).apply { isVerticalScrollBarEnabled = true; clipToPadding = true; isFillViewport = false; addView(browseBody); setOnTouchListener { _, event -> if (event.actionMasked == MotionEvent.ACTION_DOWN) noteInteraction(); false } }
+        val browseScroll = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = true
+            clipToPadding = true
+            isFillViewport = false
+            addView(browseBody)
+            setOnTouchListener { _, event -> if (event.actionMasked == MotionEvent.ACTION_DOWN) noteInteraction(); false }
+            setOnScrollChangeListener { _, _, y, _, _ ->
+                prefs.edit().putInt("quick_v3_browse_scroll", y).apply()
+            }
+        }
         browseScrollView = browseScroll
-        expandedBody.addView(browseScroll, LinearLayout.LayoutParams(-1, 0, 1.0f))
-        val contentScroll = ScrollView(context).apply { isVerticalScrollBarEnabled = true; clipToPadding = true; isFillViewport = false; addView(contentSection); setOnTouchListener { _, event -> if (event.actionMasked == MotionEvent.ACTION_DOWN) noteInteraction(); false } }
+        expandedBody.addView(browseScroll, LinearLayout.LayoutParams(-1, 0, 1.45f))
+        val contentScroll = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = true
+            clipToPadding = true
+            isFillViewport = false
+            addView(contentSection)
+            setOnTouchListener { _, event -> if (event.actionMasked == MotionEvent.ACTION_DOWN) noteInteraction(); false }
+            setOnScrollChangeListener { _, _, y, _, _ ->
+                prefs.edit().putInt("quick_v3_content_scroll", y).apply()
+            }
+        }
         listScroll = contentScroll
-        expandedBody.addView(contentScroll, LinearLayout.LayoutParams(-1, 0, 1.3f).apply { topMargin = dp(5) })
+        expandedBody.addView(contentScroll, LinearLayout.LayoutParams(-1, 0, 0.75f).apply { topMargin = dp(5) })
 
         countLabel = TextView(context).apply {
             textSize = 11f
@@ -584,12 +588,19 @@ class QuickPanelOverlay(
         val screenWidth = context.resources.displayMetrics.widthPixels
         val screenHeight = context.resources.displayMetrics.heightPixels
         val width = dp(300).coerceAtMost((screenWidth - dp(32)).coerceAtLeast(dp(180)))
+        val initialHeight = if (expanded) {
+            minOf((screenHeight - dp(104)).coerceAtLeast(dp(180)),
+                (screenHeight * 0.54f).toInt().coerceAtLeast(dp(220)), dp(420))
+        } else {
+            (screenHeight * 0.50f).toInt().coerceAtMost(dp(360)).coerceAtLeast(dp(180))
+        }
+        normalWindowHeight = initialHeight
         val savedX = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
             .getInt(BubbleService.KEY_QUICK_PANEL_X, ((screenWidth - width) / 2).coerceAtLeast(0))
         val savedY = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
             .getInt(BubbleService.KEY_QUICK_PANEL_Y, dp(72))
         val lp = WindowManager.LayoutParams(
-            width, WindowManager.LayoutParams.WRAP_CONTENT,
+            width, initialHeight,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -631,13 +642,37 @@ class QuickPanelOverlay(
         refreshSettingsLabels()
     }
 
+    private var activeTextInput: EditText? = null
+
+    private fun enableOverlayTextInput(input: EditText) {
+        input.isFocusable = true
+        input.isFocusableInTouchMode = true
+        input.isClickable = true
+        input.setOnClickListener {
+            val lp = params
+            if (lp != null) {
+                lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+                lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                try { root?.let { windowManager.updateViewLayout(it, lp) } } catch (_: Exception) {}
+            }
+            activeTextInput = input
+            input.postDelayed({
+                if (root != null && input.isShown && activeTextInput === input) {
+                    input.requestFocus()
+                    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                    imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+                }
+            }, 180L)
+        }
+    }
+
     private fun restoreNonFocusableWindow() {
         val lp = params ?: return
-        val input = searchInput ?: return
         lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
         lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
         try { root?.let { windowManager.updateViewLayout(it, lp) } } catch (_: Exception) {}
-        input.clearFocus()
+        (activeTextInput ?: searchInput)?.clearFocus()
+        activeTextInput = null
     }
 
     private fun quickFolderPath(group: IcbGroup, groupsById: Map<String, IcbGroup>): String {
@@ -968,18 +1003,35 @@ class QuickPanelOverlay(
         chooser.removeAllViews()
         chooser.visibility = View.VISIBLE
         chooser.addView(TextView(context).apply { text = "Chọn nơi lưu mặc định"; textSize = 12f; setTextColor(secondary) })
-        val search = EditText(context).apply { hint = "Tìm thư mục..."; textSize = 13f; setSingleLine(true); setTextColor(primary); setHintTextColor(secondary); background = rounded(surface, dp(9)); setPadding(dp(10), dp(7), dp(10), dp(7)) }
+        val search = EditText(context).apply {
+            hint = "Tìm thư mục..."
+            textSize = 13f
+            setSingleLine(true)
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            setTextColor(primary)
+            setHintTextColor(secondary)
+            background = rounded(surface, dp(9))
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            enableOverlayTextInput(this)
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                    (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+                        .hideSoftInputFromWindow(windowToken, 0)
+                    restoreNonFocusableWindow()
+                    true
+                } else false
+            }
+        }
         chooser.addView(search, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(6) })
         val optionsContainer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         chooser.addView(optionsContainer, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         chooser.addView(actionText("＋ Tạo thư mục mới") { showCreateGroupDialog() }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(5) })
-        val groups = Store.getGroups(context)
         var visibleLimit = 30
         fun renderOptions() {
             optionsContainer.removeAllViews()
             val query = search.text.toString().trim()
             val currentId = Store.getDefaultCaptureGroupId(context)
-            val filtered = groups.filter { it.name.contains(query, ignoreCase = true) }
+            val filtered = Store.getGroups(context).filter { it.name.contains(query, ignoreCase = true) }
             val options = mutableListOf(Triple("Chưa phân nhóm", Store.UNCATEGORIZED_ID, "📂")) + filtered.take(visibleLimit).map { Triple(it.name, it.id, if (it.logoUri.isNotBlank()) "▣" else it.icon) }
             options.forEach { (name, id, icon) ->
                 val selected = id == currentId
@@ -1006,7 +1058,7 @@ class QuickPanelOverlay(
 
     private fun showCreateGroupDialog() {
         val input = EditText(context).apply { hint = "Tên thư mục"; textSize = 15f; setSingleLine(true) }
-        AlertDialog.Builder(context).setTitle("Tạo thư mục trong Quick").setView(input)
+        val builder = AlertDialog.Builder(context).setTitle("Tạo thư mục trong Quick").setView(input)
             .setNegativeButton("Hủy", null)
             .setPositiveButton("Tạo") { _, _ ->
                 val name = input.text.toString().trim()
@@ -1021,11 +1073,13 @@ class QuickPanelOverlay(
                         buildFilterButtons()
                         buildFolderSearchResults()
                         context.sendBroadcast(Intent(BubbleService.ACTION_SETTINGS_CHANGED).setPackage(context.packageName))
+                        if (destinationChooser?.visibility == View.VISIBLE) showDestinationChooser()
                         actionFeedback("Đã tạo thư mục: $name")
                     }
                     else -> actionFeedback("Không thể tạo thư mục trùng tên hoặc không hợp lệ.")
                 }
-            }.show()
+            }
+        showOverlayDialog(builder)
         noteInteraction()
     }
 
