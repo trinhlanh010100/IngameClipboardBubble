@@ -116,6 +116,8 @@ class QuickPanelOverlay(
     private var previousSpaceSearchType: String = "all"
     private var scopeLabel: TextView? = null
     private var countLabel: TextView? = null
+    private var selectionModeButton: TextView? = null
+    private var copySelectedButton: TextView? = null
     private var expandButton: TextView? = null
     private var browseFoldersButton: TextView? = null
     private var duplicateButton: TextView? = null
@@ -205,6 +207,8 @@ class QuickPanelOverlay(
         listContainer = null
         listScroll = null
         countLabel = null
+        selectionModeButton = null
+        copySelectedButton = null
         destinationChooser = null
         destinationButtons.clear()
         filterButtons.clear()
@@ -262,7 +266,7 @@ class QuickPanelOverlay(
             }
         }.apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(12))
+            setPadding(dp(9), dp(7), dp(9), dp(8))
             clipChildren = true
             clipToPadding = true
             background = rounded(surface, dp(18))
@@ -315,7 +319,7 @@ class QuickPanelOverlay(
             }
         }
         header.addView(actionText("← Quay lại") { collapseOrDismiss() })
-        header.addView(title, LinearLayout.LayoutParams(0, dp(42), 1f))
+        header.addView(title, LinearLayout.LayoutParams(0, dp(38), 1f))
         header.addView(actionText("Mở app") { openMainActivity() })
         header.addView(actionText("Mở rộng") { setExpanded(!expanded) }.also { expandButton = it })
         header.addView(actionText("×") { dismiss() })
@@ -344,11 +348,11 @@ class QuickPanelOverlay(
                 row.addView(actionText(label) {
                     setFilter(target.first, target.second)
                     setExpanded(true)
-                }, LinearLayout.LayoutParams(0, dp(54), 1f).apply {
-                    if (index == 0) marginEnd = dp(5) else marginStart = dp(5)
+                }, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                    if (index == 0) marginEnd = dp(4) else marginStart = dp(4)
                 })
             }
-            if (chunk.size == 1) row.addView(View(context), LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginStart = dp(5) })
+            if (chunk.size == 1) row.addView(View(context), LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(4) })
             categoryGrid.addView(row, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(3) })
         }
         menu.addView(categoryGrid, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -524,8 +528,8 @@ class QuickPanelOverlay(
 
         val contentSection = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(7), dp(8), dp(8))
-            background = rounded(secondarySurface, dp(12))
+            setPadding(dp(6), dp(5), dp(6), dp(6))
+            background = rounded(secondarySurface, dp(11))
         }
         contentSection.addView(TextView(context).apply {
             text = "02  ·  NỘI DUNG ĐÃ SAO CHÉP"
@@ -534,21 +538,61 @@ class QuickPanelOverlay(
             setTextColor(secondary)
             setPadding(dp(2), 0, dp(2), dp(6))
         })
-        val contentActions = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val selectionButton = actionText("Chọn nhiều") {
+        val entries = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        listContainer = entries
+        val contentActions = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(5), dp(4), dp(5), dp(4))
+            background = rounded(surface, dp(9))
+        }
+        selectionModeButton = actionText("Chọn nhiều") {
             selectionMode = !selectionMode
             if (!selectionMode) selectedEntryIds.clear()
             refreshEntries()
         }
-        contentActions.addView(selectionButton, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(4) })
-        val copySelectedButton = actionText("Sao chép đã chọn") { showCopyOptions(selectedEntriesInSelectionOrder()) }
-        contentActions.addView(copySelectedButton, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(4) })
-        contentSection.addView(contentActions, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(5) })
-        val entries = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        listContainer = entries
-        // Separate parent containers and padding keep category controls distinct
-        // from copied content in both compact and expanded layouts.
-        contentSection.addView(entries, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        contentActions.addView(selectionModeButton, LinearLayout.LayoutParams(0, dp(36), 0.9f).apply {
+            marginEnd = dp(4)
+        })
+        countLabel = TextView(context).apply {
+            text = "Chưa chọn mục nào"
+            textSize = 10.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(secondary)
+            gravity = Gravity.CENTER
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(3), 0, dp(3), 0)
+        }
+        contentActions.addView(countLabel, LinearLayout.LayoutParams(0, dp(36), 1.35f))
+        copySelectedButton = actionText("Sao chép") {
+            val selected = selectedEntriesInSelectionOrder()
+            if (selected.isEmpty()) actionFeedback("Hãy chọn ít nhất một mục trước.")
+            else showCopyOptions(selected)
+        }
+        contentActions.addView(copySelectedButton, LinearLayout.LayoutParams(0, dp(36), 1.05f).apply {
+            marginStart = dp(4)
+        })
+        val contentScroll = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = true
+            isNestedScrollingEnabled = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            clipToPadding = true
+            isFillViewport = true
+            addView(entries)
+            setOnTouchListener { _, event -> if (event.actionMasked == MotionEvent.ACTION_DOWN) noteInteraction(); false }
+            setOnScrollChangeListener { _, _, y, _, _ ->
+                prefs.edit().putInt("quick_v3_content_scroll", y).apply()
+            }
+        }
+        listScroll = contentScroll
+        contentScrollView = contentScroll
+        // Only the entry rows scroll. Selection controls and selected-count stay
+        // anchored at the bottom, so bulk copy is reachable at every scroll offset.
+        contentSection.addView(contentScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        contentSection.addView(contentActions, LinearLayout.LayoutParams(-1, dp(44)).apply {
+            topMargin = dp(5)
+        })
         val browseScroll = ScrollView(context).apply {
             isVerticalScrollBarEnabled = true
             isNestedScrollingEnabled = false
@@ -563,29 +607,7 @@ class QuickPanelOverlay(
         }
         browseScrollView = browseScroll
         expandedBody.addView(browseScroll, LinearLayout.LayoutParams(-1, 0, 1.45f))
-        val contentScroll = ScrollView(context).apply {
-            isVerticalScrollBarEnabled = true
-            isNestedScrollingEnabled = false
-            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            clipToPadding = true
-            isFillViewport = true
-            addView(contentSection)
-            setOnTouchListener { _, event -> if (event.actionMasked == MotionEvent.ACTION_DOWN) noteInteraction(); false }
-            setOnScrollChangeListener { _, _, y, _, _ ->
-                prefs.edit().putInt("quick_v3_content_scroll", y).apply()
-            }
-        }
-        listScroll = contentScroll
-        contentScrollView = contentScroll
-        expandedBody.addView(contentScroll, LinearLayout.LayoutParams(-1, 0, 0.75f).apply { topMargin = dp(5) })
-
-        countLabel = TextView(context).apply {
-            textSize = 11f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(secondary)
-            setPadding(dp(4), dp(8), dp(4), dp(2))
-        }
-        contentSection.addView(countLabel, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        expandedBody.addView(contentSection, LinearLayout.LayoutParams(-1, 0, 0.75f).apply {
             topMargin = dp(5)
         })
 
@@ -1049,7 +1071,13 @@ class QuickPanelOverlay(
                 }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(4) })
             }
         }
-        countLabel?.text = if (selectionMode) "Đã chọn ${selectedEntryIds.size} mục · Đang hiển thị ${minOf(filtered.size, visibleLimit)} / ${filtered.size}" else "Đang hiển thị ${minOf(filtered.size, visibleLimit)} / ${filtered.size} nội dung"
+        countLabel?.text = if (selectionMode) {
+            "Đã chọn ${selectedEntryIds.size} · ${minOf(filtered.size, visibleLimit)}/${filtered.size}"
+        } else {
+            "${minOf(filtered.size, visibleLimit)}/${filtered.size} mục"
+        }
+        selectionModeButton?.text = if (selectionMode) "Hủy chọn" else "Chọn nhiều"
+        copySelectedButton?.text = if (selectedEntryIds.isEmpty()) "Sao chép" else "Sao chép (${selectedEntryIds.size})"
         listScroll?.post { listScroll?.scrollTo(0, previousY) }
     }
 
