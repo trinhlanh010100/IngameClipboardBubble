@@ -82,7 +82,7 @@ class QuickPanelOverlay(
                     buildFilterButtons()
                 }
                 BubbleService.ACTION_SETTINGS_CHANGED -> {
-                    if (activeFolderSpaceId != null && Store.getGroups(context).none { it.id == activeFolderSpaceId }) {
+                    if (activeFolderSpaceId != null && Store.getGroups(this@QuickPanelOverlay.context).none { it.id == activeFolderSpaceId }) {
                         exitFolderSpace(resetToAll = true)
                     }
                     refreshEntries()
