@@ -104,6 +104,7 @@ class QuickPanelOverlay(
     private var listScroll: ScrollView? = null
     private var browseScrollView: ScrollView? = null
     private var contentScrollView: ScrollView? = null
+    private var contentSectionView: LinearLayout? = null
     private var expandedActionRowView: LinearLayout? = null
     private var expandedHintView: View? = null
     private var expandedSettingsRow: LinearLayout? = null
@@ -190,6 +191,7 @@ class QuickPanelOverlay(
         expandedContainer = null
         browseScrollView = null
         contentScrollView = null
+        contentSectionView = null
         expandedActionRowView = null
         expandedHintView = null
         expandedSettingsRow = null
@@ -356,6 +358,16 @@ class QuickPanelOverlay(
             categoryGrid.addView(row, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(3) })
         }
         menu.addView(categoryGrid, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        menu.addView(actionText("📁  Thư mục tổng") {
+            setExpanded(true)
+            searchQuery = ""
+            searchInput?.setText("")
+            searchTypeFilter = "folders"
+            folderSearchLimit = 20
+            updateSearchTypeButtonStyles()
+            buildFolderSearchResults()
+            refreshEntries()
+        }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(4); bottomMargin = dp(3) })
         browseFoldersButton = actionText("＋ Tạo thư mục") { showCreateGroupDialog() }
         menu.addView(browseFoldersButton, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(4); bottomMargin = dp(5) })
         val destinationButton = actionText("Nơi lưu thu thập: " + Store.getDefaultCaptureGroupName(context)) {
@@ -455,6 +467,18 @@ class QuickPanelOverlay(
         }
         folderHeader.addView(folderSpaceTitle, LinearLayout.LayoutParams(0, dp(38), 1f))
         expandedBody.addView(folderHeader, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
+        val selectionToolbar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        selectionModeButton = actionText("Chọn nhiều") {
+            selectionMode = !selectionMode
+            if (!selectionMode) selectedEntryIds.clear()
+            updateFolderSpaceVisibility()
+            refreshEntries()
+        }
+        selectionToolbar.addView(selectionModeButton, LinearLayout.LayoutParams(-1, dp(38)))
+        expandedBody.addView(selectionToolbar, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(4) })
         val folderResults = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(7), dp(6), dp(7), dp(6))
@@ -531,6 +555,8 @@ class QuickPanelOverlay(
             setPadding(dp(6), dp(5), dp(6), dp(6))
             background = rounded(secondarySurface, dp(11))
         }
+        contentSectionView = contentSection
+        contentSection.visibility = View.GONE
         contentSection.addView(TextView(context).apply {
             text = "02  ·  NỘI DUNG ĐÃ SAO CHÉP"
             textSize = 10f
@@ -546,14 +572,6 @@ class QuickPanelOverlay(
             setPadding(dp(5), dp(4), dp(5), dp(4))
             background = rounded(surface, dp(9))
         }
-        selectionModeButton = actionText("Chọn nhiều") {
-            selectionMode = !selectionMode
-            if (!selectionMode) selectedEntryIds.clear()
-            refreshEntries()
-        }
-        contentActions.addView(selectionModeButton, LinearLayout.LayoutParams(0, dp(36), 0.9f).apply {
-            marginEnd = dp(4)
-        })
         countLabel = TextView(context).apply {
             text = "Chưa chọn mục nào"
             textSize = 10.5f
@@ -1078,6 +1096,7 @@ class QuickPanelOverlay(
         }
         selectionModeButton?.text = if (selectionMode) "Hủy chọn" else "Chọn nhiều"
         copySelectedButton?.text = if (selectedEntryIds.isEmpty()) "Sao chép" else "Sao chép (${selectedEntryIds.size})"
+        updateFolderSpaceVisibility()
         listScroll?.post { listScroll?.scrollTo(0, previousY) }
     }
 
@@ -1333,6 +1352,7 @@ class QuickPanelOverlay(
         contentScrollView?.layoutParams = contentScrollView?.layoutParams?.let {
             (it as LinearLayout.LayoutParams).apply { height = 0; weight = if (inFolder) 1f else 0.75f }
         }
+        contentSectionView?.visibility = if (inFolder || selectionMode) View.VISIBLE else View.GONE
         if (inFolder) {
             folderSpaceTitle?.text = Store.getGroups(context).firstOrNull { it.id == activeFolderSpaceId }?.name ?: "Thư mục"
         }
