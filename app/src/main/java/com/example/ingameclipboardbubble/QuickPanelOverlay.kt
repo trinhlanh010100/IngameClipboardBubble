@@ -826,6 +826,7 @@ class QuickPanelOverlay(
     private var activeTextInput: EditText? = null
 
     private fun openQuickSearch() {
+        if (activeFolderSpaceId != null) exitFolderSpace()
         setExpanded(true)
         searchTypeFilter = "all"
         updateSearchTypeButtonStyles()
@@ -1038,14 +1039,17 @@ class QuickPanelOverlay(
         }
     }
 
-    private fun setFilter(value: String, groupId: String?) {
+    private fun setFilter(value: String, groupId: String?, preserveSearchType: Boolean = false) {
         if (filter != value || selectedGroupId != groupId) selectedEntryIds.clear()
+        if (!preserveSearchType) searchTypeFilter = "all"
         filter = value
         selectedGroupId = groupId
         prefs.edit().putString("quick_v3_filter", value).putString("quick_v3_group", groupId).apply()
         visibleLimit = 50
         updateFilterButtonStyles()
+        updateSearchTypeButtonStyles()
         updateScopeLabel()
+        buildFolderSearchResults()
         refreshEntries()
         browseScrollView?.post {
             scopeLabel?.let { label ->
@@ -1234,6 +1238,11 @@ class QuickPanelOverlay(
     }
 
     private fun closeDestinationChooser() {
+        activeTextInput?.let { input ->
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.hideSoftInputFromWindow(input.windowToken, 0)
+            restoreNonFocusableWindow()
+        }
         destinationChooser?.visibility = View.GONE
         searchTypeRowView?.visibility = View.VISIBLE
         folderSearchScroll?.visibility = if (searchQuery.isNotBlank() || searchTypeFilter == "folders") View.VISIBLE else View.GONE
@@ -1323,10 +1332,13 @@ class QuickPanelOverlay(
                         selectedGroupId = null
                         searchQuery = ""
                         searchInput?.setText("")
-                        searchTypeFilter = if (destinationChooser?.visibility == View.VISIBLE) "all" else "folders"
                         selectionMode = false
                         selectedEntryIds.clear()
                         setFilter(FILTER_ALL, null)
+                        if (destinationChooser?.visibility != View.VISIBLE) {
+                            searchTypeFilter = "folders"
+                            updateSearchTypeButtonStyles()
+                        }
                         buildFilterButtons()
                         buildFolderSearchResults()
                         if (destinationChooser?.visibility == View.VISIBLE) showDestinationChooser()
@@ -1433,7 +1445,7 @@ class QuickPanelOverlay(
         buildFolderSearchResults()
         buildFilterButtons()
         updateFolderSpaceVisibility()
-        setFilter(filter, selectedGroupId)
+        setFilter(filter, selectedGroupId, preserveSearchType = true)
     }
 
     private fun updateFolderSpaceVisibility() {
