@@ -69,6 +69,8 @@ class QuickPanelOverlay(
                     // A newly captured clipboard item must be visible immediately in
                     // the library, even if Quick was left on a folder-only search.
                     if (status == BubbleService.STATUS_SAVED || status == BubbleService.STATUS_DUPLICATE) {
+                        activeFolderSpaceId = null
+                        updateFolderSpaceVisibility()
                         searchTypeFilter = "all"
                         searchQuery = ""
                         searchInput?.setText("")
@@ -80,6 +82,9 @@ class QuickPanelOverlay(
                     buildFilterButtons()
                 }
                 BubbleService.ACTION_SETTINGS_CHANGED -> {
+                    if (activeFolderSpaceId != null && Store.getGroups(context).none { it.id == activeFolderSpaceId }) {
+                        exitFolderSpace(resetToAll = true)
+                    }
                     refreshEntries()
                     buildFolderSearchResults()
                     buildFilterButtons()
@@ -98,6 +103,17 @@ class QuickPanelOverlay(
     private var listContainer: LinearLayout? = null
     private var listScroll: ScrollView? = null
     private var browseScrollView: ScrollView? = null
+    private var contentScrollView: ScrollView? = null
+    private var expandedActionRowView: LinearLayout? = null
+    private var expandedHintView: View? = null
+    private var expandedSettingsRow: LinearLayout? = null
+    private var folderSpaceHeader: LinearLayout? = null
+    private var folderSpaceTitle: TextView? = null
+    private var activeFolderSpaceId: String? = null
+    private var previousSpaceFilter: String = FILTER_ALL
+    private var previousSpaceGroupId: String? = null
+    private var previousSpaceQuery: String = ""
+    private var previousSpaceSearchType: String = "all"
     private var scopeLabel: TextView? = null
     private var countLabel: TextView? = null
     private var expandButton: TextView? = null
@@ -171,6 +187,13 @@ class QuickPanelOverlay(
         menuContainer = null
         expandedContainer = null
         browseScrollView = null
+        contentScrollView = null
+        expandedActionRowView = null
+        expandedHintView = null
+        expandedSettingsRow = null
+        folderSpaceHeader = null
+        folderSpaceTitle = null
+        activeFolderSpaceId = null
         scopeLabel = null
         filterStrip = null
         filterScrollView = null
@@ -349,19 +372,21 @@ class QuickPanelOverlay(
         // Account for the fixed header and panel padding before sizing the
         // compact viewport. A 160dp minimum made the complete panel taller
         // than short landscape screens even though the menu itself could scroll.
-        val compactMenuHeightDp = (context.resources.configuration.screenHeightDp - 88)
-            .coerceIn(80, 320)
         menuContainer = compactMenuScroll
-        panel.addView(compactMenuScroll, LinearLayout.LayoutParams(-1, dp(compactMenuHeightDp)))
+        // Use the remaining window height so compact navigation stays scrollable
+        // on short landscape displays instead of being clipped by a fixed dp size.
+        panel.addView(compactMenuScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val expandedBody = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         val browseBody = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        expandedBody.addView(TextView(context).apply {
+        val expandedHint = TextView(context).apply {
             text = "Tìm tên thư mục hoặc nội dung. Bàn phím chỉ mở khi bạn chủ động chạm ô tìm kiếm."
             textSize = 12f
             setTextColor(secondary)
             setPadding(dp(2), dp(4), dp(2), dp(7))
-        })
+        }
+        expandedHintView = expandedHint
+        expandedBody.addView(expandedHint)
         val expandedActionRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -406,8 +431,26 @@ class QuickPanelOverlay(
         nicknameExpandedButton = actionText("") { toggleNicknameRecognition() }
         expandedActionRow.addView(nicknameExpandedButton,
             LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(5) })
+        expandedActionRowView = expandedActionRow
         expandedBody.addView(expandedActionRow,
             LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(7) })
+        val folderHeader = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+        }
+        folderSpaceHeader = folderHeader
+        folderHeader.addView(actionText("← Thư viện") { exitFolderSpace() },
+            LinearLayout.LayoutParams(dp(94), dp(38)).apply { marginEnd = dp(7) })
+        folderSpaceTitle = TextView(context).apply {
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(primary)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        folderHeader.addView(folderSpaceTitle, LinearLayout.LayoutParams(0, dp(38), 1f))
+        expandedBody.addView(folderHeader, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
         val folderResults = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(7), dp(6), dp(7), dp(6))
@@ -508,8 +551,10 @@ class QuickPanelOverlay(
         contentSection.addView(entries, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         val browseScroll = ScrollView(context).apply {
             isVerticalScrollBarEnabled = true
+            isNestedScrollingEnabled = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
             clipToPadding = true
-            isFillViewport = false
+            isFillViewport = true
             addView(browseBody)
             setOnTouchListener { _, event -> if (event.actionMasked == MotionEvent.ACTION_DOWN) noteInteraction(); false }
             setOnScrollChangeListener { _, _, y, _, _ ->
@@ -520,8 +565,10 @@ class QuickPanelOverlay(
         expandedBody.addView(browseScroll, LinearLayout.LayoutParams(-1, 0, 1.45f))
         val contentScroll = ScrollView(context).apply {
             isVerticalScrollBarEnabled = true
+            isNestedScrollingEnabled = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
             clipToPadding = true
-            isFillViewport = false
+            isFillViewport = true
             addView(contentSection)
             setOnTouchListener { _, event -> if (event.actionMasked == MotionEvent.ACTION_DOWN) noteInteraction(); false }
             setOnScrollChangeListener { _, _, y, _, _ ->
@@ -529,6 +576,7 @@ class QuickPanelOverlay(
             }
         }
         listScroll = contentScroll
+        contentScrollView = contentScroll
         expandedBody.addView(contentScroll, LinearLayout.LayoutParams(-1, 0, 0.75f).apply { topMargin = dp(5) })
 
         countLabel = TextView(context).apply {
@@ -543,6 +591,7 @@ class QuickPanelOverlay(
 
         val settings = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
         val settingsRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        expandedSettingsRow = settingsRow
         autoHideButton = actionText("") {
             val enabled = settings.getBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, false)
             settings.edit().putBoolean(BubbleService.KEY_QUICK_PANEL_AUTO_HIDE, !enabled).apply()
@@ -631,6 +680,7 @@ class QuickPanelOverlay(
                     prefs.edit()
                         .putInt("quick_v3_window_width", current.width)
                         .putInt("quick_v3_window_height", current.height)
+                        .putBoolean("quick_v3_user_resized", true)
                         .apply()
                     context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE).edit()
                         .putInt(BubbleService.KEY_QUICK_PANEL_X, current.x)
@@ -649,8 +699,8 @@ class QuickPanelOverlay(
         val width = prefs.getInt("quick_v3_window_width", dp(300))
             .coerceIn(dp(180).coerceAtMost(maxWidth), maxWidth)
         val defaultHeight = if (expanded) {
-            minOf((screenHeight - dp(104)).coerceAtLeast(dp(180)),
-                (screenHeight * 0.54f).toInt().coerceAtLeast(dp(220)), dp(420))
+            // Reserve enough vertical room for fixed controls in landscape too.
+            minOf((screenHeight - dp(24)).coerceAtLeast(dp(180)), dp(520))
         } else {
             (screenHeight * 0.50f).toInt().coerceAtMost(dp(360)).coerceAtLeast(dp(180))
         }
@@ -778,9 +828,7 @@ class QuickPanelOverlay(
             groupMatches.take(folderSearchLimit).forEach { group ->
                 val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
                 row.addView(actionText("${group.icon}  ${groupPaths[group.id].orEmpty()}  ·  ${groupCounts[group.id] ?: 0}") {
-                    searchTypeFilter = "all"
-                    updateSearchTypeButtonStyles()
-                    setFilter(FILTER_GROUP, group.id); searchInput?.setText("")
+                    enterFolderSpace(group)
                 }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
                 val isPinned = group.id in pinnedIds
                 row.addView(actionText(if (isPinned) "★" else "☆") {
@@ -1184,7 +1232,12 @@ class QuickPanelOverlay(
             val maxWidth = (screenWidth - dp(16)).coerceAtLeast(dp(180))
             val maxHeight = (screenHeight - dp(16)).coerceAtLeast(dp(180))
             lp.width = lp.width.coerceIn(dp(180).coerceAtMost(maxWidth), maxWidth)
-            // Keep the user's chosen dimensions when switching compact/expanded.
+            // Grow the default expanded viewport until the user manually resizes.
+            if (!prefs.getBoolean("quick_v3_user_resized", false)) {
+                val desiredHeight = if (value) minOf((screenHeight - dp(24)).coerceAtLeast(dp(180)), dp(520))
+                    else (screenHeight * 0.50f).toInt().coerceAtMost(dp(360)).coerceAtLeast(dp(180))
+                lp.height = desiredHeight.coerceIn(dp(180).coerceAtMost(maxHeight), maxHeight)
+            }
             lp.height = lp.height.coerceIn(dp(180).coerceAtMost(maxHeight), maxHeight)
             normalWindowHeight = lp.height
             prefs.edit().putInt("quick_v3_window_width", lp.width)
@@ -1194,7 +1247,68 @@ class QuickPanelOverlay(
             lp.y = lp.y.coerceIn(dp(8), maxY)
             try { windowManager.updateViewLayout(panel, lp) } catch (_: Exception) {}
         }
+        updateFolderSpaceVisibility()
         noteInteraction()
+    }
+
+    private fun enterFolderSpace(group: IcbGroup) {
+        if (activeFolderSpaceId == null) {
+            previousSpaceFilter = filter
+            previousSpaceGroupId = selectedGroupId
+            previousSpaceQuery = searchQuery
+            previousSpaceSearchType = searchTypeFilter
+        }
+        activeFolderSpaceId = group.id
+        searchTypeFilter = "all"
+        searchQuery = ""
+        searchInput?.setText("")
+        setFilter(FILTER_GROUP, group.id)
+        folderSpaceTitle?.text = group.name
+        updateSearchTypeButtonStyles()
+        updateFolderSpaceVisibility()
+        listScroll?.post { listScroll?.scrollTo(0, 0) }
+    }
+
+    private fun exitFolderSpace(resetToAll: Boolean = false) {
+        activeFolderSpaceId = null
+        if (resetToAll) {
+            filter = FILTER_ALL
+            selectedGroupId = null
+            searchQuery = ""
+            searchTypeFilter = "all"
+        } else {
+            filter = previousSpaceFilter
+            selectedGroupId = previousSpaceGroupId
+            searchQuery = previousSpaceQuery
+            searchTypeFilter = previousSpaceSearchType
+        }
+        searchInput?.setText(searchQuery)
+        updateSearchTypeButtonStyles()
+        buildFolderSearchResults()
+        buildFilterButtons()
+        updateFolderSpaceVisibility()
+        setFilter(filter, selectedGroupId)
+    }
+
+    private fun updateFolderSpaceVisibility() {
+        val inFolder = activeFolderSpaceId != null
+        expandedHintView?.visibility = if (inFolder) View.GONE else View.VISIBLE
+        expandedActionRowView?.visibility = if (inFolder) View.GONE else View.VISIBLE
+        folderSpaceHeader?.visibility = if (inFolder) View.VISIBLE else View.GONE
+        browseScrollView?.visibility = if (inFolder) View.GONE else View.VISIBLE
+        expandedSettingsRow?.visibility = if (inFolder) View.GONE else View.VISIBLE
+        duplicateButton?.visibility = if (inFolder) View.GONE else View.VISIBLE
+        contentScrollView?.visibility = View.VISIBLE
+        browseScrollView?.layoutParams = browseScrollView?.layoutParams?.let {
+            (it as LinearLayout.LayoutParams).apply { height = 0; weight = 1.45f }
+        }
+        contentScrollView?.layoutParams = contentScrollView?.layoutParams?.let {
+            (it as LinearLayout.LayoutParams).apply { height = 0; weight = if (inFolder) 1f else 0.75f }
+        }
+        if (inFolder) {
+            folderSpaceTitle?.text = Store.getGroups(context).firstOrNull { it.id == activeFolderSpaceId }?.name ?: "Thư mục"
+        }
+        expandedContainer?.requestLayout()
     }
 
     private fun noteInteraction() {
