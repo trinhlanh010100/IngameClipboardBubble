@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.ingameclipboardbubble"
         minSdk = 26
         targetSdk = 35
-        versionCode = 52
-        versionName = "3.6.35"
+        versionCode = 53
+        versionName = "3.6.36"
     }
 
     val migrationStorePath = System.getenv("ICB_KEYSTORE_PATH")
