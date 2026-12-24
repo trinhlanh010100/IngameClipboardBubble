@@ -670,7 +670,7 @@ class QuickPanelOverlay(
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = savedX.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
+            x = savedX.coerceIn(0, (screenWidth - lp.width).coerceAtLeast(0))
             y = savedY.coerceIn(dp(8), (screenHeight - dp(420)).coerceAtLeast(dp(8)))
         }
         params = lp
