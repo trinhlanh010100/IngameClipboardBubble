@@ -585,15 +585,77 @@ class QuickPanelOverlay(
         expandedContainer = expandedBody
         panel.addView(expandedBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
+        // A dedicated resize grip sits outside both scroll areas. Dragging it
+        // changes the overlay window, never the content scroll position.
+        val resizeGrip = TextView(context).apply {
+            text = "⤡  Kéo để đổi kích thước"
+            textSize = 10f
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setTextColor(secondary)
+            setPadding(dp(8), dp(3), dp(4), dp(2))
+            isClickable = true
+            isFocusable = false
+        }
+        var resizeStartRawX = 0f
+        var resizeStartRawY = 0f
+        var resizeStartWidth = 0
+        var resizeStartHeight = 0
+        resizeGrip.setOnTouchListener { _, event ->
+            val current = params ?: return@setOnTouchListener false
+            val metrics = context.resources.displayMetrics
+            val maxWidth = (metrics.widthPixels - dp(16)).coerceAtLeast(dp(180))
+            val maxHeight = (metrics.heightPixels - dp(16)).coerceAtLeast(dp(180))
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    resizeStartRawX = event.rawX
+                    resizeStartRawY = event.rawY
+                    resizeStartWidth = current.width
+                    resizeStartHeight = current.height
+                    noteInteraction()
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val newWidth = (resizeStartWidth + event.rawX - resizeStartRawX).toInt()
+                        .coerceIn(dp(180).coerceAtMost(maxWidth), maxWidth)
+                    val newHeight = (resizeStartHeight + event.rawY - resizeStartRawY).toInt()
+                        .coerceIn(dp(180).coerceAtMost(maxHeight), maxHeight)
+                    current.width = newWidth
+                    current.height = newHeight
+                    current.x = current.x.coerceIn(0, (metrics.widthPixels - newWidth).coerceAtLeast(0))
+                    current.y = current.y.coerceIn(dp(8), (metrics.heightPixels - newHeight).coerceAtLeast(dp(8)))
+                    normalWindowHeight = newHeight
+                    try { root?.let { windowManager.updateViewLayout(it, current) } } catch (_: Exception) {}
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    prefs.edit()
+                        .putInt("quick_v3_window_width", current.width)
+                        .putInt("quick_v3_window_height", current.height)
+                        .apply()
+                    context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE).edit()
+                        .putInt(BubbleService.KEY_QUICK_PANEL_X, current.x)
+                        .putInt(BubbleService.KEY_QUICK_PANEL_Y, current.y).apply()
+                    true
+                }
+                else -> true
+            }
+        }
+        panel.addView(resizeGrip, LinearLayout.LayoutParams(-1, dp(26)))
+
         val screenWidth = context.resources.displayMetrics.widthPixels
         val screenHeight = context.resources.displayMetrics.heightPixels
-        val width = dp(300).coerceAtMost((screenWidth - dp(32)).coerceAtLeast(dp(180)))
-        val initialHeight = if (expanded) {
+        val maxWidth = (screenWidth - dp(16)).coerceAtLeast(dp(180))
+        val maxHeight = (screenHeight - dp(16)).coerceAtLeast(dp(180))
+        val width = prefs.getInt("quick_v3_window_width", dp(300))
+            .coerceIn(dp(180).coerceAtMost(maxWidth), maxWidth)
+        val defaultHeight = if (expanded) {
             minOf((screenHeight - dp(104)).coerceAtLeast(dp(180)),
                 (screenHeight * 0.54f).toInt().coerceAtLeast(dp(220)), dp(420))
         } else {
             (screenHeight * 0.50f).toInt().coerceAtMost(dp(360)).coerceAtLeast(dp(180))
         }
+        val initialHeight = prefs.getInt("quick_v3_window_height", defaultHeight)
+            .coerceIn(dp(180).coerceAtMost(maxHeight), maxHeight)
         normalWindowHeight = initialHeight
         val savedX = context.getSharedPreferences(BubbleService.BUBBLE_PREFS, Context.MODE_PRIVATE)
             .getInt(BubbleService.KEY_QUICK_PANEL_X, ((screenWidth - width) / 2).coerceAtLeast(0))
@@ -1119,16 +1181,14 @@ class QuickPanelOverlay(
         if (updateWindow && lp != null && panel != null && panel.parent != null) {
             val screenWidth = context.resources.displayMetrics.widthPixels
             val screenHeight = context.resources.displayMetrics.heightPixels
-            val width = if (value) dp(320).coerceAtMost((screenWidth - dp(32)).coerceAtLeast(dp(180)))
-                else dp(300).coerceAtMost((screenWidth - dp(32)).coerceAtLeast(dp(180)))
-            lp.width = width
-            // Keep both modes inside the usable screen. Content scrolls inside
-            // the panel viewport rather than growing over the host app/game.
-            val availableHeight = (screenHeight - dp(104)).coerceAtLeast(dp(180))
-            val gameVisibleHeight = (screenHeight * 0.54f).toInt().coerceAtLeast(dp(220))
-            lp.height = if (value) minOf(availableHeight, gameVisibleHeight, dp(420))
-                else (screenHeight * 0.50f).toInt().coerceAtMost(dp(360)).coerceAtLeast(dp(180))
+            val maxWidth = (screenWidth - dp(16)).coerceAtLeast(dp(180))
+            val maxHeight = (screenHeight - dp(16)).coerceAtLeast(dp(180))
+            lp.width = lp.width.coerceIn(dp(180).coerceAtMost(maxWidth), maxWidth)
+            // Keep the user's chosen dimensions when switching compact/expanded.
+            lp.height = lp.height.coerceIn(dp(180).coerceAtMost(maxHeight), maxHeight)
             normalWindowHeight = lp.height
+            prefs.edit().putInt("quick_v3_window_width", lp.width)
+                .putInt("quick_v3_window_height", lp.height).apply()
             lp.x = lp.x.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
             val maxY = (screenHeight - lp.height).coerceAtLeast(dp(8))
             lp.y = lp.y.coerceIn(dp(8), maxY)
