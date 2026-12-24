@@ -1,4 +1,4 @@
-name: Build ICB 3.6.32.1 Quick Panel resize compile fix
+name: Build ICB 3.6.32.2 Quick Panel resize scope fix
 
 concurrency:
   group: icb-validation-${{ github.event.pull_request.head.ref || github.ref_name }}
