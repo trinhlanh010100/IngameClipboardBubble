@@ -99,7 +99,8 @@ class MainActivity : Activity() {
                     if (::listContainer.isInitialized) refreshList()
                     if (::statusSummary.isInitialized && ::statusDetails.isInitialized) refreshStatusPanel()
                 }
-                BubbleService.ACTION_CAPTURE_RESULT -> {
+                BubbleService.ACTION_CAPTURE_RESULT,
+                BubbleService.ACTION_SETTINGS_CHANGED -> {
                     if (::listContainer.isInitialized) refreshList()
                     if (::statusSummary.isInitialized && ::statusDetails.isInitialized) refreshStatusPanel()
                 }
@@ -320,6 +321,7 @@ class MainActivity : Activity() {
         if (!captureReceiverRegistered) {
             val filter = IntentFilter().apply {
                 addAction(BubbleService.ACTION_CAPTURE_RESULT)
+                addAction(BubbleService.ACTION_SETTINGS_CHANGED)
                 addAction(BubbleService.ACTION_SERVICE_STATE_CHANGED)
             }
             ContextCompat.registerReceiver(

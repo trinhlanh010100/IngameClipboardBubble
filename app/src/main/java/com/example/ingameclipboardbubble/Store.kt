@@ -360,10 +360,20 @@ object Store {
 
     private fun write(context: Context, state: State): Boolean {
         val legacyNames = JSONArray().apply { state.names.forEach { put(it.value) } }
-        return prefs(context).edit()
+        val saved = prefs(context).edit()
             .putString(KEY_STATE, encode(state))
             .putString(KEY_NAMES, legacyNames.toString())
             .commit()
+        if (saved) {
+            // Both the main app and Quick read this same store. Notify both
+            // surfaces after every committed store mutation so neither keeps
+            // displaying a stale folder/content snapshot.
+            context.sendBroadcast(
+                android.content.Intent(BubbleService.ACTION_SETTINGS_CHANGED)
+                    .setPackage(context.packageName)
+            )
+        }
+        return saved
     }
 
     private fun saveUndo(context: Context, before: String) {
@@ -437,7 +447,14 @@ object Store {
 
     @Synchronized fun setDefaultCaptureGroupId(context: Context, groupId: String): Boolean {
         if (groupId != UNCATEGORIZED && read(context).groups.none { it.id == groupId }) return false
-        return prefs(context).edit().putString(KEY_DEFAULT_CAPTURE_GROUP, groupId).commit()
+        val saved = prefs(context).edit().putString(KEY_DEFAULT_CAPTURE_GROUP, groupId).commit()
+        if (saved) {
+            context.sendBroadcast(
+                android.content.Intent(BubbleService.ACTION_SETTINGS_CHANGED)
+                    .setPackage(context.packageName)
+            )
+        }
+        return saved
     }
 
     @Synchronized fun getDefaultCaptureGroupName(context: Context): String {
