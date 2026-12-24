@@ -808,8 +808,17 @@ class QuickPanelOverlay(
                         try { windowManager.updateViewLayout(panel, lp) } catch (_: Exception) {}
                     }
                 } else if (keyboardWasVisible) {
-                    // Do not revoke overlay focus on a transient IME/layout transition.
-                    // The user explicitly closes the IME with Back or the search action.
+                    // Allow Android Back to dismiss the IME without immediately revoking
+                    // overlay focus. Clear only the active-input navigation marker after
+                    // the hidden state remains stable, avoiding a transient resize race.
+                    val inputAtHide = activeTextInput
+                    panelHandler.postDelayed({
+                        if (root === panel && activeTextInput === inputAtHide) {
+                            val latestFrame = android.graphics.Rect()
+                            panel.getWindowVisibleDisplayFrame(latestFrame)
+                            if (screenHeight - latestFrame.bottom <= dp(150)) activeTextInput = null
+                        }
+                    }, 350L)
                     lp.height = normalWindowHeight
                     try { windowManager.updateViewLayout(panel, lp) } catch (_: Exception) {}
                 }
