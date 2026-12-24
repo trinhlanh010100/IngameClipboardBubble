@@ -486,7 +486,14 @@ class QuickPanelOverlay(
         }
         selectionModeButton = actionText("Chọn nhiều") {
             selectionMode = !selectionMode
-            if (!selectionMode) selectedEntryIds.clear()
+            if (!selectionMode) {
+                selectedEntryIds.clear()
+            } else {
+                // Multi-select acts on copied content, not the folder-search result list.
+                searchTypeFilter = "all"
+                updateSearchTypeButtonStyles()
+                buildFolderSearchResults()
+            }
             updateFolderSpaceVisibility()
             refreshEntries()
         }
