@@ -670,7 +670,7 @@ class QuickPanelOverlay(
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = savedX.coerceIn(0, (screenWidth - lp.width).coerceAtLeast(0))
+            x = savedX.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
             y = savedY.coerceIn(dp(8), (screenHeight - dp(420)).coerceAtLeast(dp(8)))
         }
         params = lp
@@ -1189,7 +1189,7 @@ class QuickPanelOverlay(
             normalWindowHeight = lp.height
             prefs.edit().putInt("quick_v3_window_width", lp.width)
                 .putInt("quick_v3_window_height", lp.height).apply()
-            lp.x = lp.x.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
+            lp.x = lp.x.coerceIn(0, (screenWidth - lp.width).coerceAtLeast(0))
             val maxY = (screenHeight - lp.height).coerceAtLeast(dp(8))
             lp.y = lp.y.coerceIn(dp(8), maxY)
             try { windowManager.updateViewLayout(panel, lp) } catch (_: Exception) {}
