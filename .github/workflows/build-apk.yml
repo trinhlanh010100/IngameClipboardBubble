@@ -1,4 +1,4 @@
-name: Build ICB 3.6.36 Quick shared-store sync and folder library
+name: Build ICB 3.6.37 Quick shared-store sync and folder library
 
 concurrency:
   group: icb-validation-${{ github.event.pull_request.head.ref || github.ref_name }}
@@ -66,7 +66,7 @@ jobs:
         if: ${{ env.ICB_KEYSTORE_BASE64 != '' && env.ICB_KEYSTORE_PASSWORD != '' && env.ICB_KEY_ALIAS != '' && env.ICB_KEY_PASSWORD != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: ICB-3.6.36-QUICK-SHARED-STORE-FOLDER-LIBRARY-Migration
+          name: ICB-3.6.37-QUICK-POST-TEST-FIXES-Migration
           path: app/build/outputs/apk/debug/app-debug.apk
 
       # Test APK is deliberately signed with the runner's temporary debug key when
@@ -81,7 +81,7 @@ jobs:
         if: ${{ env.ICB_KEYSTORE_BASE64 == '' || env.ICB_KEYSTORE_PASSWORD == '' || env.ICB_KEY_ALIAS == '' || env.ICB_KEY_PASSWORD == '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: ICB-3.6.36-QUICK-SHARED-STORE-FOLDER-LIBRARY-DEVICE-TEST-ONLY
+          name: ICB-3.6.37-QUICK-POST-TEST-FIXES-DEVICE-TEST-ONLY
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
 

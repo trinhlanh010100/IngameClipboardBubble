@@ -500,6 +500,7 @@ object Store {
                 val before = encode(state)
                 state.names[existingIndex] = existing.copy(groupId = safeGroupId)
                 state.recent.add(IcbRecent(value, System.currentTimeMillis(), "moved", detail = state.groups.firstOrNull { it.id == safeGroupId }?.name ?: "Chưa phân nhóm"))
+                while (state.recent.size > RECENT_LIMIT) state.recent.removeAt(0)
                 addAutomaticBackup(context, before)
                 if (!write(context, state)) return false
                 saveUndo(context, before)
@@ -825,6 +826,7 @@ object Store {
             )
             state.recent.add(IcbRecent(cleanName, System.currentTimeMillis(),
                 if (existing.groupId != safeGroupId) "moved" else "nickname_updated"))
+            while (state.recent.size > RECENT_LIMIT) state.recent.removeAt(0)
             addAutomaticBackup(context, before)
             if (!write(context, state)) return false
             saveUndo(context, before)

@@ -85,12 +85,24 @@ class QuickPanelOverlay(
                     if (activeFolderSpaceId != null && Store.getGroups(this@QuickPanelOverlay.context).none { it.id == activeFolderSpaceId }) {
                         exitFolderSpace(resetToAll = true)
                     }
+                    val currentGroups = Store.getGroups(this@QuickPanelOverlay.context)
+                    if (activeFolderSpaceId != null) {
+                        val currentFolder = currentGroups.firstOrNull { it.id == activeFolderSpaceId }
+                        if (currentFolder == null) {
+                            exitFolderSpace(resetToAll = true)
+                        } else {
+                            folderSpaceTitle?.text = currentFolder.name
+                        }
+                    }
                     refreshEntries()
                     buildFolderSearchResults()
                     buildFilterButtons()
                     browseFoldersButton?.text = "＋ Tạo thư mục"
                     destinationButtons.forEach {
                         it.text = "Nơi lưu thu thập: " + Store.getDefaultCaptureGroupName(this@QuickPanelOverlay.context)
+                    }
+                    if (destinationChooser?.visibility == View.VISIBLE && activeTextInput == null) {
+                        showDestinationChooser()
                     }
                 }
             }
@@ -520,7 +532,7 @@ class QuickPanelOverlay(
         folderSearchScroll = folderResults
         val searchTypeRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         searchTypeButtons.clear()
-        listOf("all" to "Tất cả", "folders" to "Thư mục", "content" to "Nội dung").forEach { (key, label) ->
+        listOf("all" to "Tất cả", "categories" to "Danh mục", "folders" to "Thư mục", "content" to "Nội dung").forEach { (key, label) ->
             val button = actionText(label) {
                 searchTypeFilter = key
                 visibleLimit = 50
@@ -844,6 +856,8 @@ class QuickPanelOverlay(
     private fun openQuickSearch() {
         if (activeFolderSpaceId != null) exitFolderSpace()
         setExpanded(true)
+        searchQuery = ""
+        searchInput?.setText("")
         searchTypeFilter = "all"
         updateSearchTypeButtonStyles()
         buildFolderSearchResults()
@@ -852,16 +866,32 @@ class QuickPanelOverlay(
         }
     }
 
+    private fun isImeVisible(): Boolean {
+        val panel = root ?: return false
+        val visibleFrame = android.graphics.Rect()
+        panel.getWindowVisibleDisplayFrame(visibleFrame)
+        return context.resources.displayMetrics.heightPixels - visibleFrame.bottom > dp(150)
+    }
+
     private fun handleQuickBack() {
         val input = activeTextInput
-        if (input != null) {
+        if (input != null && isImeVisible()) {
             val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
             imm.hideSoftInputFromWindow(input.windowToken, 0)
             restoreNonFocusableWindow()
             return
         }
+        // A text field can remain the last active input after Android has already
+        // dismissed the IME. Do not consume the next Back action in that stale state.
+        if (input != null) activeTextInput = null
         if (destinationChooser?.visibility == View.VISIBLE) {
             closeDestinationChooser()
+            return
+        }
+        if (selectionMode) {
+            selectionMode = false
+            selectedEntryIds.clear()
+            refreshEntries()
             return
         }
         if (activeFolderSpaceId != null) {
@@ -872,12 +902,6 @@ class QuickPanelOverlay(
             searchQuery = ""
             searchInput?.setText("")
             buildFolderSearchResults()
-            refreshEntries()
-            return
-        }
-        if (selectionMode) {
-            selectionMode = false
-            selectedEntryIds.clear()
             refreshEntries()
             return
         }
@@ -938,10 +962,16 @@ class QuickPanelOverlay(
         val allEntries = Store.getEntries(context)
         val groupCounts = allEntries.groupingBy { it.groupId }.eachCount()
         val pinnedIds = prefs.getStringSet(KEY_QUICK_PINNED_GROUPS, emptySet()).orEmpty()
-        val groupMatches = if (searchTypeFilter == "content") emptyList() else allGroups.filter { group ->
+        val matchingGroups = allGroups.filter { group ->
             query.isBlank() || groupPaths[group.id].orEmpty().contains(query, ignoreCase = true)
+        }
+        val groupMatches = when (searchTypeFilter) {
+            "content" -> emptyList()
+            "categories" -> matchingGroups.filter { it.parentId == null }
+            "folders" -> matchingGroups.filter { it.parentId != null }
+            else -> matchingGroups
         }.sortedBy { groupPaths[it.id].orEmpty().lowercase(java.util.Locale.ROOT) }
-        val entryMatches = if (query.isBlank() || searchTypeFilter == "folders") emptyList() else allEntries.filter { entry ->
+        val entryMatches = if (query.isBlank() || searchTypeFilter == "folders" || searchTypeFilter == "categories") emptyList() else allEntries.filter { entry ->
             entry.value.contains(query, ignoreCase = true) || entry.nickname.contains(query, ignoreCase = true) ||
                 entry.note.contains(query, ignoreCase = true)
         }
@@ -949,13 +979,18 @@ class QuickPanelOverlay(
         scroll.visibility = View.VISIBLE
         if (groupMatches.isNotEmpty()) {
             target.addView(TextView(context).apply {
-                text = if (query.isBlank()) "THƯ MỤC TRONG THƯ VIỆN · ${groupMatches.size}" else "THƯ MỤC / DANH MỤC · ${groupMatches.size}"
+                text = when (searchTypeFilter) {
+                    "categories" -> "DANH MỤC · ${groupMatches.size}"
+                    "folders" -> "THƯ MỤC · ${groupMatches.size}"
+                    else -> if (query.isBlank()) "THƯ MỤC TRONG THƯ VIỆN · ${groupMatches.size}" else "DANH MỤC / THƯ MỤC · ${groupMatches.size}"
+                }
                 textSize = 10f; setTypeface(null, Typeface.BOLD); setTextColor(secondary)
                 setPadding(dp(2), 0, dp(2), dp(5))
             })
             groupMatches.take(folderSearchLimit).forEach { group ->
                 val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                row.addView(actionText("${group.icon}  ${groupPaths[group.id].orEmpty()}  ·  ${groupCounts[group.id] ?: 0}") {
+                val groupKind = if (group.parentId == null) "Danh mục" else "Thư mục"
+                row.addView(actionText("${group.icon}  $groupKind · ${groupPaths[group.id].orEmpty()}  ·  ${groupCounts[group.id] ?: 0}") {
                     enterFolderSpace(group)
                 }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
                 val isPinned = group.id in pinnedIds
@@ -1310,8 +1345,9 @@ class QuickPanelOverlay(
             val filtered = allGroups.filter { group ->
                 quickFolderPath(group, groupsById).contains(query, ignoreCase = true)
             }.sortedBy { quickFolderPath(it, groupsById).lowercase(java.util.Locale.ROOT) }
-            val options = mutableListOf(Triple("Chưa phân nhóm", Store.UNCATEGORIZED_ID, "📂")) + filtered.take(visibleLimit).map {
-                Triple(quickFolderPath(it, groupsById), it.id, if (it.logoUri.isNotBlank()) "▣" else it.icon)
+            val options = mutableListOf(Triple("Danh mục · Chưa phân nhóm", Store.UNCATEGORIZED_ID, "📂")) + filtered.take(visibleLimit).map {
+                val kind = if (it.parentId == null) "Danh mục" else "Thư mục"
+                Triple("$kind · ${quickFolderPath(it, groupsById)}", it.id, if (it.logoUri.isNotBlank()) "▣" else it.icon)
             }
             options.forEach { (name, id, icon) ->
                 val selected = id == currentId
