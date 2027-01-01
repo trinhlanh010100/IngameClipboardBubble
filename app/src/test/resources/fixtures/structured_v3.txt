@@ -1,0 +1,16 @@
+#ICB-TXT/3
+@Bộ dữ liệu thử/Bạn bè
+=  Giữ nguyên khoảng trắng đầu và cuối  
+^  Nickname có khoảng trắng  
+!1
+~Clipboard gốc có khoảng trắng:   Alpha  
+@Bộ dữ liệu thử/Ký tự đặc biệt
+=Giá trị có dấu \\ và xuống dòng\nDòng tiếp theo\tTab 🌸
+^Dòng(e4)
+!0
+~Raw: Giá trị có dấu \\ và xuống dòng\nDòng tiếp theo\tTab 🌸
+@Bộ dữ liệu thử/Liên kết
+=https://example.com/path?q=a%20b&lang=vi#top
+^
+!1
+~https://example.com/path?q=a%20b&lang=vi#top
