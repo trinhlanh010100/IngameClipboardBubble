@@ -10,9 +10,10 @@ android {
     defaultConfig {
         applicationId = "com.example.ingameclipboardbubble"
         minSdk = 26
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 35
-        versionCode = 56
-        versionName = "3.6.39"
+        versionCode = 57
+        versionName = "3.6.40"
     }
 
     val migrationStorePath = System.getenv("ICB_KEYSTORE_PATH")
@@ -59,4 +60,6 @@ dependencies {
     // Use a real JSON implementation in JVM tests instead of Android android.jar stubs.
     testImplementation("org.json:json:20240303")
     testImplementation("net.sf.kxml:kxml2:2.3.0")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
