@@ -172,7 +172,7 @@ class QuickPanelOverlay(
         if (filter == FILTER_NONE) filter = FILTER_ALL
         selectedGroupId = if (missedCapture) null else prefs.getString("quick_v3_group", null)
         if (missedCapture) prefs.edit().putString("quick_v3_filter", FILTER_ALL).remove("quick_v3_group").apply()
-        activeFolderSpaceId = null
+        if (missedCapture) activeFolderSpaceId = null
         searchQuery = ""
         searchTypeFilter = "all"
         visibleLimit = 50
