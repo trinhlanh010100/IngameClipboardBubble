@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 6,
+  "names": [
+    {"id":"fx-001","value":"Tên tiếng Việt có dấu: Đặng Thị Ánh","groupId":"fx-friends","createdAt":1700000000001,"favorite":true,"note":"Ghi chú có dấu; giữ nguyên 100%","pinned":true,"nickname":"Ánh(D5)","originalText":"  Tên tiếng Việt có dấu: Đặng Thị Ánh  "},
+    {"id":"fx-002","value":"  Giữ nguyên khoảng trắng đầu và cuối  ","groupId":"fx-friends","createdAt":1700000000002,"favorite":false,"note":"","pinned":false,"nickname":"  D5  ","originalText":"  Giữ nguyên khoảng trắng đầu và cuối  "},
+    {"id":"fx-003","value":"ŠﾐE•Heo 🌸 🐉 🎮","groupId":"fx-friends","createdAt":1700000000003,"favorite":true,"note":"Unicode Latin mở rộng + fullwidth + emoji","pinned":false,"nickname":"Ultra(e4)","originalText":"ŠﾐE•Heo 🌸 🐉 🎮"},
+    {"id":"fx-004","value":"https://example.com/path?q=a%20b&lang=vi#top","groupId":"fx-links","createdAt":1700000000004,"favorite":false,"note":"URL có query và fragment","pinned":true,"nickname":"","originalText":"https://example.com/path?q=a%20b&lang=vi#top"},
+    {"id":"fx-005","value":"+84 912 345 678","groupId":"fx-contact","createdAt":1700000000005,"favorite":false,"note":"Số điện thoại; không tự định dạng","pinned":false,"nickname":"","originalText":"+84 912 345 678"},
+    {"id":"fx-006","value":"Dòng 1\nDòng 2\r\nDòng 3\tTab","groupId":"fx-special","createdAt":1700000000006,"favorite":false,"note":"Nhiều dòng và tab","pinned":false,"nickname":"","originalText":"Dòng 1\nDòng 2\r\nDòng 3\tTab"},
+    {"id":"fx-007","value":"Ký tự JSON: \"quote\" \\ slash / <tag> & apostrophe '","groupId":"fx-special","createdAt":1700000000007,"favorite":true,"note":"Ký tự đặc biệt","pinned":true,"nickname":"Q&<T>","originalText":"Ký tự JSON: \"quote\" \\ slash / <tag> & apostrophe '"},
+    {"id":"fx-008","value":"Duplicate exact value - sample","groupId":"fx-friends","createdAt":1700000000008,"favorite":false,"note":"Bản ghi thứ nhất","pinned":false,"nickname":"","originalText":"Duplicate exact value - sample"},
+    {"id":"fx-009","value":"Duplicate exact value - sample","groupId":"fx-links","createdAt":1700000000009,"favorite":true,"note":"Cố ý trùng exact ở thư mục khác để kiểm tra xử lý","pinned":false,"nickname":"","originalText":"Duplicate exact value - sample"},
+    {"id":"fx-010","value":" Duplicate exact value - sample","groupId":"fx-links","createdAt":1700000000010,"favorite":false,"note":"Khác một dấu cách đầu; không được tự trim","pinned":false,"nickname":"","originalText":" Duplicate exact value - sample"}
+  ],
+  "groups": [
+    {"id":"fx-root","name":"Bộ dữ liệu thử","isDefault":false,"icon":"🧪","color":"#356AE6","logoUri":"","parentId":null},
+    {"id":"fx-friends","name":"Bạn bè","isDefault":false,"icon":"👥","color":"#356AE6","logoUri":"","parentId":"fx-root"},
+    {"id":"fx-links","name":"Liên kết","isDefault":false,"icon":"🔗","color":"#356AE6","logoUri":"","parentId":"fx-root"},
+    {"id":"fx-contact","name":"Liên hệ","isDefault":false,"icon":"📇","color":"#356AE6","logoUri":"","parentId":"fx-root"},
+    {"id":"fx-special","name":"Ký tự đặc biệt","isDefault":false,"icon":"✨","color":"#356AE6","logoUri":"","parentId":"fx-root"}
+  ],
+  "recent": [
+    {"id":"fx-recent-1","value":"Đã lưu dữ liệu kiểm thử","time":1700000000100,"result":"saved","detail":"Fixture history record"}
+  ],
+  "trash": [
+    {"id":"fx-trash-1","value":"Mục đã xóa để thử khôi phục","groupId":"fx-friends","createdAt":1700000000200,"favorite":true,"note":"Nằm trong thùng rác fixture","pinned":false,"nickname":"RestoreMe","originalText":"Mục đã xóa để thử khôi phục"}
+  ]
+}
