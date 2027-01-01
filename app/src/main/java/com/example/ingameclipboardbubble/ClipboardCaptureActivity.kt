@@ -124,8 +124,11 @@ class ClipboardCaptureActivity : Activity() {
 
         if (saved) {
             reportBubbleStatus(BubbleService.STATUS_SAVED)
-        } else if (Store.getEntries(this).any { it.value == parsedName && it.groupId == Store.getDefaultCaptureGroupId(this) }) {
-            Store.recordRecent(this, value, "duplicate")
+        } else if (Store.getEntries(this).any { it.value == parsedName }) {
+            // Duplicate detection is global: an existing item in another folder
+            // remains in its original folder and must not be reported as a save failure.
+            Store.recordRecent(this, value, "duplicate",
+                "Nội dung đã tồn tại trong thư viện; giữ nguyên thư mục ban đầu.")
             reportBubbleStatus(BubbleService.STATUS_DUPLICATE)
         } else {
             Store.recordRecent(this, value, "failed", "Đã đọc được clipboard nhưng không thể lưu dữ liệu.")
