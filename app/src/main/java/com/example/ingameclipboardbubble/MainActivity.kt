@@ -99,7 +99,18 @@ class MainActivity : Activity() {
                     if (::listContainer.isInitialized) refreshList()
                     if (::statusSummary.isInitialized && ::statusDetails.isInitialized) refreshStatusPanel()
                 }
-                BubbleService.ACTION_CAPTURE_RESULT,
+                BubbleService.ACTION_CAPTURE_RESULT -> {
+                    val status = intent.getStringExtra(BubbleService.EXTRA_CAPTURE_STATUS)
+                    if (status == BubbleService.STATUS_SAVED || status == BubbleService.STATUS_DUPLICATE) {
+                        // Show the just-captured record in the main app even when the
+                        // user previously had a different folder/search filter active.
+                        selectedGroup = "all"
+                        favoriteOnly = false
+                        if (::searchBox.isInitialized) searchBox.setText("")
+                    }
+                    if (::listContainer.isInitialized) refreshList()
+                    if (::statusSummary.isInitialized && ::statusDetails.isInitialized) refreshStatusPanel()
+                }
                 BubbleService.ACTION_SETTINGS_CHANGED -> {
                     if (::listContainer.isInitialized) refreshList()
                     if (::statusSummary.isInitialized && ::statusDetails.isInitialized) refreshStatusPanel()
