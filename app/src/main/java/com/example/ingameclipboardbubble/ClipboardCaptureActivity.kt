@@ -144,6 +144,9 @@ class ClipboardCaptureActivity : Activity() {
     }
 
     private fun reportBubbleStatus(status: String) {
+        if (status == BubbleService.STATUS_SAVED || status == BubbleService.STATUS_DUPLICATE) {
+            Store.markCaptureForVisibility(this)
+        }
         sendBroadcast(
             Intent(BubbleService.ACTION_CAPTURE_RESULT)
                 .setPackage(packageName)
