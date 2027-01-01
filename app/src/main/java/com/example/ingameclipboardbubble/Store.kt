@@ -131,6 +131,32 @@ object Store {
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    private const val KEY_CAPTURE_REVISION = "capture_visibility_revision"
+
+    /**
+     * Persist a successful clipboard capture so UI surfaces can recover even
+     * when Android stops an Activity and its transient broadcast receiver.
+     */
+    @Synchronized fun markCaptureForVisibility(context: Context) {
+        val p = prefs(context)
+        val next = p.getLong(KEY_CAPTURE_REVISION, 0L) + 1L
+        p.edit().putLong(KEY_CAPTURE_REVISION, next).commit()
+    }
+
+    /**
+     * Each surface tracks its own last-seen revision. Returns true exactly
+     * when that surface has missed one or more successful capture events.
+     */
+    @Synchronized fun consumeCaptureVisibilityChange(context: Context, surface: String): Boolean {
+        require(surface == "main" || surface == "quick") { "Unknown ICB UI surface." }
+        val p = prefs(context)
+        val revision = p.getLong(KEY_CAPTURE_REVISION, 0L)
+        val seenKey = "capture_visibility_seen_$surface"
+        val previous = p.getLong(seenKey, 0L)
+        if (revision == previous) return false
+        return p.edit().putLong(seenKey, revision).commit()
+    }
+
     private fun encode(state: State): String {
         val root = JSONObject()
         root.put("schemaVersion", 6)
