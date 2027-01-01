@@ -102,10 +102,12 @@ class MainActivity : Activity() {
                 BubbleService.ACTION_CAPTURE_RESULT -> {
                     val status = intent.getStringExtra(BubbleService.EXTRA_CAPTURE_STATUS)
                     if (status == BubbleService.STATUS_SAVED || status == BubbleService.STATUS_DUPLICATE) {
+                        Store.consumeCaptureVisibilityChange(this@MainActivity, "main")
                         // Show the just-captured record in the main app even when the
                         // user previously had a different folder/search filter active.
                         selectedGroup = "all"
                         favoriteOnly = false
+                        pinnedOnly = false
                         if (::searchBox.isInitialized) searchBox.setText("")
                     }
                     if (::listContainer.isInitialized) refreshList()
@@ -357,6 +359,14 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // ClipboardCaptureActivity may stop this Activity and its receiver. Recover
+        // missed successful captures from the durable Store revision on return.
+        if (Store.consumeCaptureVisibilityChange(this, "main")) {
+            selectedGroup = "all"
+            favoriteOnly = false
+            pinnedOnly = false
+            if (::searchBox.isInitialized) searchBox.setText("")
+        }
         refreshList()
         if (::statusSummary.isInitialized && ::statusDetails.isInitialized) refreshStatusPanel()
     }
