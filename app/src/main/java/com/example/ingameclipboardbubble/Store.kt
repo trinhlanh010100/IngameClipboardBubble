@@ -497,14 +497,11 @@ object Store {
                     recordRecent(context, value, "duplicate")
                     return false
                 }
-                val before = encode(state)
-                state.names[existingIndex] = existing.copy(groupId = safeGroupId)
-                state.recent.add(IcbRecent(value, System.currentTimeMillis(), "moved", detail = state.groups.firstOrNull { it.id == safeGroupId }?.name ?: "Chưa phân nhóm"))
-                while (state.recent.size > RECENT_LIMIT) state.recent.removeAt(0)
-                addAutomaticBackup(context, before)
-                if (!write(context, state)) return false
-                saveUndo(context, before)
-                return true
+                // A duplicate must never silently move the existing record to another folder.
+                // Keep its original folder and report the duplicate in Recent.
+                recordRecent(context, value, "duplicate",
+                    "Nội dung đã tồn tại; giữ nguyên thư mục ban đầu.")
+                return false
             }
         }
         val before = encode(state)
@@ -528,13 +525,10 @@ object Store {
                         state.names.add(0, IcbName(UUID.randomUUID().toString(), value, safeGroupId, System.currentTimeMillis()))
                         state.recent.add(IcbRecent(value, System.currentTimeMillis(), "saved"))
                         added++
-                    } else if (state.names[existingIndex].groupId != safeGroupId) {
-                        state.names[existingIndex] = state.names[existingIndex].copy(groupId = safeGroupId)
-                        state.recent.add(IcbRecent(value, System.currentTimeMillis(), "moved",
-                            detail = state.groups.firstOrNull { it.id == safeGroupId }?.name ?: "Chưa phân nhóm"))
-                        added++
                     } else {
-                        state.recent.add(IcbRecent(value, System.currentTimeMillis(), "duplicate"))
+                        // Batch save follows the same no-silent-move duplicate rule as addName().
+                        state.recent.add(IcbRecent(value, System.currentTimeMillis(), "duplicate",
+                            detail = "Đã tồn tại; giữ nguyên thư mục hiện tại."))
                     }
                 }
             }
@@ -813,19 +807,19 @@ object Store {
         val existingIndex = gameNameDuplicateIndex(state.names, cleanName, allowDuplicate)
         if (existingIndex >= 0) {
             val existing = state.names[existingIndex]
-            if (existing.groupId == safeGroupId && (existing.nickname.isNotBlank() || cleanNickname.isBlank())) {
-                recordRecent(context, cleanName, "duplicate")
+            val shouldApplyNickname = existing.nickname.isBlank() && cleanNickname.isNotBlank()
+            if (!shouldApplyNickname) {
+                recordRecent(context, cleanName, "duplicate",
+                    "Nội dung đã tồn tại; giữ nguyên thư mục ban đầu.")
                 return false
             }
             val before = encode(state)
-            val shouldApplyNickname = existing.nickname.isBlank() && cleanNickname.isNotBlank()
+            // Nickname updates must not change the existing record's folder.
             state.names[existingIndex] = existing.copy(
-                groupId = safeGroupId,
-                nickname = if (shouldApplyNickname) cleanNickname else existing.nickname,
-                originalText = if (shouldApplyNickname) originalText else existing.originalText
+                nickname = cleanNickname,
+                originalText = originalText
             )
-            state.recent.add(IcbRecent(cleanName, System.currentTimeMillis(),
-                if (existing.groupId != safeGroupId) "moved" else "nickname_updated"))
+            state.recent.add(IcbRecent(cleanName, System.currentTimeMillis(), "nickname_updated"))
             while (state.recent.size > RECENT_LIMIT) state.recent.removeAt(0)
             addAutomaticBackup(context, before)
             if (!write(context, state)) return false
@@ -905,6 +899,12 @@ object Store {
                 .putString(fromKey, from.toString())
                 .putString(toKey, to.toString()).commit()
         } catch (_: Exception) { false }
+        if (ok) {
+            context.sendBroadcast(
+                android.content.Intent(BubbleService.ACTION_SETTINGS_CHANGED)
+                    .setPackage(context.packageName)
+            )
+        }
         return ok
     }
 
