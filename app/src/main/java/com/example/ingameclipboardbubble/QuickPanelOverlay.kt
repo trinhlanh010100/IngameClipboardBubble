@@ -66,6 +66,10 @@ class QuickPanelOverlay(
             when (intent?.action) {
                 BubbleService.ACTION_CAPTURE_RESULT -> {
                     val status = intent.getStringExtra(BubbleService.EXTRA_CAPTURE_STATUS)
+                    // Mark this surface as having consumed the durable capture event.
+                    if (status == BubbleService.STATUS_SAVED || status == BubbleService.STATUS_DUPLICATE) {
+                        Store.consumeCaptureVisibilityChange(this@QuickPanelOverlay.context, "quick")
+                    }
                     // A newly captured clipboard item must be visible immediately in
                     // the library, even if Quick was left on a folder-only search.
                     if (status == BubbleService.STATUS_SAVED || status == BubbleService.STATUS_DUPLICATE) {
@@ -162,10 +166,13 @@ class QuickPanelOverlay(
 
     fun show() {
         if (root != null) return
+        val missedCapture = Store.consumeCaptureVisibilityChange(context, "quick")
         expanded = prefs.getBoolean("quick_v3_expanded", false)
-        filter = prefs.getString("quick_v3_filter", FILTER_ALL) ?: FILTER_ALL
+        filter = if (missedCapture) FILTER_ALL else (prefs.getString("quick_v3_filter", FILTER_ALL) ?: FILTER_ALL)
         if (filter == FILTER_NONE) filter = FILTER_ALL
-        selectedGroupId = prefs.getString("quick_v3_group", null)
+        selectedGroupId = if (missedCapture) null else prefs.getString("quick_v3_group", null)
+        if (missedCapture) prefs.edit().putString("quick_v3_filter", FILTER_ALL).remove("quick_v3_group").apply()
+        activeFolderSpaceId = null
         searchQuery = ""
         searchTypeFilter = "all"
         visibleLimit = 50
